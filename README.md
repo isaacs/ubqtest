@@ -123,6 +123,7 @@ A test file is also a plain program: `node test/parse.test.ts`,
 | `ubq merge <store>...` | Adds the coverage of other stores, such as those of CI jobs on other runtimes and systems. |
 | `ubq mutate <file>`, `ubq mutate --diff` | A mutation check: small changes to the source, one at a time, and the list of changes that no test fails for. |
 | `ubq convert <folder>` | Changes the tests of tap, tape, ava, `node:test`, vitest, jest, `bun:test`, mocha, or Playwright Test to ubq. |
+| `ubq convert --undefined-keys [run]` | Adds each key with the value `undefined` that a failure of the run names to the expected value in the source. A converted `toEqual` call can need them. |
 | `ubq convert --transform=<name>` | Sets up a compiler (`typescript` or `swc`) for source that Node cannot run with only its types removed. |
 | `ubq browser install` | Downloads the browser for tests that use `'ubqtest/browser'`. |
 | `ubq doctor` | Checks the setup of the project. |

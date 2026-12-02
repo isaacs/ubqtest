@@ -667,8 +667,11 @@ All entries are from 2026-11-11 to 2026-11-14.
     that Node cannot run.
   - `ubq convert` adds `.ubq` to the list of an oxlint or oxfmt
     config in the text, so the layout of the file stays.
-  - Not done yet: the command that adds the keys with the value
-    `undefined` to the source.
+  - `ubq convert --undefined-keys [run]` adds the keys that the
+    hint names to each expected value that is an object literal.
+    A failure has the paths as data (`undefinedKeys`). Not for
+    `isDeepEqual` and `isMatchOnly` in an `assert(value)`, and
+    the command does not run the tests again itself.
 
 ## Open, waiting for a decision
 

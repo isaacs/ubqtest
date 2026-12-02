@@ -55,6 +55,12 @@ export interface Failure {
   /** For `assert`: the differences, each with the path to it. */
   diff?: string
   /**
+   * For `deepEqual` and `matchOnly`, if each difference is a key
+   * with the value `undefined` that the expected value does not
+   * have: the path of each key.
+   */
+  undefinedKeys?: string[]
+  /**
    * For `timeout` and for a process that does not exit: what keeps
    * the process alive, such as `Timeout x2` or `TCPServerWrap`.
    */

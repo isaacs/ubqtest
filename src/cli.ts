@@ -95,6 +95,7 @@ const USAGE = `usage:
   ubq guide [topic|all]      how to write and run tests, for the installed version: the core, and the list of topics. A topic prints one section
   ubq guide convert          how to move a project from a different test tool to ubq
   ubq convert <files or folders>  changes the test files of tap, tape, ava, node:test, vitest, jest, bun:test, mocha, or Playwright Test to ubq, and writes a TODO(ubq) comment for each change that it cannot make
+  ubq convert --undefined-keys [run]  adds each key with the value undefined that a failure of the run names to the expected value in the source (default: the last run)
   ubq browser install        downloads the browser for tests that use 'ubqtest/browser', if it is not there. Needs the playwright-core package
   ubq doctor                 checks the setup of the project, and states the fix for each problem
   ubq check                  checks that the last result of each test is a pass, that it is the result of the code as it is now, and that each line that differs from the last git commit ran in a test (--diff=<commit>: from that commit). On a pass, it lists the changes to the tests to look at: put its output at the end of your last message. --hook: as the stop hook of a coding agent
@@ -225,6 +226,8 @@ const main = async (args: string[]): Promise<number> => {
     return 0
   }
   if (command === 'doctor') return doctor(out) ? 1 : 0
+  if (command === 'convert' && rest[0] === '--undefined-keys')
+    return (await import('./convert-keys.ts')).undefinedKeysCommand(rest.slice(1), out)
   if (command === 'convert') return (await import('./convert.ts')).convertCommand(rest, out)
   if (command === 'skill') {
     // The skill is at the package root. The bundle is there too.

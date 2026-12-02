@@ -4217,6 +4217,12 @@ Done:
   `expect.objectContaining` of an object literal in an exact
   comparison. In `any.arrayWith`, the object stays a plain
   object: an element there is partial.
+- `ubq convert --undefined-keys [run]`: the command that adds
+  the keys. It is a part of `ubq convert`, because the need comes
+  from a conversion. It reads the failures of a run from the
+  store, and changes only an expected value that is an object
+  literal in the call of the assertion. It names each key that it
+  did not add.
 - `ubq doctor` and `ubq convert <folder>` leave out the files
   that git ignores. A file that the command line names is
   converted, ignored or not.

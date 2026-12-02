@@ -32,7 +32,7 @@ import {
 import { counted } from './counted.ts'
 
 // The source is `.ts`, and the bundle is `.js`.
-const INSTRUMENT = import.meta.url.endsWith('.ts') ? './instrument.ts' : './instrument.js'
+export const INSTRUMENT = import.meta.url.endsWith('.ts') ? './instrument.ts' : './instrument.js'
 
 export interface Converted {
   /** The new text of the file. */
@@ -3468,7 +3468,7 @@ const FORMATTERS: [pkg: string, bin: string, ...args: string[]][] = [
  * Formats the files with the formatter of the project, or of a
  * project around it (a workspace). Returns the text of a note.
  */
-const formatFiles = (root: string, files: string[]): string | undefined => {
+export const formatFiles = (root: string, files: string[]): string | undefined => {
   for (let dir = root; ; dir = dirname(dir)) {
     let pkg: Record<string, Record<string, string> | undefined> = {}
     try {

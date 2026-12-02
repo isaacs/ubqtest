@@ -390,12 +390,17 @@ const fail = (
   assertion: string,
   message: string,
   userMessage: string | undefined,
-  diff?: { diffs: Diff[]; more: number },
+  diff?: { diffs: Diff[]; more: number; undefinedKeys?: string[] },
   values?: { actual: unknown; expected: unknown },
   /** Made at the call of the assertion, if the check runs after an `await`. */
   called = new Error(),
 ): never => {
   const stack = userFrames(called.stack)
+  // Only the two exact assertions give the hint for these keys.
+  const keys =
+    /^(deepEqual|matchOnly)$/.test(assertion) && diff?.undefinedKeys && onlyUndefinedKeys(diff as KeysDiff)
+      ? diff.undefinedKeys
+      : undefined
   const failure: Failure = {
     kind: 'assert',
     assertion,
@@ -406,6 +411,7 @@ const fail = (
       expected: show(values.expected),
     }),
     ...(diff && { diff: showDiffs(diff.diffs, diff.more) }),
+    ...(keys && { undefinedKeys: keys }),
   }
   // Recorded before the throw, so that a `catch` in the test cannot
   // hide the failure.
@@ -599,14 +605,18 @@ const assertFn = (value: unknown, message?: string): void => {
   fail(state, 'assert', `expected a truthy value, got ${show(value)}`, message, diff)
 }
 
+type KeysDiff = { diffs: Diff[]; more: number; undefinedKeys: string[] }
+const onlyUndefinedKeys = (diff: KeysDiff): boolean =>
+  diff.undefinedKeys.length > 0 && diff.undefinedKeys.length === diff.diffs.length + diff.more
+
 /**
  * A hint if each difference is a key of the actual value with the
  * value `undefined`, which the expected value does not have:
  * `toEqual` of vitest and jest passes for such a key.
  */
-const undefinedKeys = (diff: { diffs: Diff[]; more: number; undefinedKeys?: string[] }): string =>
-  diff.undefinedKeys?.length === diff.diffs.length + diff.more
-    ? `\nhint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. The keys: ${diff.undefinedKeys.join(', ')}`
+const undefinedKeys = (diff: KeysDiff): string =>
+  onlyUndefinedKeys(diff)
+    ? `\nhint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. To add each key to an expected value that is an object literal: ubq convert --undefined-keys. The keys: ${diff.undefinedKeys.join(', ')}`
     : ''
 
 const methods = {

@@ -641,8 +641,19 @@ Things to check by hand:
   `undefined` and ignores the class. `assert.deepEqual` is
   strict. Use the exact value, or `assert.match` for some keys.
   If each difference is a key with the value `undefined`, the
-  failure has a hint that says so. The report of the command
-  gives the count of `toEqual` calls that it changed.
+  failure has a hint that says so, and names each key. The report
+  of the command gives the count of `toEqual` calls that it
+  changed.
+  `ubq convert --undefined-keys` reads the failures of the last
+  run, and adds `key: undefined` to each expected value that is
+  an object literal in the call of `assert.deepEqual` or
+  `assert.matchOnly`. A failure names the keys of the first
+  failed assertion of its test, so run `ubq --failed` and the
+  command again, until no failure has the hint. The command lists
+  each key that it cannot add: there, the expected value is a
+  name or the result of a call. Use it only when the key is
+  correct in the value. If the key is a defect of the code,
+  correct the code.
 - **`toHaveBeenCalledWith`.** jest passes if any call had the
   arguments, and the converted line does the same:
   `assert(s.calls.some(call => isDeepEqual(call.args, [...args])))`.

@@ -561,7 +561,7 @@ test('array', () => assert.deepEqual([undefined], []))
 `,
   )
   const hint =
-    'hint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. The keys:'
+    'hint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. To add each key to an expected value that is an object literal: ubq convert --undefined-keys. The keys:'
   const blocks = p.ubq('keys.test.ts').out.split('\n\n')
   const of = (name: string): string => blocks.find(b => b.startsWith(`FAIL keys.test.ts > ${name}\n`)) ?? ''
   assert.contains(of('deep'), `  expected values to be deeply equal\n  ${hint} .needs\n`)
