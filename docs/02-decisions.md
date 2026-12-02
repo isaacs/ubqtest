@@ -4217,3 +4217,6 @@ Done:
   `expect.objectContaining` of an object literal in an exact
   comparison. In `any.arrayWith`, the object stays a plain
   object: an element there is partial.
+- `ubq doctor` and `ubq convert <folder>` leave out the files
+  that git ignores. A file that the command line names is
+  converted, ignored or not.

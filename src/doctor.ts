@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import * as nodeModule from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { type Config, config, isBuild } from './config.ts'
+import { gitIgnored } from './git.ts'
 import { projectRoot } from './project.ts'
 import { select, UsageError, workspaces } from './runner.ts'
 import { transformer } from './transform.ts'
@@ -214,9 +215,11 @@ export const doctor = (out: (text: string) => void): number => {
     }
   }
 
-  const code = globSync('**/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}', { cwd: root, exclude: skip }).map(file =>
-    file.split('\\').join('/'),
-  )
+  // Not a file that git ignores, such as the output of a build.
+  const ignored = gitIgnored(root)
+  const code = globSync('**/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}', { cwd: root, exclude: skip })
+    .map(file => file.split('\\').join('/'))
+    .filter(file => !ignored(file))
   // Files that look like test files, and that `ubq` does not run.
   const stray = code
     .filter(file => {
@@ -320,6 +323,8 @@ export const doctor = (out: (text: string) => void): number => {
   const forBun = v.bun
     ? []
     : code.filter(file => {
+        // A file of types has no code that runs.
+        if (/\.d\.[cm]?ts$/.test(file)) return false
         try {
           const source = readFileSync(join(root, file), 'utf8')
           return BUN_CODE.test(source) && !/\btypeof Bun\b/.test(source)

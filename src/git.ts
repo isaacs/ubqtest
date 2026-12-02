@@ -40,6 +40,25 @@ export const headCommit = (): string | undefined => {
   }
 }
 
+/**
+ * A test for a path that git ignores, such as the output of a
+ * build. A path is relative to `root`, with `/`. With no git, each
+ * path gives false. This starts `git`.
+ */
+export const gitIgnored = (root: string): ((file: string) => boolean) => {
+  const { spawnSync } = process.getBuiltinModule('node:child_process')
+  // An ignored folder is one line that ends with `/`.
+  const r = spawnSync(
+    'git',
+    ['-c', 'core.quotePath=false', 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
+  )
+  const list = r.status === 0 ? r.stdout.split('\n').filter(Boolean) : []
+  const files = new Set(list)
+  const folders = list.filter(path => path.endsWith('/'))
+  return file => files.has(file) || folders.some(folder => file.startsWith(folder))
+}
+
 /** The first and the last line of a group of lines. Both from 1. */
 export type Lines = [first: number, last: number]
 

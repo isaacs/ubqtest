@@ -658,10 +658,17 @@ All entries are from 2026-11-11 to 2026-11-14.
     pattern that can have other keys. `ubq convert` writes it for
     `expect.objectContaining` of an object literal in an exact
     comparison.
+  - `ubq doctor` and `ubq convert <folder>` leave out the files
+    that git ignores, such as the output of a build. `ubq convert
+    <folder>` follows no link to a folder: a loop of links did not
+    end.
+  - `ubq doctor` does not read a `.d.ts` file as code for Bun.
+    Such a file gave a FIX for Bun, which hid the FIX for syntax
+    that Node cannot run.
+  - `ubq convert` adds `.ubq` to the list of an oxlint or oxfmt
+    config in the text, so the layout of the file stays.
   - Not done yet: the command that adds the keys with the value
-    `undefined` to the source, files that git ignores in
-    `ubq doctor` and `ubq convert`, the layout of `.oxlintrc.json` after `ubq convert`, and the
-    doctor FIX for syntax that a Bun FIX hides.
+    `undefined` to the source.
 
 ## Open, waiting for a decision
 

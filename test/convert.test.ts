@@ -206,6 +206,16 @@ t.test('load', async t => {
     'convert: 0 files changed, 0 TODO comments, 1 file with no known test tool (old.ts)\n',
   )
   assert.deepEqual([p.ubq('convert').code, p.ubq('convert', 'nope').code], [4, 4])
+  // A folder: not the files that git ignores, and not a link to a
+  // folder, which can make a loop.
+  spawnSync('git', ['init', '-q'], { cwd: p.dir })
+  writeFileSync(join(p.dir, '.gitignore'), 'build\nout.js\n')
+  mkdirSync(join(p.dir, 'pkg/build/types'), { recursive: true })
+  writeFileSync(join(p.dir, 'pkg/build/types/a.js'), '')
+  writeFileSync(join(p.dir, 'pkg/out.js'), '')
+  writeFileSync(join(p.dir, 'pkg/plain.js'), '')
+  symlinkSync(p.dir, join(p.dir, 'pkg/loop'), 'junction')
+  assert.contains(p.ubq('convert', 'pkg').out, '1 file with no known test tool (pkg/plain.js)\n')
   assert.match(p.ubq('guide', 'convert').out, /^# ubq guide: convert\n/)
   // A TypeScript file in a folder.
   mkdirSync(join(p.dir, 'spec'))
@@ -3530,6 +3540,33 @@ test('convert adds .ubq to the ignore files of formatters and linters', () => {
     '{\n  "printWidth": 100,\n  "ignorePatterns": [\n    ".ubq"\n  ]\n}\n',
   )
   assert.equal(readFileSync(join(p.dir, '.oxlintrc.json'), 'utf8'), '{ "ignorePatterns": ["/.ubq/"] }')
+  // A list in the config keeps its layout, on one line or on many.
+  const layouts = [
+    ['{\n  "plugins": ["a", "b"],\n  "ignorePatterns": ["dist"]\n}\n', '"ignorePatterns": ["dist", ".ubq"]\n}\n'],
+    [
+      '{\n  "ignorePatterns": [\n    "dist"\n  ],\n  "plugins": ["a", "b"]\n}\n',
+      '[\n    "dist",\n    ".ubq"\n  ],\n  "plugins": ["a", "b"]\n}\n',
+    ],
+    [
+      '{\n  "plugins": ["a", "b"],\n  "ignorePatterns": []\n}\n',
+      '{\n  "plugins": ["a", "b"],\n  "ignorePatterns": [".ubq"]\n}\n',
+    ],
+    // The first list of the text is not the list of the config,
+    // or a pattern has `]`: the whole config is written again.
+    [
+      '{ "overrides": [{ "ignorePatterns": [] }], "ignorePatterns": ["dist"] }',
+      '  "ignorePatterns": [\n    "dist",\n    ".ubq"\n  ]\n}\n',
+    ],
+    ['{ "ignorePatterns": ["[ab]"] }', '{\n  "ignorePatterns": [\n    "[ab]",\n    ".ubq"\n  ]\n}\n'],
+  ]
+  for (const [before, after] of layouts) {
+    writeFileSync(join(p.dir, 'old/a.test.ts'), source)
+    writeFileSync(join(p.dir, '.oxlintrc.json'), before!)
+    assert.deepEqual(lines('old'), ['added .ubq to .oxlintrc.json', note])
+    const text = readFileSync(join(p.dir, '.oxlintrc.json'), 'utf8')
+    assert(text.endsWith(after!), text)
+  }
+  writeFileSync(join(p.dir, '.oxlintrc.json'), '{ "ignorePatterns": ["/.ubq/"] }')
   // A second run: each file has it.
   writeFileSync(join(p.dir, 'old/a.test.ts'), source)
   writeFileSync(join(p.dir, '.oxfmtrc.jsonc'), '{ "ignorePatterns": "dist" }')

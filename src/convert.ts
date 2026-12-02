@@ -10,10 +10,12 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
 import { restorePlan } from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
+import { gitIgnored } from './git.ts'
 import { projectRoot, rel } from './project.ts'
 import { type Transformer, transformer } from './transform.ts'
 import { setupTransform } from './transform-setup.ts'
@@ -3549,7 +3551,22 @@ const ignoreState = (root: string, dry: boolean): { added: string[]; byHand: str
     }
     if (list.some(p => typeof p === 'string' && UBQ_IGNORED.test(p))) continue
     config.ignorePatterns = [...list, '.ubq']
-    if (!dry) writeFileSync(path, JSON.stringify(config, null, /^\{\n(\s+)/.exec(text)?.[1] ?? 2) + '\n')
+    // The new entry goes into the text of the list, so that the
+    // layout of the file stays. Not if that gives a different
+    // config, such as for a pattern with `]` in it.
+    const found = /("ignorePatterns"\s*:\s*\[)([^\]]*?)(\s*\])/.exec(text)
+    const items = found?.[2] ?? ''
+    const comma = !items.trim() ? '' : items.includes('\n') ? `,${/\n\s*/.exec(items)![0]}` : ', '
+    let next = found
+      ? `${text.slice(0, found.index)}${found[1]}${items}${comma}".ubq"${found[3]}${text.slice(found.index + found[0].length)}`
+      : ''
+    try {
+      if (!isDeepStrictEqual(JSON.parse(next), config)) next = ''
+    } catch {
+      next = ''
+    }
+    next ||= JSON.stringify(config, null, /^\{\n(\s+)/.exec(text)?.[1] ?? 2) + '\n'
+    if (!dry) writeFileSync(path, next)
     added.push(name)
   }
   // A config that is code.
@@ -3606,11 +3623,23 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       throw new UsageError(`no such file or folder: ${path}`)
     }
     if (!folder) files.push(full)
-    else
-      for (const name of readdirSync(full, { recursive: true }) as string[])
-        if (/(^|[\\/])(node_modules|\.[^\\/]+)[\\/]/.test(name)) continue
-        else if (CODE.test(name)) files.push(join(full, name))
-        else if (TYPES.test(name)) types.push(join(full, name))
+    else {
+      const ignored = gitIgnored(full)
+      // Not packages, hidden folders, and files that git ignores.
+      // Not a link to a folder: the links of packages can make a
+      // loop.
+      const walk = (dir: string): void => {
+        for (const entry of readdirSync(join(full, dir), { withFileTypes: true })) {
+          const name = dir + entry.name
+          if (entry.isDirectory()) {
+            if (entry.name !== 'node_modules' && !entry.name.startsWith('.') && !ignored(`${name}/`)) walk(`${name}/`)
+          } else if (ignored(name)) continue
+          else if (CODE.test(name)) files.push(join(full, name))
+          else if (TYPES.test(name)) types.push(join(full, name))
+        }
+      }
+      walk('')
+    }
   }
   // A project of the vitest plugin for Workers: its vitest config
   // has what the `workers` key of the ubq configuration needs.

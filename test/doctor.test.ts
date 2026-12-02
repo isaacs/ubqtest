@@ -591,6 +591,14 @@ test('doctor on Node: a project with code for Bun must run on Bun', () => {
   rmSync(join(p.dir, 'src/sql.ts'))
   writeFileSync(join(p.dir, 'src/serve.ts'), 'export class A {\n  constructor(public n: number) {}\n}\n')
   assert.match(lines()[0]!, /^FIX  1 file has syntax that Node cannot run .*: src\/serve\.ts\./)
+  // Not a file of types, and not a file that git ignores.
+  writeFileSync(join(p.dir, 'src/bun.d.ts'), 'export declare const version: typeof Bun.version\n')
+  mkdirSync(join(p.dir, 'build'))
+  writeFileSync(join(p.dir, 'build/serve.js'), 'Bun.serve({})\n')
+  assert.match(lines()[0]!, /^FIX  1 file uses the Bun global .*: build\/serve\.js\./)
+  spawnSync('git', ['init', '-q'], { cwd: p.dir })
+  writeFileSync(join(p.dir, '.gitignore'), 'build\n')
+  assert.match(lines()[0]!, /^FIX  1 file has syntax that Node cannot run .*: src\/serve\.ts\./)
 })
 
 test('doctor names the test files that set process.env above an import', () => {
