@@ -398,6 +398,7 @@ spyOn(object, key, impl?): Spy<typeof object[key]>
   type of the function has, and an expected value of each type
   compares with it. To read a property of an argument, test its
   type first.
+- A spy has the `length` and the `name` of its function.
 - `spyOn` replaces a method and puts the original back when the
   test ends.
 - There are no special assertions for spies. Use `assert.equal`

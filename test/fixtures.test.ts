@@ -360,6 +360,14 @@ test('any: the built-in functions for a pattern', () => {
   )
 })
 
+test('a spy has the length and the name of its function', () => {
+  const add = spy(function sum(a: number, b: number) {
+    return a + b
+  })
+  assert.deepEqual([add.length, add.name, add.bind(null, 1).length], [2, 'sum', 1])
+  assert.equal(spy().length, 0)
+})
+
 test('a call of a spy has its this value, and deepEqual of the call does not see it', () => {
   const object = {
     greet: spy(function (this: unknown) {

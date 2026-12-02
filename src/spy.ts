@@ -83,6 +83,12 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
       throw error
     }
   }
+  // Code under test can read `length` and `name`, as `bind` does.
+  if (impl)
+    Object.defineProperties(fn, {
+      length: { value: impl.length, configurable: true },
+      name: { value: impl.name, configurable: true },
+    })
   return Object.assign(fn as unknown as F, { calls })
 }
 
