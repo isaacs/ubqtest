@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { emit } from './emit.ts'
 import type { Failure } from './events.ts'
-import { type Diff, diffDeep, diffEqual, MISSING, show, showDiffs } from './format.ts'
+import { type Diff, diffDeep, diffEqual, show, showDiffs } from './format.ts'
 import { type Hint, hint } from './hint.ts'
 import { now, setTimeout } from './real.ts'
 import { checkSnapshot } from './snapshot.ts'
@@ -604,10 +604,9 @@ const assertFn = (value: unknown, message?: string): void => {
  * value `undefined`, which the expected value does not have:
  * `toEqual` of vitest and jest passes for such a key.
  */
-const undefinedKeys = (diff: { diffs: Diff[]; more: number }): string =>
-  // An element of an array is not a key: `[undefined]` is not `[]`.
-  !diff.more && diff.diffs.every(d => d.actual === 'undefined' && d.expected === MISSING && !/\[\d+\]$/.test(d.path))
-    ? '\nhint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined.'
+const undefinedKeys = (diff: { diffs: Diff[]; more: number; undefinedKeys?: string[] }): string =>
+  diff.undefinedKeys?.length === diff.diffs.length + diff.more
+    ? `\nhint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. The keys: ${diff.undefinedKeys.join(', ')}`
     : ''
 
 const methods = {
@@ -632,7 +631,7 @@ const methods = {
     const state = begin()
     if (state && !isDeepStrictEqual(actual, expected)) {
       let diff = diffDeep(actual, expected)
-      if (!diff.diffs.length) diff = { diffs: [diffEqual(actual, expected)], more: 0 }
+      if (!diff.diffs.length) diff = { diffs: [diffEqual(actual, expected)], more: 0, undefinedKeys: [] }
       fail(state, 'deepEqual', 'expected values to be deeply equal' + undefinedKeys(diff), message, diff, {
         actual,
         expected,

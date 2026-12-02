@@ -552,17 +552,22 @@ test('a failure that is only keys with the value undefined has a hint', () => {
 const value: Record<string, unknown> = { id: 1, needs: undefined }
 test('deep', () => assert.deepEqual(value, { id: 1 }))
 test('only', () => assert.matchOnly(value, { id: any.number }))
+// More keys than the differences that a failure shows.
+const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['k' + i, undefined]))
+test('many', () => assert.deepEqual({ in: many }, { in: {} }))
 // Other differences, and an element of an array: no hint.
 test('other', () => assert.deepEqual(value, { id: 2 }))
 test('array', () => assert.deepEqual([undefined], []))
 `,
   )
   const hint =
-    'hint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined.'
+    'hint: each difference is a key with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. The keys:'
   const blocks = p.ubq('keys.test.ts').out.split('\n\n')
   const of = (name: string): string => blocks.find(b => b.startsWith(`FAIL keys.test.ts > ${name}\n`)) ?? ''
-  assert.contains(of('deep'), `  expected values to be deeply equal\n  ${hint}\n`)
-  assert.contains(of('only'), `  expected value to match the pattern, with no other keys\n  ${hint}\n`)
+  assert.contains(of('deep'), `  expected values to be deeply equal\n  ${hint} .needs\n`)
+  assert.contains(of('only'), `  expected value to match the pattern, with no other keys\n  ${hint} .needs\n`)
+  assert.contains(of('many'), `${hint} ${Array.from({ length: 10 }, (_, i) => `.in.k${i}`).join(', ')}\n`)
+  assert.contains(of('many'), '… and 2 more differences')
   assert.notContains(of('other'), 'hint:')
   assert.notContains(of('array'), 'hint:')
   assert.contains(of('array'), 'expected values to be deeply equal')

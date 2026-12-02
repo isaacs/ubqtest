@@ -4187,3 +4187,27 @@ a value `any` of the file, so the `any` matchers of such a file
 are converted. `CONVERT.md` has four sections in place of
 "Imports of the source": that one, "Source that Node cannot run",
 "The old configuration", and "The type check".
+
+## D149. The answers to the sentry report on 1.0.0 (user, 2026-12-02)
+
+From `27-sentry-feedback-1.0.0.md`. No new trial in
+sentry-javascript until these changes are done.
+
+- **Keys with the value `undefined`.** Each report has this
+  complaint, so it is valid. ubq needs one of two things: a
+  command that adds the keys to the source, or an assertion that
+  reads such a key as a key that is not there. Which one is open.
+- **`any.objectWith(pattern)`.** It permits more keys at its own
+  level. The values below it follow the rule of the assertion
+  around it, so in `assert.matchOnly` it does the work of
+  `expect.objectContaining`. It is a part of the pattern that the
+  comparison reads, not a function, so a failure has the path of
+  the difference.
+- **Files that git ignores.** `ubq doctor` and `ubq convert` leave
+  them out.
+
+Done:
+
+- The hint for keys with the value `undefined` names each key,
+  with no limit. Before, a failure with more than 8 such keys had
+  no hint, and showed only 8.

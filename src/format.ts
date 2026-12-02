@@ -99,13 +99,17 @@ const COUNTER = new RegExp(`${COUNTER_NAME}\\[\\d+\\]\\+\\+[;,]?\\s*`, 'g')
  * `actual` are fine, a RegExp tests a string, and a function is a
  * predicate for the value at its place. `'only'` is the pattern of
  * `assert.matchOnly`: the same, and an extra key is a difference.
+ *
+ * `undefinedKeys` has the path of each key with the value
+ * `undefined` that `expected` does not have, with no limit.
  */
 export const diffDeep = (
   actual: unknown,
   expected: unknown,
   partial: boolean | 'only' = false,
-): { diffs: Diff[]; more: number } => {
+): { diffs: Diff[]; more: number; undefinedKeys: string[] } => {
   const diffs: Diff[] = []
+  const undefinedKeys: string[] = []
   let more = 0
   const seen = new Set<unknown>()
   const add = (path: string, a: string, e: string, note?: string): void => {
@@ -169,8 +173,10 @@ export const diffDeep = (
       const keys = partial === true ? Object.keys(eo) : [...new Set([...Object.keys(ao), ...Object.keys(eo)])].sort()
       for (const k of keys) {
         if (!(k in ao) && !(partial && typeof eo[k] === 'function')) add(path + key(k), MISSING, show(eo[k]))
-        else if (!(k in eo)) add(path + key(k), show(ao[k]), MISSING)
-        else walk(ao[k], eo[k], path + key(k))
+        else if (!(k in eo)) {
+          if (ao[k] === undefined) undefinedKeys.push(path + key(k))
+          add(path + key(k), show(ao[k]), MISSING)
+        } else walk(ao[k], eo[k], path + key(k))
       }
       return
     }
@@ -189,5 +195,5 @@ export const diffDeep = (
     }
   }
   walk(actual, expected, '')
-  return { diffs, more }
+  return { diffs, more, undefinedKeys }
 }

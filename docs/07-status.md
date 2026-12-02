@@ -649,6 +649,15 @@ All entries are from 2026-11-11 to 2026-11-14.
     branch and each process of the folder shares it, what it
     keeps, and that it is safe to remove (`ubq guide stored`).
 
+- **From the sentry report on 1.0.0** (D149,
+  `27-sentry-feedback-1.0.0.md`).
+  - The hint for keys with the value `undefined` names each key,
+    also when the failure has more than 8 differences.
+  - Not done yet: `any.objectWith`, files that git ignores in
+    `ubq doctor` and `ubq convert`, `length` and `name` of a spy,
+    the layout of `.oxlintrc.json` after `ubq convert`, and the
+    doctor FIX for syntax that a Bun FIX hides.
+
 ## Open, waiting for a decision
 
 - Bun 1.4.4 (CI) gives inspector coverage of a plain program with
