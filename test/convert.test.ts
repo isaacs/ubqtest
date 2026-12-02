@@ -20,7 +20,7 @@ const { parse, children }: typeof import('../src/instrument.ts') = process.versi
 
 /** The TODO text for a matcher of expect. */
 const MATCHER =
-  'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))).'
+  'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ... }) is an object that can have other keys.'
 
 /** The lines of a TODO comment. */
 const todo = (text: string, indent = ''): string[] => todoComment(indent, text).trimEnd().split('\n')
@@ -3156,6 +3156,8 @@ describe('g', () => {
     '    // array in a pattern must have the length of the value: for some',
     '    // elements, any.arrayWith. For a call of a spy with arguments of a',
     '    // shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))).',
+    '    // In a pattern of assert.matchOnly, any.objectWith({ ... }) is an',
+    '    // object that can have other keys.',
     '    assert(s.calls.some(call => isDeepEqual(call.args, [expect.any(), 1])))',
     '    // TODO(ubq): ubq has no expect. In a pattern, a partial object does',
     '    // the work of objectContaining, a RegExp does the work of',
@@ -3168,6 +3170,8 @@ describe('g', () => {
     '    // array in a pattern must have the length of the value: for some',
     '    // elements, any.arrayWith. For a call of a spy with arguments of a',
     '    // shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))).',
+    '    // In a pattern of assert.matchOnly, any.objectWith({ ... }) is an',
+    '    // object that can have other keys.',
     '    assert(s.calls.some(call => isDeepEqual(call.args, [[, 1], expect.anything()])))',
     '    // TODO(ubq): A spy gets its implementation as an argument: spy(impl),',
     '    // spyOn(object, key, impl). For a result that changes, the',
@@ -3248,7 +3252,8 @@ it.each([1])('each %s', () => {
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
     '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))).',
+    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
+    '  // }) is an object that can have other keys.',
     "  assert.deepEqual(e, { id: 1, not: expect.not.stringContaining('a') })",
     '  // TODO(ubq): ubq has no expect. In a pattern, a partial object does the',
     '  // work of objectContaining, a RegExp does the work of stringContaining',
@@ -3260,7 +3265,8 @@ it.each([1])('each %s', () => {
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
     '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))).',
+    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
+    '  // }) is an object that can have other keys.',
     '  assert.deepEqual(e, make(expect.any(Number)))',
     '  assert(s.calls.some(call => isMatchOnly(call.args, [{ id: 1 }, any.defined])))',
     '  assert.matchOnly(s.calls.at(-1)?.args, [{ id: any.number }])',
@@ -3309,7 +3315,8 @@ it.each([1])('each %s', () => {
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
     '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))).',
+    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
+    '  // }) is an object that can have other keys.',
     '  assert.deepEqual(e, { list: [...expect.arrayContaining([1])] })',
     '})',
     '// TODO(ubq): Use a for loop around test(). Each name must be different:',
@@ -3415,7 +3422,8 @@ it('a', () => {
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
     '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))).',
+    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
+    '  // }) is an object that can have other keys.',
     '  assert.deepEqual(x, { list: expect.arrayContaining([{ id: 7 }]) })',
     '  assert.match(list, any.arrayWith({ id: 7 }))',
     '  assert.match(list, any.array)',
