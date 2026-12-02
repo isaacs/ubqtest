@@ -89,6 +89,12 @@ export const diffEqual = (actual: unknown, expected: unknown): Diff => {
 
 const key = (k: string): string => (/^[A-Za-z_$][\w$]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`)
 
+/**
+ * The pattern of each `any.objectWith` function. In a pattern, the
+ * comparison reads the pattern, and does not call the function.
+ */
+export const OBJECT_WITH = new WeakMap<object, object>()
+
 /** The text of a key or an element that a value does not have. */
 export const MISSING = '(missing)'
 const COUNTER = new RegExp(`${COUNTER_NAME}\\[\\d+\\]\\+\\+[;,]?\\s*`, 'g')
@@ -98,7 +104,8 @@ const COUNTER = new RegExp(`${COUNTER_NAME}\\[\\d+\\]\\+\\+[;,]?\\s*`, 'g')
  * is true, `expected` is a pattern for `assert.match`: extra keys in
  * `actual` are fine, a RegExp tests a string, and a function is a
  * predicate for the value at its place. `'only'` is the pattern of
- * `assert.matchOnly`: the same, and an extra key is a difference.
+ * `assert.matchOnly`: the same, and an extra key is a difference,
+ * but not a key of an object at the place of `any.objectWith`.
  *
  * `undefinedKeys` has the path of each key with the value
  * `undefined` that `expected` does not have, with no limit.
@@ -116,8 +123,13 @@ export const diffDeep = (
     if (diffs.length < MAX_DIFFS) diffs.push({ path, actual: a, expected: e, ...(note && { note }) })
     else more++
   }
-  const walk = (a: unknown, e: unknown, path: string): void => {
+  const walk = (a: unknown, e: unknown, path: string, open = false): void => {
     if (Object.is(a, e)) return
+    const inner = partial && typeof e === 'function' && OBJECT_WITH.get(e)
+    if (inner) {
+      if (typeof a === 'object' && a !== null) return walk(a, inner, path, true)
+      return add(path, show(a), show(e))
+    }
     if (partial && e instanceof RegExp && typeof a === 'string') {
       if (!e.test(a)) add(path, show(a), show(e))
       return
@@ -170,7 +182,8 @@ export const diffDeep = (
     if ((partial && plain(e)) || (plain(a) && plain(e))) {
       const ao = a as Record<string, unknown>
       const eo = e as Record<string, unknown>
-      const keys = partial === true ? Object.keys(eo) : [...new Set([...Object.keys(ao), ...Object.keys(eo)])].sort()
+      const keys =
+        partial === true || open ? Object.keys(eo) : [...new Set([...Object.keys(ao), ...Object.keys(eo)])].sort()
       for (const k of keys) {
         if (!(k in ao) && !(partial && typeof eo[k] === 'function')) add(path + key(k), MISSING, show(eo[k]))
         else if (!(k in eo)) {

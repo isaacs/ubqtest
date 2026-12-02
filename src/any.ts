@@ -1,5 +1,5 @@
 // The built-in functions for a pattern. See docs/05-api.md, section 5.
-import { diffDeep, show } from './format.ts'
+import { diffDeep, OBJECT_WITH, show } from './format.ts'
 
 /** A function in a pattern: it tests the value at its place. */
 type Predicate = (value: unknown) => boolean
@@ -55,4 +55,23 @@ export const any = {
         Array.isArray(value) &&
         patterns.every(pattern => value.some(element => !diffDeep(element, pattern, true).diffs.length)),
     ),
+  /**
+   * An object that has each key of the pattern. The object can have
+   * other keys. The values of the keys follow the rules of the
+   * assertion: in `assert.matchOnly`, an object below this level
+   * can have no other keys. A failure shows the path of each
+   * difference.
+   *
+   * ```ts
+   * assert.matchOnly(call.args, [any.objectWith({ type: 'event' }), { id: any.string }])
+   * ```
+   */
+  objectWith: (pattern: Record<string, unknown>): Predicate => {
+    const test: Predicate = named(
+      `any.objectWith(${show(pattern)})`,
+      value => !diffDeep(value, test, true).diffs.length,
+    )
+    OBJECT_WITH.set(test, pattern)
+    return test
+  },
 }

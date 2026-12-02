@@ -4196,7 +4196,9 @@ sentry-javascript until these changes are done.
 - **Keys with the value `undefined`.** Each report has this
   complaint, so it is valid. ubq needs one of two things: a
   command that adds the keys to the source, or an assertion that
-  reads such a key as a key that is not there. Which one is open.
+  reads such a key as a key that is not there. The user chose the
+  command: the assertion makes a conversion cheaper, and costs
+  more in time, because it is a second, weaker way to compare.
 - **`any.objectWith(pattern)`.** It permits more keys at its own
   level. The values below it follow the rule of the assertion
   around it, so in `assert.matchOnly` it does the work of
@@ -4211,3 +4213,7 @@ Done:
 - The hint for keys with the value `undefined` names each key,
   with no limit. Before, a failure with more than 8 such keys had
   no hint, and showed only 8.
+- `any.objectWith`, and `ubq convert` writes it for
+  `expect.objectContaining` of an object literal in an exact
+  comparison. In `any.arrayWith`, the object stays a plain
+  object: an element there is partial.

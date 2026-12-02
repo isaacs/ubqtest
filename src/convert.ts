@@ -1395,6 +1395,8 @@ export const convertSource = (
   const ownAny = declares('any')
   /** The calls whose arguments become a pattern of `assert.match` or `isMatch`. */
   const patterns = new Set<Node>()
+  /** The ones that become `assert.matchOnly` or `isMatchOnly`. */
+  const onlyPatterns = new Set<Node>()
   /** `expect.name(...)`: the name and the arguments. */
   const matcherOf = (node: Node | null): { name: string; args: Node[] } | undefined => {
     const callee = node?.type === 'CallExpression' ? (node.callee as Node) : undefined
@@ -1443,12 +1445,18 @@ export const convertSource = (
    * True if a pattern of `assert.matchOnly` does the check of this
    * expected value of an exact comparison: each matcher in it has
    * a form in a pattern, and is a value of an object literal or an
-   * element of an array literal. Not `objectContaining`: a pattern
-   * with no other keys has no part that permits them.
+   * element of an array literal. `objectContaining` of an object
+   * literal is `any.objectWith`.
    */
   const onlyPattern = (node: Node | null): boolean => {
     if (!node) return false
     const matcher = matcherOf(node)
+    if (
+      matcher?.name === 'objectContaining' &&
+      matcher.args.length === 1 &&
+      matcher.args[0]!.type === 'ObjectExpression'
+    )
+      return !ownAny && onlyPattern(matcher.args[0]!)
     if (matcher) return matcher.name !== 'objectContaining' && exactPattern(node)
     if (node.type === 'ObjectExpression')
       return (node.properties as Node[]).every(p =>
@@ -1471,6 +1479,7 @@ export const convertSource = (
     if (!args.some(hasMatcher)) return undefined
     const found = args.every(exactPattern) ? 'match' : args.every(onlyPattern) ? 'matchOnly' : undefined
     if (found) patterns.add(node)
+    if (found === 'matchOnly') onlyPatterns.add(node)
     return found
   }
   /** The function that gives true or false for a kind of pattern. */
@@ -2190,6 +2199,26 @@ export const convertSource = (
         replace(first.end, node.end, '')
         changes++
         return []
+      }
+      // In a pattern with no other keys, any.objectWith permits them.
+      if (
+        method === 'objectContaining' &&
+        !negated &&
+        first?.type === 'ObjectExpression' &&
+        args.length === 1 &&
+        onlyPatterns.has(path.findLast(n => patterns.has(n))!) &&
+        // An element of any.arrayWith is partial.
+        !path
+          .slice(
+            path.findLastIndex(n => patterns.has(n)),
+            -1,
+          )
+          .some(n => matcherOf(n)?.name === 'arrayContaining')
+      ) {
+        replace(node.start, first.start, 'any.objectWith(')
+        used.add('any')
+        changes++
+        return [first]
       }
       // A partial object does the work of objectContaining.
       if (method === 'objectContaining' && !negated && exactPattern(node) && inPattern(path)) {

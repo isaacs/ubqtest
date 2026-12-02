@@ -274,9 +274,11 @@ each place that takes a pattern. A failure shows its name:
 | `any.defined` | is not `null` and not `undefined`. |
 | `any.instanceOf(Class)` | is an instance of the class. |
 | `any.arrayWith(...patterns)` | is an array that has, for each pattern, an element that matches it by the rules of `match`: an object is partial. The array can have other elements, in each order. |
+| `any.objectWith(pattern)` | is an object that has each key of the pattern, and can have other keys. The values of the keys follow the rules of the assertion: in `matchOnly`, an object below this level can have no other keys. The comparison reads the pattern, so a failure has the path of each difference (D149). |
 
 ```ts
 assert.match(res, { rows: any.arrayWith({ id: 7 }), next: any.string })
+assert.matchOnly(call.args, [any.objectWith({ type: 'event' }), { id: any.string }])
 ```
 
 `deepEqual` has no predicate: it compares a function as a value.

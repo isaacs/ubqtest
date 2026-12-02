@@ -654,7 +654,12 @@ All entries are from 2026-11-11 to 2026-11-14.
   - The hint for keys with the value `undefined` names each key,
     also when the failure has more than 8 differences.
   - A spy has the `length` and the `name` of its function.
-  - Not done yet: `any.objectWith`, files that git ignores in
+  - `any.objectWith(pattern)`: one object of a `matchOnly`
+    pattern that can have other keys. `ubq convert` writes it for
+    `expect.objectContaining` of an object literal in an exact
+    comparison.
+  - Not done yet: the command that adds the keys with the value
+    `undefined` to the source, files that git ignores in
     `ubq doctor` and `ubq convert`, the layout of `.oxlintrc.json` after `ubq convert`, and the
     doctor FIX for syntax that a Bun FIX hides.
 
@@ -833,8 +838,7 @@ Convert:
   rule of the old tool.
 - A helper file that gets `t` as an argument is not converted.
 - A comment between the arguments of a changed call goes away.
-- `beforeAll` in a `describe`, and `expect.objectContaining` in
-  an exact object, stay hand work.
+- `beforeAll` in a `describe` stays hand work.
 - Playwright Test: hooks, fixtures other than `page` and
   `context`, a check with `not` on a value or with its own time
   limit, and `playwright.config` stay hand work (D105).

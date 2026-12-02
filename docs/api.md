@@ -155,6 +155,18 @@ const any: {
      * partial. The array can have other elements, in each order.
      */
     arrayWith: (...patterns: unknown[]) => Predicate;
+    /**
+     * An object that has each key of the pattern. The object can have
+     * other keys. The values of the keys follow the rules of the
+     * assertion: in `assert.matchOnly`, an object below this level
+     * can have no other keys. A failure shows the path of each
+     * difference.
+     *
+     * ```ts
+     * assert.matchOnly(call.args, [any.objectWith({ type: 'event' }), { id: any.string }])
+     * ```
+     */
+    objectWith: (pattern: Record<string, unknown>) => Predicate;
 };
 ```
 

@@ -618,6 +618,7 @@ gets a TODO too.
 | `toEqual(expect.objectContaining({ id: 1 }))` | `assert.match(a, { id: 1 })` |
 | `toEqual({ id: 1, time: expect.any(Number) })` | `assert.matchOnly(a, { id: 1, time: any.number })` |
 | `toEqual({ tags: expect.arrayContaining(['a']) })` | `assert.matchOnly(a, { tags: any.arrayWith('a') })` |
+| `toEqual({ id: 1, user: expect.objectContaining({ name: 'a' }) })` | `assert.matchOnly(a, { id: 1, user: any.objectWith({ name: 'a' }) })` |
 | `toContainEqual(expect.objectContaining({ id: 7 }))` | `assert(list.some((item: unknown) => isMatch(item, { id: 7 })))` |
 | `toHaveBeenCalledWith({ id: 1 }, expect.anything())` | `assert(s.calls.some(call => isMatchOnly(call.args, [{ id: 1 }, any.defined])))` |
 | `toHaveBeenLastCalledWith(...args)` | `assert.deepEqual(s.calls.at(-1)?.args, [...args])` |
@@ -699,12 +700,15 @@ Things to check by hand:
   with the value `undefined`.
   With `objectContaining` and no object around it, the command
   writes `assert.match` or `isMatch`, which permit other keys.
+  For `objectContaining` of an object literal in an exact
+  comparison, the command writes `any.objectWith({ ... })`: the
+  object at that place can have other keys, and each object below
+  it and around it can not.
   A matcher stays, with a TODO, where no pattern does the same
-  check: `objectContaining` in an exact object (one part permits
-  other keys, and the rest does not), a matcher as the argument of
-  a function, `expect.not`, and `arrayContaining` with an object
-  that is not in `objectContaining`. Assert on that part by
-  itself.
+  check: `objectContaining` of a value that is not an object
+  literal, a matcher as the argument of a function, `expect.not`,
+  and `arrayContaining` with an object that is not in
+  `objectContaining`. Assert on that part by itself.
   `expect.stringMatching(/re/)` becomes the RegExp, and
   `expect.fail('text')` becomes `assert.fail('text')`.
   `expect.stringContaining('text')` becomes a RegExp, in a

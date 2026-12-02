@@ -360,6 +360,37 @@ test('any: the built-in functions for a pattern', () => {
   )
 })
 
+test('any.objectWith permits other keys at its level only, and a failure has the path', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true, force: true }))
+  const event = { type: 'event', at: 5, tags: { a: 1, b: 2 }, user: undefined }
+  assert.matchOnly([event, { id: 'x' }], [any.objectWith({ type: 'event', tags: { a: 1, b: 2 } }), { id: any.string }])
+  assert.match(event, any.objectWith({ tags: { a: 1 } }))
+  assert.deepEqual(
+    [
+      isMatchOnly(event, any.objectWith({ tags: { a: 1 } })),
+      isMatchOnly(event, any.objectWith({ tags: any.objectWith({ a: 1 }) })),
+      isMatchOnly(event, any.objectWith({ gone: 1 })),
+      isMatchOnly('event', any.objectWith({})),
+      isMatchOnly(null, any.objectWith({})),
+      any.objectWith({ at: 5 })(event),
+      String(any.objectWith({ at: any.number })),
+    ],
+    [false, true, false, false, false, true, 'any.objectWith({ at: any.number })'],
+  )
+  writeFileSync(
+    join(p.dir, 'with.test.ts'),
+    `import { any, assert, test } from 'ubqtest'
+const event = { type: 'event', tags: { a: 1, b: undefined }, at: 5 }
+test('path', () => assert.matchOnly([event], [any.objectWith({ type: 'error', tags: { a: 1 } })]))
+`,
+  )
+  const out = p.ubq('with.test.ts').out
+  assert.contains(out, "  [0].type\n    actual:   'event'\n    expected: 'error'\n")
+  assert.contains(out, '  [0].tags.b\n    actual:   undefined\n    expected: (missing)\n')
+  assert.notContains(out, 'hint: each difference')
+})
+
 test('a spy has the length and the name of its function', () => {
   const add = spy(function sum(a: number, b: number) {
     return a + b

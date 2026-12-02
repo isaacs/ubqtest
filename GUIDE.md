@@ -223,6 +223,7 @@ any.number  any.string  any.boolean  any.bigint  any.symbol  any.function  any.o
 any.defined                        // each value but null and undefined
 any.instanceOf(URL)                // an instance of the class
 any.arrayWith({ id: 7 }, /^b/)     // an array that has an element for each pattern, with other elements, in each order. An object is partial, as in match.
+any.objectWith({ id: 7 })          // in matchOnly: an object that can have other keys at this level. The objects below it can not.
 isDeepEqual(a, b)                  // true or false, by the rules of deepEqual. Not an assertion. A failed assert(value) shows the values of its calls.
 isMatch(actual, pattern)           // true or false, by the rules of match. Not an assertion. assert(s.calls.some(call => isMatch(call.args, [{ id: 7 }])))
 isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
@@ -247,7 +248,8 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   each depth. `matchOnly` permits none: use it for an exact
   comparison of a value with a part that changes. An array pattern
   must have the same length: for an array that has some elements,
-  `any.arrayWith(a, b)`.
+  `any.arrayWith(a, b)`. For one object of a `matchOnly` pattern
+  that can have other keys, `any.objectWith({ ... })`.
 - For a value that changes from run to run, such as a time or an
   id, use a function of `any` in the pattern: `{ id: any.string,
   at: any.instanceOf(Date) }`. Do not write a helper for it. For a
