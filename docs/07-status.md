@@ -875,3 +875,7 @@ Workers:
 - The background server does not keep workerd processes ready.
 - A method call (RPC) on the stand-in of a service throws
   "internal error", with no name of the service.
+- `test/workers.test.ts:151` failed one time in CI (Deno job,
+  macOS, run 46972890834, 2026-12-02): a Workers test file that
+  throws when it loads gave `ERROR test/throws.test.ts` with no
+  error text. The run after it passed. Cause not found.
