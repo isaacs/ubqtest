@@ -339,6 +339,17 @@ test('the runner on deno gives the same output as on node', { skip: has('deno'),
 
   addDefine(p)
   assert.deepEqual(await run(deno, 'flag.ts'), ['pass: 1 test', ''])
+
+  // A command that starts a run: the new process is Deno too.
+  writeFileSync(
+    join(p.dir, 'keys.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('keys', () => assert.deepEqual({ a: undefined }, {}))\n",
+  )
+  assert.equal((await run(deno, 'keys.test.ts')).at(-2), 'fail: 1 failed, 0 passed')
+  assert.match(
+    (await run(deno, 'convert', '--undefined-keys')).at(-2)!,
+    /^convert: 1 key .* with 1 run of the failed tests\. Each of them passes in run \d+\.$/,
+  )
 })
 
 test('the type declarations of the package', () => {

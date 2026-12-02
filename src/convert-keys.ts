@@ -180,6 +180,7 @@ export const undefinedKeysCommand = (args: string[], out: (text: string) => void
     if (!round) break
     // A failure names the keys of the first failed assertion of
     // its test. A new run shows the next one.
+    // ubq: not measured: the tests of Deno run the built package
     spawnSync(process.execPath, [...(process.versions.deno ? ['run', '-A'] : []), process.argv[1]!, '--failed'], {
       cwd: root,
       stdio: 'ignore',
