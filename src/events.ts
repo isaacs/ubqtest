@@ -57,7 +57,9 @@ export interface Failure {
   /**
    * For `deepEqual` and `matchOnly`, if each difference is a key
    * with the value `undefined` that the expected value does not
-   * have: the path of each key.
+   * have: the path of each key. For `assert`: the keys of the
+   * first call of `isDeepEqual` or `isMatchOnly` with only such
+   * differences.
    */
   undefinedKeys?: string[]
   /**

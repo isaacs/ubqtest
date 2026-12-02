@@ -548,13 +548,16 @@ test('a failure that is only keys with the value undefined has a hint', () => {
   cleanup(() => rmSync(p.dir, { recursive: true, force: true }))
   writeFileSync(
     join(p.dir, 'keys.test.ts'),
-    `import { any, assert, test } from 'ubqtest'
+    `import { any, assert, isDeepEqual, isMatch, test } from 'ubqtest'
 const value: Record<string, unknown> = { id: 1, needs: undefined }
 test('deep', () => assert.deepEqual(value, { id: 1 }))
 test('only', () => assert.matchOnly(value, { id: any.number }))
 // More keys than the differences that a failure shows.
 const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['k' + i, undefined]))
 test('many', () => assert.deepEqual({ in: many }, { in: {} }))
+// A comparison in assert(value): the first call that differs only by such keys.
+test('call', () => assert([1, value].some(v => isDeepEqual(v, { id: 1 }))))
+test('partial', () => assert(isMatch(value, { id: 2 })))
 // Other differences, and an element of an array: no hint.
 test('other', () => assert.deepEqual(value, { id: 2 }))
 test('array', () => assert.deepEqual([undefined], []))
@@ -568,6 +571,11 @@ test('array', () => assert.deepEqual([undefined], []))
   assert.contains(of('only'), `  expected value to match the pattern, with no other keys\n  ${hint} .needs\n`)
   assert.contains(of('many'), `${hint} ${Array.from({ length: 10 }, (_, i) => `.in.k${i}`).join(', ')}\n`)
   assert.contains(of('many'), '… and 2 more differences')
+  assert.contains(
+    of('call'),
+    `  expected a truthy value, got false\n  ${hint.replace('each difference is a key', 'isDeepEqual call 2 differs only by keys')} .needs\n`,
+  )
+  assert.notContains(of('partial'), 'hint:')
   assert.notContains(of('other'), 'hint:')
   assert.notContains(of('array'), 'hint:')
   assert.contains(of('array'), 'expected values to be deeply equal')

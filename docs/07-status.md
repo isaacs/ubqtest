@@ -669,9 +669,11 @@ All entries are from 2026-11-11 to 2026-11-14.
     config in the text, so the layout of the file stays.
   - `ubq convert --undefined-keys [run]` adds the keys that the
     hint names to each expected value that is an object literal.
-    A failure has the paths as data (`undefinedKeys`). Not for
-    `isDeepEqual` and `isMatchOnly` in an `assert(value)`, and
-    the command does not run the tests again itself.
+    A failure has the paths as data (`undefinedKeys`), also the
+    failure of an `assert(value)` with one `isDeepEqual` or
+    `isMatchOnly` call. The command runs the failed tests again
+    until no failure has a key to add.
+  - The TODO for a matcher of `expect` names `any.objectWith`.
 
 ## Open, waiting for a decision
 

@@ -1,6 +1,7 @@
 // `ubq convert --undefined-keys [run]`: adds each key with the value
 // `undefined` that a failure of a run names to the expected value in
 // the source (D149).
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -77,19 +78,35 @@ export const addUndefinedKeys = (
 ): { code: string; added: number; skipped: string[] } => {
   const lineStarts = [0]
   for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) lineStarts.push(i + 1)
-  // The place of a failure is the name of the assertion function.
+  // The place of a failure is the name of the assertion function:
+  // `deepEqual` of `assert.deepEqual(...)`, or `assert` of
+  // `assert(...)`.
   const calls = new Map<number, Node>()
   const walk = (node: Node): void => {
     const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
-    if (callee?.type === 'MemberExpression') calls.set((callee.property as Node).start, node)
+    if (callee) calls.set((callee.type === 'MemberExpression' ? (callee.property as Node) : callee).start, node)
     children(node).forEach(walk)
   }
   walk(parse(source, file))
+  /** The calls of `isDeepEqual` and `isMatchOnly` in a node. */
+  const compares = (node: Node): Node[] => [
+    ...(node.type === 'CallExpression' && /^is(DeepEqual|MatchOnly)$/.test(String((node.callee as Node).name))
+      ? [node]
+      : []),
+    ...children(node).flatMap(compares),
+  ]
+  /** The expected value of an assertion. For `assert(value)`: of the one comparison in the value. */
+  const expectedOf = (call: Node | undefined): Node | undefined => {
+    if (call && (call.callee as Node).type !== 'MemberExpression') {
+      const found = compares(call)
+      call = found.length === 1 ? found[0] : undefined
+    }
+    return inner((call?.arguments as Node[] | undefined)?.[1])
+  }
   const targets = new Map<Node, Set<string>>()
   const skipped: string[] = []
   for (const place of places) {
-    const call = calls.get((lineStarts[place.line - 1] ?? NaN) + place.column - 1)
-    const expected = inner((call?.arguments as Node[] | undefined)?.[1])
+    const expected = expectedOf(calls.get((lineStarts[place.line - 1] ?? NaN) + place.column - 1))
     for (const path of place.keys) {
       const all = steps(path)
       const key = all.pop()
@@ -134,39 +151,59 @@ export const undefinedKeysCommand = (args: string[], out: (text: string) => void
   const run = args[0] ? +args[0] : (lastRun(db) ?? 0)
   const row = runRow(db, run)
   if (!row) throw new UsageError(`run ${run} is not in the store`)
-  const places = new Map<string, KeyPlace[]>()
-  for (const { failure } of failures(db, row.id)) {
-    if (!failure?.undefinedKeys || !failure.at) continue
-    const { file, line, column } = failure.at
-    places.set(file, [...(places.get(file) ?? []), { line, column, keys: failure.undefinedKeys }])
-  }
   const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
-  const written: string[] = []
-  let total = 0
-  const skipped: string[] = []
-  for (const [file, list] of [...places].sort()) {
-    const path = join(root, file)
-    const source = readFileSync(path, 'utf8')
-    // In the order of the file, not of the names of the tests.
-    list.sort((a, b) => a.line - b.line || a.column - b.column)
-    const result = addUndefinedKeys(source, file, list, parse, children)
-    skipped.push(...result.skipped.map(text => `${file}:${text}`))
-    if (!result.added) continue
-    writeFileSync(path, result.code)
-    written.push(file)
-    total += result.added
-    out(counted`added ${result.added} key|keys to ${file}`)
+  /** The count of new keys in each changed file. */
+  const added = new Map<string, number>()
+  let skipped: string[] = []
+  let last = row.id
+  let runs = 0
+  for (;;) {
+    const places = new Map<string, KeyPlace[]>()
+    for (const { failure } of failures(db, last)) {
+      if (!failure?.undefinedKeys || !failure.at) continue
+      const { file, line, column } = failure.at
+      places.set(file, [...(places.get(file) ?? []), { line, column, keys: failure.undefinedKeys }])
+    }
+    skipped = []
+    let round = 0
+    for (const [file, list] of [...places].sort()) {
+      const path = join(root, file)
+      // In the order of the file, not of the names of the tests.
+      list.sort((a, b) => a.line - b.line || a.column - b.column)
+      const result = addUndefinedKeys(readFileSync(path, 'utf8'), file, list, parse, children)
+      skipped.push(...result.skipped.map(text => `${file}:${text}`))
+      if (!result.added) continue
+      writeFileSync(path, result.code)
+      added.set(file, (added.get(file) ?? 0) + result.added)
+      round += result.added
+    }
+    if (!round) break
+    // A failure names the keys of the first failed assertion of
+    // its test. A new run shows the next one.
+    spawnSync(process.execPath, [...(process.versions.deno ? ['run', '-A'] : []), process.argv[1]!, '--failed'], {
+      cwd: root,
+      stdio: 'ignore',
+    })
+    const next = lastRun(db)
+    // ubq: not measured: each run is in the store
+    if (next === undefined || next === last) break
+    last = next
+    runs++
   }
+  for (const [file, count] of added) out(counted`added ${count} key|keys to ${file}`)
   if (skipped.length)
     out(
-      counted`not added: ${skipped.length} key|keys. At each place, the expected value is not an object literal in the call of assert.deepEqual or assert.matchOnly, or the file changed after run ${row.id}: ${skipped.join(', ')}`,
+      counted`not added: ${skipped.length} key|keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, isDeepEqual, or isMatchOnly, or the file changed after run ${last}: ${skipped.join(', ')}`,
     )
-  const formatted = written.length ? formatFiles(root, written) : undefined
+  // After the last run: a place of a failure is a place in the file as it was in that run.
+  const formatted = added.size ? formatFiles(root, [...added.keys()]) : undefined
   if (formatted) out(`note: ${formatted}`)
+  const total = [...added.values()].reduce((a, b) => a + b, 0)
+  const left = runRow(db, last)!.fail
   out(
     total
-      ? counted`convert: ${total} key|keys with the value undefined added in ${written.length} file|files. A failure names the keys of the first failed assertion of its test. Run ubq --failed, and this command again, until no failure has the hint.`
-      : `convert: no failure of run ${row.id} names a key that this command can add`,
+      ? counted`convert: ${total} key|keys with the value undefined added in ${added.size} file|files, with ${runs} run|runs of the failed tests. ${left ? counted`In run ${last}, ${left} test|tests failed: ubq failures ${last}` : `Each of them passes in run ${last}.`}`
+      : `convert: no failure of run ${last} names a key that this command can add`,
   )
   return 0
 }

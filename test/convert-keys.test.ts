@@ -18,7 +18,7 @@ test('convert --undefined-keys adds the keys that the failures of a run name', (
   writeFileSync(join(p.dir, 'package.json'), '{ "type": "module", "devDependencies": { "prettier": "3" } }')
   writeFileSync(
     file,
-    `import { any, assert, test } from 'ubqtest'
+    `import { any, assert, isDeepEqual, isMatch, isMatchOnly, spy, test } from 'ubqtest'
 const v: Record<string, unknown> = { id: 1, a: undefined, 'b c': undefined, in: { d: undefined, list: [{ e: undefined }] } }
 const expected = { id: 1 }
 test('many lines', () => {
@@ -38,18 +38,25 @@ test('two assertions', () => {
 test('other', () => assert.equal(1, 2))
 test('a call', () => assert.deepEqual({ a: undefined }, globalThis.Object.freeze({})))
 test('a key in quotes', () => assert.deepEqual({ 'x y': { a: undefined } }, { 'x y': {} }))
+const s = spy()
+s({ id: 1, links: undefined }, 'e')
+test('a spy call', () => assert(s.calls.some(call => isDeepEqual(call.args, [{ id: 1 }, 'e']))))
+test('two comparisons', () => assert(isDeepEqual({ a: undefined }, {}) && isMatchOnly({ a: undefined }, {})))
+test('a partial pattern', () => assert(isMatch({ a: undefined }, { b: 1 })))
 test('one', () => assert.deepEqual({ a: undefined }, {})); test('two', () => assert.deepEqual({ b: undefined }, {}))
 `,
   )
-  assert.equal(p.ubq('keys.test.ts').last, 'fail: 11 failed, 0 passed')
-  assert.deepEqual(p.ubq('convert', '--undefined-keys', '1').out.split('\n'), [
-    'added 12 keys to keys.test.ts',
-    'not added: 3 keys. At each place, the expected value is not an object literal in the call of assert.deepEqual or assert.matchOnly, or the file changed after run 1: keys.test.ts:12 .a, keys.test.ts:13 [1].a, keys.test.ts:19 .a',
+  assert.equal(p.ubq('keys.test.ts').last, 'fail: 14 failed, 0 passed')
+  // The command runs the failed tests again, for the second
+  // assertion of a test.
+  assert.deepEqual(p.ubq('convert', '--undefined-keys').out.split('\n'), [
+    'added 14 keys to keys.test.ts',
+    'not added: 4 keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, isDeepEqual, or isMatchOnly, or the file changed after run 3: keys.test.ts:14 .a, keys.test.ts:15 [1].a, keys.test.ts:21 .a, keys.test.ts:26 .a',
     'note: this command did not format the code: prettier is not installed. To format the changed files: npx prettier --write keys.test.ts',
-    'convert: 12 keys with the value undefined added in 1 file. A failure names the keys of the first failed assertion of its test. Run ubq --failed, and this command again, until no failure has the hint.',
+    'convert: 14 keys with the value undefined added in 1 file, with 2 runs of the failed tests. In run 3, 6 tests failed: ubq failures 3',
     '',
   ])
-  assert.deepEqual(readFileSync(file, 'utf8').split('\n').slice(3, 18), [
+  assert.deepEqual(readFileSync(file, 'utf8').split('\n').slice(3, 19), [
     "test('many lines', () => {",
     '  assert.deepEqual(v, {',
     '    id: 1,',
@@ -64,20 +71,28 @@ test('one', () => assert.deepEqual({ a: undefined }, {})); test('two', () => ass
     "test('after a spread', () => assert.deepEqual([1, { a: undefined }], [...[1], {}]))",
     "test('two assertions', () => {",
     '  assert.deepEqual({ a: undefined }, { a: undefined })',
-    '  assert.deepEqual({ b: undefined }, {})',
+    '  assert.deepEqual({ b: undefined }, { b: undefined })',
+    '})',
   ])
-  // A second time for the same run: each key is there.
-  assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'convert: no failure of run 1 names a key')
-  // The second assertion of a test fails in the next run.
-  assert.equal(p.ubq('--failed').last, 'fail: 5 failed, 6 passed')
-  assert.contains(p.ubq('convert', '--undefined-keys').out, 'added 1 key to keys.test.ts\n')
-  assert.equal(p.ubq('--failed').last, 'fail: 4 failed, 1 passed, 6 not selected')
-  // The file changed after the run: no place has its call.
-  writeFileSync(file, '')
-  assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'not added: 15 keys.')
-  // A run with no key to add, and a run that the store does not have.
-  assert.deepEqual(
-    [p.ubq('convert', '--undefined-keys', '3').out.split('\n').at(-2), p.ubq('convert', '--undefined-keys', '9').err],
-    ['convert: no failure of run 3 names a key that this command can add', 'ubq: run 9 is not in the store\n'],
+  assert.contains(
+    readFileSync(file, 'utf8'),
+    "assert(s.calls.some(call => isDeepEqual(call.args, [{ id: 1, links: undefined }, 'e']))))\n",
   )
+  // A second time: each key is there.
+  assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'convert: no failure of run 1 names a key')
+  // The file changed after the run: no place has its call.
+  writeFileSync(file, "import { assert, test } from 'ubqtest'\ntest('t', () => assert(true))\n")
+  assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'not added: 17 keys.')
+  // Each failed test passes with its keys: a different last line.
+  writeFileSync(
+    join(p.dir, 'pass.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('t', () => assert.deepEqual({ a: undefined }, {}))\n",
+  )
+  p.ubq('pass.test.ts')
+  assert.equal(
+    p.ubq('convert', '--undefined-keys').out.split('\n').at(-2),
+    'convert: 1 key with the value undefined added in 1 file, with 1 run of the failed tests. Each of them passes in run 5.',
+  )
+  // A run that the store does not have.
+  assert.equal(p.ubq('convert', '--undefined-keys', '9').err, 'ubq: run 9 is not in the store\n')
 })

@@ -4222,7 +4222,13 @@ Done:
   from a conversion. It reads the failures of a run from the
   store, and changes only an expected value that is an object
   literal in the call of the assertion. It names each key that it
-  did not add.
+  did not add. A failure names the keys of the first failed
+  assertion of its test, so the command runs `ubq --failed` and
+  reads the new run, until a run gives it no key to add. For
+  `assert(value)`, a failure names the keys of the first
+  `isDeepEqual` or `isMatchOnly` call that gave false only for
+  such keys: `toHaveBeenCalledWith` passed if one call had the
+  arguments.
 - `ubq doctor` and `ubq convert <folder>` leave out the files
   that git ignores. A file that the command line names is
   converted, ignored or not.
