@@ -214,8 +214,9 @@ t.test('load', async t => {
   writeFileSync(join(p.dir, 'pkg/build/types/a.js'), '')
   writeFileSync(join(p.dir, 'pkg/out.js'), '')
   writeFileSync(join(p.dir, 'pkg/plain.js'), '')
+  writeFileSync(join(p.dir, 'pkg/plain.test.js'), '')
   symlinkSync(p.dir, join(p.dir, 'pkg/loop'), 'junction')
-  assert.contains(p.ubq('convert', 'pkg').out, '1 file with no known test tool (pkg/plain.js)\n')
+  assert.contains(p.ubq('convert', 'pkg').out, '1 file with no known test tool (pkg/plain.test.js)\n')
   assert.match(p.ubq('guide', 'convert').out, /^# ubq guide: convert\n/)
   // A TypeScript file in a folder.
   mkdirSync(join(p.dir, 'spec'))
@@ -1199,7 +1200,7 @@ export default defineConfig({
   writeFileSync(join(p.dir, 'worker/test/a.test.ts'), old)
 
   assert.deepEqual(p.ubq('convert', 'worker', 'second').out.split('\n').slice(2, -2), [
-    'convert: 2 files changed, 0 TODO comments, 2 files with no known test tool (second/test/setup.ts, worker/test/setup.ts)',
+    'convert: 2 files changed, 0 TODO comments',
     'note: second/test/setup.ts is a setup file of vitest.config.ts. ubq has no setup files. Export its work as a function, and await that function at the top level of each test file. See "A Cloudflare Worker" in: ubq guide convert',
     'note: each test file now applies the D1 migrations (await migrate(...)). The setup file is not necessary: remove worker/test/setup.ts.',
     `wrote "ubq.workers" to package.json, from vitest.config.ts: "workers": ${JSON.stringify(workers)}`,
@@ -1486,11 +1487,11 @@ test('the report of the command for files that it cannot change, and for many fi
     )
   // Files with no test tool.
   for (let n = 0; n < 11; n++)
-    writeFileSync(join(p.dir, `plain/file${String(n).padStart(2, '0')}.js`), 'export const x = 1\n')
+    writeFileSync(join(p.dir, `plain/file${String(n).padStart(2, '0')}.test.js`), 'export const x = 1\n')
   const lines = p.ubq('convert', '--dry', 'old', 'plain').out.split('\n')
   assert.match(lines[0]!, /^not converted old\/bad\.test\.js: /)
   assert.deepEqual(lines.slice(-4), [
-    'convert: 6 files to change, 0 TODO comments, 1 file not converted (see the lines above), 11 files with no known test tool (plain/file00.js, plain/file01.js, plain/file02.js, plain/file03.js, plain/file04.js, plain/file05.js, plain/file06.js, plain/file07.js, plain/file08.js, plain/file09.js, and 1 more)',
+    'convert: 6 files to change, 0 TODO comments, 1 file not converted (see the lines above), 11 files with no known test tool (plain/file00.test.js, plain/file01.test.js, plain/file02.test.js, plain/file03.test.js, plain/file04.test.js, plain/file05.test.js, plain/file06.test.js, plain/file07.test.js, plain/file08.test.js, plain/file09.test.js, and 1 more)',
     'note: 6 of these files have tests, and do not have a name that ubq runs (*.test.ts): old/deep/spec1.js, old/deep/spec2.js, old/deep/spec3.js, old/deep/spec4.js, old/deep/spec5.js, .... Rename them, or add to package.json: "ubq": { "include": ["old/**/*.js"] }. Use "exclude" for files in that folder that are not test files.',
     'next: read `ubq guide convert`, do each TODO(ubq), then run: ubq',
     '',

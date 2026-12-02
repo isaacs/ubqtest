@@ -1,7 +1,7 @@
 // A test file that does not load: a syntax error, or an import of a
 // file that does not exist.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assert, cleanup, test } from 'ubqtest'
@@ -289,6 +289,22 @@ test('a file that throws before it has a test has one error, not a second one fo
   assert(!/^ERROR throws\.test\.ts\n {2}the file registered no tests/m.test(r.out))
   // A file with no test and no error still has the error for no tests.
   assert.match(r.out, /^ERROR empty\.test\.ts\n {2}the file registered no tests$/m)
+})
+
+test('a program with no file that loads the library and has no test is not a test file', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  const run = (code: string) => {
+    const r = spawnSync('node', ['-e', code], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, CI: '' } })
+    return [r.status, r.stdout.replace(/ \(run \d+\)/, ''), existsSync(join(p.dir, '.ubq/runs.db'))]
+  }
+  assert.deepEqual(run("require('ubqtest')"), [0, '', false])
+  // With a test, it is a run.
+  assert.deepEqual(run("const { assert, test } = require('ubqtest'); test('t', () => assert(true))"), [
+    0,
+    'pass: 1 test\n',
+    true,
+  ])
 })
 
 test('the values of the define key are globals before the source loads', () => {

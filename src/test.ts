@@ -878,6 +878,9 @@ const noMoreWork = (): void => {
     })
   if (finished || draining || queue.length) return
   finished = true
+  // A program with no file, such as `node -e` or `deno eval`, that
+  // loads the library and has no test is not a test file.
+  if (!ids.size && !failedOutside && !FILE && /^$|\$deno\$eval/.test(process.argv[1] ?? '')) return
   start()
   // A file that failed before it had a test has its error already:
   // "no tests" says nothing more.

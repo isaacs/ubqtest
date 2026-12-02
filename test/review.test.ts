@@ -376,6 +376,8 @@ describe('g', () => {
   it('now skipped', () => expect(1).toBe(1))
   it.skip('skipped before', () => expect(1).toBe(1))
   it.each([1, 2])('row %s', n => expect(n).toBe(n))
+  it('a > b: new name', () => expect(1).toBe(1))
+  it('a > b: new name and weaker', () => expect(1).toBe(1))
 })
 `,
   )
@@ -395,6 +397,8 @@ describe('g', () => {
   test('now skipped', { skip: 'later' }, () => assert.equal(1, 1))
   test('skipped before', { skip: 'todo' }, () => assert.equal(1, 1))
   for (const n of [1, 2]) test(\`row \${n}\`, () => assert.equal(n, n))
+  test('a, b: new name', () => assert.equal(1, 1))
+  test('a, b: new name and weaker', () => {})
 })
 `,
   )
@@ -408,9 +412,10 @@ describe('g', () => {
         'removed: test/old.test.ts > g > gone (test/old.test.ts:4 in HASH, before the conversion)',
         'skipped: test/old.test.ts > g > now skipped (test/old.test.ts:7), skip: later',
         'fewer assertions: test/old.test.ts > g > weaker (test/old.test.ts:4), 2 before the conversion, 1 now',
+        'fewer assertions: test/old.test.ts > g > a, b: new name and weaker (was g > a > b: new name and weaker) (test/old.test.ts:11), 1 before the conversion, 0 now',
         'cannot fail: assert(1) (test/loop.test.ts:2)',
         'note: 1 file had no ubq tests at the last commit, and has them now. ubq review found no test of a different tool with a name that is plain text in these files, so it did not compare their tests. Compare the count of tests that pass with the count of the old tool.',
-        'review: 4 changes to review, since the last commit',
+        'review: 5 changes to review, since the last commit',
         '',
       ],
     ],

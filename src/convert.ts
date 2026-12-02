@@ -3612,6 +3612,8 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
     )
   const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
   const files: string[] = []
+  /** The files that the command line names. */
+  const named = new Set<string>()
   /** Files of types, such as `env.d.ts`, in the folders. */
   const types: string[] = []
   for (const path of paths) {
@@ -3622,8 +3624,10 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
     } catch {
       throw new UsageError(`no such file or folder: ${path}`)
     }
-    if (!folder) files.push(full)
-    else {
+    if (!folder) {
+      files.push(full)
+      named.add(full)
+    } else {
       const ignored = gitIgnored(full)
       // Not packages, hidden folders, and files that git ignores.
       // Not a link to a folder: the links of packages can make a
@@ -3780,11 +3784,13 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
     counted`${todos} TODO comment|comments`,
   ]
   if (failed) parts.push(counted`${failed} file|files not converted (see the lines above)`)
-  if (unknown.length) {
-    const more = unknown.length > 10 ? `, and ${unknown.length - 10} more` : ''
-    parts.push(
-      counted`${unknown.length} file|files with no known test tool (${unknown.slice(0, 10).join(', ')}${more})`,
-    )
+  // Most files of a folder are not test files. The report names
+  // one only if the command line has it, or if it has the name of
+  // a test file.
+  const listed = unknown.filter(file => named.has(resolve(root, file)) || /\.(test|spec)\.[^./]+$/.test(file))
+  if (listed.length) {
+    const more = listed.length > 10 ? `, and ${listed.length - 10} more` : ''
+    parts.push(counted`${listed.length} file|files with no known test tool (${listed.slice(0, 10).join(', ')}${more})`)
   }
   out(`convert: ${parts.join(', ')}`)
   if (unnamed.length && !config().include) {

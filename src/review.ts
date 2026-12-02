@@ -364,18 +364,25 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     if (then && !then.tests.size && is?.tests.size) {
       const tool = parsed(before!, textBefore!, true).tests
       if (!tool.size) converted++
+      const ids = new Set([...tool.keys()].map(oldId => after + oldId.slice(before!.length)))
+      const added = [...is.tests].filter(([id]) => !ids.has(id))
+      // A test with a new name: the same letters and digits, such
+      // as a name that had ` > ` in it.
+      const letters = (id: string): string => id.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
       for (const [oldId, t] of tool) {
         const id = after + oldId.slice(before!.length)
-        const n = is.tests.get(id)
+        const match = is.tests.has(id) ? -1 : added.findIndex(([newId]) => letters(newId) === letters(id))
+        const [newId, n] = match < 0 ? [id, is.tests.get(id)] : added.splice(match, 1)[0]!
         if (!n) {
           items.push([`removed: ${id} (${before}:${t.line} in ${base.slice(0, 7)}, before the conversion)`])
           continue
         }
         const at = `${after}:${n.line}`
-        if (n.skip && !t.skip) items.push([`skipped: ${id} (${at}), skip: ${n.skip}`])
+        const label = newId === id ? id : `${newId} (was ${id.slice(after!.length + 3)})`
+        if (n.skip && !t.skip) items.push([`skipped: ${label} (${at}), skip: ${n.skip}`])
         if (n.asserts.length < t.asserts.length)
           items.push([
-            `fewer assertions: ${id} (${at}), ${t.asserts.length} before the conversion, ${n.asserts.length} now`,
+            `fewer assertions: ${label} (${at}), ${t.asserts.length} before the conversion, ${n.asserts.length} now`,
           ])
       }
       continue

@@ -1191,7 +1191,9 @@ Do not skip it.
 Run `ubq check`. It fails if a test failed in its last run, or if
 code changed after its tests ran. Commit the old tests first, then
 `ubq review` compares the converted tests with them: each test that
-went away, is skipped now, or has fewer assertion calls. It cannot
+went away, is skipped now, or has fewer assertion calls. A test
+with a new name is the same test if the two names have the same
+letters and digits, such as `a > b` and `a, b`. It cannot
 read the tests of tap, tape, and ava, or a test with a name that is
 not plain text (`it.each`, a loop): count those by hand.
 

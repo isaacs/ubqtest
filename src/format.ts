@@ -4,10 +4,14 @@ import { COUNTER_NAME } from './counters.ts'
 import { counted } from './counted.ts'
 
 const MAX_TEXT = 4000
+const MAX_LINES = 40
 const MAX_DIFFS = 8
 
-/** A value as text, with a size limit. */
-export const show = (value: unknown): string => {
+/**
+ * A value as text, with a limit of characters and of lines. A value
+ * with many levels has few characters and many lines.
+ */
+export const show = (value: unknown, maxLines = MAX_LINES): string => {
   // The stack of an error is noise here. The failure has its own stack.
   if (value instanceof Error) return `${value.name}: ${value.message}`
   const text = inspect(value, {
@@ -17,9 +21,12 @@ export const show = (value: unknown): string => {
     maxStringLength: 1000,
     sorted: true,
   })
-  return text.length > MAX_TEXT
-    ? counted`${text.slice(0, MAX_TEXT)}… (${text.length - MAX_TEXT} more character|characters)`
-    : text
+  const lines = text.split('\n')
+  return lines.length > maxLines
+    ? counted`${lines.slice(0, maxLines).join('\n')}\n… (${lines.length - maxLines} more line|lines)`
+    : text.length > MAX_TEXT
+      ? counted`${text.slice(0, MAX_TEXT)}… (${text.length - MAX_TEXT} more character|characters)`
+      : text
 }
 
 /** One difference between an actual value and an expected value. */

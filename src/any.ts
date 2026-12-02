@@ -50,7 +50,7 @@ export const any = {
    */
   arrayWith: (...patterns: unknown[]): Predicate =>
     named(
-      `any.arrayWith(${patterns.map(show).join(', ')})`,
+      `any.arrayWith(${patterns.map(pattern => show(pattern)).join(', ')})`,
       value =>
         Array.isArray(value) &&
         patterns.every(pattern => value.some(element => !diffDeep(element, pattern, true).diffs.length)),

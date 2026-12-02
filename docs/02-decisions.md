@@ -4229,6 +4229,10 @@ Done:
   `isDeepEqual` or `isMatchOnly` call that gave false only for
   such keys: `toHaveBeenCalledWith` passed if one call had the
   arguments.
+- The small points of the report: the limit of lines of a value
+  in a failure, a converted test with a new name in `ubq review`,
+  no run for a program with no file and no test, and the list of
+  files with no known test tool. `07-status.md` has each one.
 - `ubq doctor` and `ubq convert <folder>` leave out the files
   that git ignores. A file that the command line names is
   converted, ignored or not.

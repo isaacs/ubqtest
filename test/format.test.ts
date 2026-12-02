@@ -14,6 +14,15 @@ test('show cuts a long text, and gives an error with no stack', () => {
   assert.match(long, /… \(\d+ more characters\)$/)
   assert.equal(long.indexOf('…'), 4000)
   assert.equal(show(new TypeError('bad')), 'TypeError: bad')
+  // A value with many levels: few characters, and many lines.
+  const deep = Array.from({ length: 30 }, (_, id) => ({ id, in: { text: 'x'.repeat(70) } }))
+  for (const [text, lines] of [
+    [show(deep), 41],
+    [show(deep, 12), 13],
+  ] as const) {
+    assert.equal(text.split('\n').length, lines)
+    assert.match(text, /\n… \(\d+ more lines\)$/)
+  }
 })
 
 test('diffEqual says why two values are not the same', () => {

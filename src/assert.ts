@@ -12,6 +12,8 @@ import { counted } from './counted.ts'
 
 /** The count of `isDeepEqual`, `isMatch`, and `isMatchOnly` calls that a failure of `assert` shows. */
 const MAX_COMPARED = 8
+/** The lines of a value of one of these calls in a report: a report can have 16 such values. */
+const MAX_COMPARED_LINES = 12
 
 /** Thrown by a failed assertion. The test state already has the failure. */
 export class AssertionFailure extends Error {
@@ -597,8 +599,8 @@ const assertFn = (value: unknown, message?: string): void => {
       const where = call.result ? undefined : firstDifference(call.actual, call.expected, MODE[call.name])
       return {
         path: `${call.name} call ${i + 1} gave ${call.result}`,
-        actual: show(call.actual),
-        expected: show(call.expected),
+        actual: show(call.actual, MAX_COMPARED_LINES),
+        expected: show(call.expected, MAX_COMPARED_LINES),
         ...(where && { note: where }),
       }
     }),

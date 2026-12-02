@@ -674,6 +674,19 @@ All entries are from 2026-11-11 to 2026-11-14.
     `isMatchOnly` call. The command runs the failed tests again
     until no failure has a key to add.
   - The TODO for a matcher of `expect` names `any.objectWith`.
+  - A value in a failure has 40 lines at most, and 12 lines for a
+    value of an `isDeepEqual`, `isMatch`, or `isMatchOnly` call in
+    the report of `assert(value)`. A value with many levels had
+    170 lines in its 4000 characters, and a report can have 16
+    such values.
+  - `ubq review` and `ubq check`: a converted test with a new
+    name is not "removed", if the two names have the same letters
+    and digits.
+  - A program with no file (`node -e`, `deno eval`) that loads
+    ubqtest and has no test writes no run.
+  - `ubq convert <folder>` names a file with no known test tool
+    only if the command line has it, or if it has the name of a
+    test file (`.test.` or `.spec.`).
 
 ## Open, waiting for a decision
 
