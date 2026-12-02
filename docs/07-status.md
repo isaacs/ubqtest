@@ -741,13 +741,10 @@ Core and runner:
   `ubq show` on the store of a macOS CI job shows it. The test
   also depends on the stored coverage of a test that its file no
   longer has ('not below zero').
-- Two tests failed one time each in CI run 46981566218
-  (2026-12-02), and passed in a second try of their jobs:
-  - `test/slots.test.ts:33` (Bun job, macOS): a count was 0, not
-    1. The test waits one tick for a message, not for the count.
-  - `test/dom.test.ts:154` (Node 24.15.0, Linux): a React test in
-    a test process of the server did not end in 60 s. Cause not
-    found.
+- `test/dom.test.ts:154` failed one time in CI (Node 24.15.0,
+  Linux, run 46981566218, 2026-12-02), and passed in a second try
+  of its job: a React test in a test process of the server did
+  not end in 60 s. Cause not found.
 - Many test files run `ubq` in `test/fixtures` and share its
   store. A test that reads a row from that store can see the rows
   of a different file. `test/bun.test.ts` has its own project now.
