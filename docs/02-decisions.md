@@ -4236,3 +4236,45 @@ Done:
 - `ubq doctor` and `ubq convert <folder>` leave out the files
   that git ignores. A file that the command line names is
   converted, ignored or not.
+
+## D150. `clock.tickSync` and `clock.runAllSync` (user, 2026-12-02)
+
+The fake clock has `tickSync(ms)` and `runAllSync()`. They run
+the timers that are due and return no promise. No promise
+callback runs before they return, so a timer that a promise
+callback starts does not run in that call. This replaces Q56 of
+D124 ("no tick that is not async").
+
+**Reason.** The sentry report on 1.0.0 counts 854 TODOs for fake
+timers. `vi.advanceTimersByTime` is not async and `clock.tick`
+is, so a person had to read each call. The user gave two
+choices: add `tickSync`, or make `tick` sync always.
+
+- `tick` stays async (choice of the assistant). It lets promise
+  callbacks run after each timer, as the real event loop does,
+  so a chain of `await sleep(10)` calls ends in one `tick`. A
+  sync `tick` cannot do that, and tests that exist use it.
+- `runAllSync` is not in the request. `vi.runAllTimers` has the
+  same problem as `vi.advanceTimersByTime` (assumption of the
+  assistant).
+- `ubq convert` names the sync form in the TODO of a sync
+  function of vitest, and the async form in the TODO of an async
+  one. It still writes a TODO: the command does not make the
+  `clock` variable, which a hook or the test must make.
+
+Other changes of the same day, from the same report:
+
+- `ubq doctor` prints the FIX for syntax that Node cannot run
+  also when the project has code for Bun. The line for Bun said
+  "run ubq on Bun too", so the tests still run on Node.
+- The line for Bun code is a FIX only if a test imports such a
+  file, and it names those files. If no test imports one, it is
+  a `note`.
+- `ubq convert` deletes `vi.useRealTimers()`,
+  `vi.unstubAllGlobals()`, and `vi.unstubAllEnvs()` in a hook,
+  and as the last statement of a function. At other places the
+  TODO stays: the code after the call can need the real value.
+- `ubq convert` makes `expect(() => f(x)).not.toThrow()` the call
+  `f(x)`, and `expect(f).not.toThrow()` the call `f()`, if the
+  test has a different `expect` call. The TODO of D113 stays for
+  the other tests: a test with no assertion fails.

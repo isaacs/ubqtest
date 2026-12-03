@@ -49,7 +49,7 @@ the order of the alphabet.
 - [Types](#types)
   - [`Assert`](#assert-2)
   - [`FakeClock`](#fakeclock-1)
-    - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.timers`](#fakeclock-timers)
+    - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
   - [`FakeClockOptions`](#fakeclockoptions)
     - [`FakeClockOptions.now`](#fakeclockoptions-now)
   - [`Files`](#files)
@@ -901,6 +901,14 @@ Moves the clock from timer to timer until no timer waits.
 runAll(): Promise<void>;
 ```
 
+#### `FakeClock.runAllSync`
+
+As `runAll`, with no wait: no promise callback runs before the call returns.
+
+```ts
+runAllSync(): void;
+```
+
 #### `FakeClock.set`
 
 Sets the time of `Date`, forward or back, and runs no timer.
@@ -919,6 +927,16 @@ the order of its time. Promise callbacks run after each timer.
 
 ```ts
 tick(ms: number): Promise<void>;
+```
+
+#### `FakeClock.tickSync`
+
+As `tick`, with no wait: no promise callback runs before the
+call returns. A timer that a promise callback starts does not
+run in this call.
+
+```ts
+tickSync(ms: number): void;
 ```
 
 #### `FakeClock.timers`

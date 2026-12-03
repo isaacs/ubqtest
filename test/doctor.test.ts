@@ -584,10 +584,29 @@ test('doctor on Node: a project with code for Bun must run on Bun', () => {
   writeFileSync(join(p.dir, 'src/sql.ts'), "import { Database } from 'bun:sqlite'\nexport const db = Database\n")
   // Code for each runtime tests for the global.
   writeFileSync(join(p.dir, 'src/any.ts'), "export const bun = typeof Bun !== 'undefined' && Bun.version\n")
-  assert.deepEqual(lines(), [
-    'FIX  2 files use the Bun global or a bun: module: src/serve.ts, src/sql.ts. This code runs only on Bun, so run ubq on Bun too: bun node_modules/ubqtest/cli.js doctor, and "test": "bun node_modules/ubqtest/cli.js" in the scripts of package.json. ubq needs Bun 1.4 or later.',
+  // No test imports the files: a note, and the question about the
+  // syntax.
+  assert.deepEqual(
+    lines().map(line => line.split('Do not choose')[0]),
+    [
+      'note 2 files use the Bun global or a bun: module: src/serve.ts, src/sql.ts. No test imports them now. This code runs only on Bun: a test that imports it must run on Bun (bun node_modules/ubqtest/cli.js).',
+      'FIX  1 file has syntax that Node cannot run (enum, namespace, a parameter property, a decorator, or the JSX of a .tsx or .jsx file): src/serve.ts. Node runs only TypeScript syntax that it can erase. ',
+    ],
+  )
+  // A test imports one of them.
+  writeFileSync(join(p.dir, 'src/serve.test.ts'), "import './serve.ts'\n")
+  assert.deepEqual(lines().slice(0, 1), [
+    'FIX  2 files use the Bun global or a bun: module: src/serve.ts, src/sql.ts. The tests import 1 of them: src/serve.ts. This code runs only on Bun, so run ubq on Bun too: bun node_modules/ubqtest/cli.js doctor, and "test": "bun node_modules/ubqtest/cli.js" in the scripts of package.json. ubq needs Bun 1.4 or later.',
   ])
-  // With no such code, the question about the syntax.
+  assert.match(lines()[1]!, /^FIX  1 file has syntax that Node cannot run .*: src\/serve\.ts\./)
+  // The tests import each of them.
+  writeFileSync(join(p.dir, 'src/serve.test.ts'), "import './serve.ts'\nimport './sql.ts'\n")
+  assert.match(
+    lines()[0]!,
+    /^FIX  2 files use the Bun global or a bun: module: src\/serve\.ts, src\/sql\.ts\. This code/,
+  )
+  rmSync(join(p.dir, 'src/serve.test.ts'))
+  // With no such code, only the question about the syntax.
   rmSync(join(p.dir, 'src/sql.ts'))
   writeFileSync(join(p.dir, 'src/serve.ts'), 'export class A {\n  constructor(public n: number) {}\n}\n')
   assert.match(lines()[0]!, /^FIX  1 file has syntax that Node cannot run .*: src\/serve\.ts\./)
@@ -595,7 +614,7 @@ test('doctor on Node: a project with code for Bun must run on Bun', () => {
   writeFileSync(join(p.dir, 'src/bun.d.ts'), 'export declare const version: typeof Bun.version\n')
   mkdirSync(join(p.dir, 'build'))
   writeFileSync(join(p.dir, 'build/serve.js'), 'Bun.serve({})\n')
-  assert.match(lines()[0]!, /^FIX  1 file uses the Bun global .*: build\/serve\.js\./)
+  assert.match(lines()[0]!, /^note 1 file uses the Bun global .*: build\/serve\.js\. No test imports it now\./)
   spawnSync('git', ['init', '-q'], { cwd: p.dir })
   writeFileSync(join(p.dir, '.gitignore'), 'build\n')
   assert.match(lines()[0]!, /^FIX  1 file has syntax that Node cannot run .*: src\/serve\.ts\./)

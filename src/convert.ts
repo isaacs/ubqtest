@@ -369,7 +369,8 @@ const TODO = {
     'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). For a result that changes, the implementation reads a variable: let result = 1; const s = spy(() => result). For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }.',
   spyClear:
     'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call.',
-  timers: 'Use fakeClock: const clock = fakeClock(), then await clock.tick(ms). The clock ends when its test ends.',
+  timers:
+    'Use fakeClock: const clock = fakeClock(), then clock.tickSync(ms), or await clock.tick(ms), which also runs promise callbacks. The clock ends when its test ends.',
   each: 'Use a for loop around test(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object: %s of an object is [object Object].',
   eachGroup:
     'Use a for loop around describe(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object.',
@@ -388,7 +389,7 @@ const TODO = {
   parameterProperty:
     'Node runs TypeScript with the types removed, and it cannot run a parameter property. Declare the field in the class, and assign it in the constructor.',
   tickCallback:
-    'This call is in a callback that is not async. The functions of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+    'This call is in a callback that is not async. tick() and runAll() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
   testValue:
     "ubq has no test.skip and no test.only. For a function that skips a test: (name: string, fn: () => void) => test(name, { skip: 'the reason' }, fn).",
 } as const
@@ -420,8 +421,12 @@ const packageModule = (file: string): boolean => {
   }
 }
 
-const TICK =
-  'Use await clock.tick(ms), with the clock of fakeClock(). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use clock.tick(1).'
+const ZERO = 'A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.'
+const TICK = `Use await clock.tick(ms), with the clock of fakeClock(). ${ZERO}`
+const TICK_SYNC = `Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). ${ZERO}`
+const RUN_ALL = 'Use await clock.runAll(), with the clock of fakeClock().'
+const RUN_ALL_SYNC =
+  'Use clock.runAllSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runAll().'
 
 /** The TODO text for a function that a file imports from the old test tool. */
 const LEFT: Record<string, string> = {
@@ -441,12 +446,12 @@ const VI: Record<string, string> = {
     'Use fakeClock: const clock = fakeClock(). It replaces the timers and Date until the test ends. Make it in the test that uses it, or in a beforeEach hook.',
   setSystemTime:
     'Use clock.set(time), with the clock of fakeClock(). It sets the time of Date and runs no timer. Or give the time when you make the clock: fakeClock({ now: time }).',
-  advanceTimersByTime: TICK,
+  advanceTimersByTime: TICK_SYNC,
   advanceTimersByTimeAsync: TICK,
-  runAllTimers: 'Use await clock.runAll(), with the clock of fakeClock().',
-  runAllTimersAsync: 'Use await clock.runAll(), with the clock of fakeClock().',
-  runOnlyPendingTimers: 'Use await clock.runAll(), with the clock of fakeClock().',
-  runOnlyPendingTimersAsync: 'Use await clock.runAll(), with the clock of fakeClock().',
+  runAllTimers: RUN_ALL_SYNC,
+  runAllTimersAsync: RUN_ALL,
+  runOnlyPendingTimers: RUN_ALL_SYNC,
+  runOnlyPendingTimersAsync: RUN_ALL,
   useRealTimers:
     'Delete this call. The clock of fakeClock() ends when its test ends. To end it before that: clock.restore().',
   stubGlobal: "Use stub(globalThis, 'name', value). It puts the old value back when the test ends.",
@@ -1254,13 +1259,17 @@ export const convertSource = (
     const method = nameOf(callee.property as Node)
     return (owner === 'vi' && method === 'restoreAllMocks') || (owner === 'mock' && method === 'restoreAll')
   }
-  /** `vi.useRealTimers()`: the clock of fakeClock() ends when its test ends. */
+  /**
+   * `vi.useRealTimers()`, `vi.unstubAllGlobals()`, `vi.unstubAllEnvs()`:
+   * the clock of fakeClock(), and each value of stub() and env(),
+   * end when the test ends.
+   */
   const realTimers = (node: Node): boolean => {
     const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
     return (
       callee?.type === 'MemberExpression' &&
       roleOf(callee.object as Node) === 'vi' &&
-      nameOf(callee.property as Node) === 'useRealTimers'
+      /^(useRealTimers|unstubAllGlobals|unstubAllEnvs)$/.test(String(nameOf(callee.property as Node)))
     )
   }
   /** A function that does nothing but put spies and the timers back. */
@@ -2308,6 +2317,9 @@ export const convertSource = (
         if (!removeStatement(path)) todo(path, TODO.restore)
         else if (!(inHook(path) || lastInFunction(path))) todo(path, TODO.restored)
         return []
+      } else if (realTimers(node) && (inHook(path) || lastInFunction(path)) && removeStatement(path)) {
+        // ubq does this when each test ends.
+        return []
       } else {
         // The function of the call, if it is a callback of other
         // code than the test tool: the code under test calls it.
@@ -2318,7 +2330,7 @@ export const convertSource = (
         while (base?.type === 'MemberExpression' || base?.type === 'CallExpression')
           base = (base.type === 'MemberExpression' ? base.object : base.callee) as Node
         const callback =
-          /^(advanceTimers|runAllTimers|runOnlyPendingTimers)/.test(method) &&
+          /^(advanceTimers|runAllTimers|runOnlyPendingTimers).*Async$/.test(method) &&
           !!fn &&
           !fn.async &&
           !!base &&
@@ -2412,6 +2424,42 @@ export const convertSource = (
     if (!subject) {
       todo(path, 'expect() has no value. Write an assertion with assert.')
       return undefined
+    }
+    // expect(() => f(x)).not.toThrow() becomes f(x), and
+    // expect(f).not.toThrow() becomes f(), if the test has a
+    // different assertion. A test with no assertion fails.
+    if (method === 'toThrow' && not && !promise && !args.length && path.at(-2)?.type === 'ExpressionStatement') {
+      const body = subject.body as Node | undefined
+      const code =
+        subject.type === 'ArrowFunctionExpression' && !subject.async && !(subject.params as Node[]).length
+          ? body!.type !== 'BlockStatement' && body!.type !== 'ObjectExpression'
+            ? body
+            : undefined
+          : plainPath(subject)
+            ? subject
+            : undefined
+      const test = path.findLast(n => {
+        let base = n.type === 'CallExpression' ? (n.callee as Node) : undefined
+        while (base?.type === 'MemberExpression' || base?.type === 'CallExpression')
+          base = (base.type === 'MemberExpression' ? base.object : base.callee) as Node
+        return roleOf(base) === 'test'
+      })
+      // +1 for each expect() call, -1 for each not.toThrow().
+      const others = (n: Node): number =>
+        (n.type === 'CallExpression' && roleOf(n.callee as Node) === 'expect' ? 1 : 0) -
+        (n.type === 'MemberExpression' &&
+        nameOf(n.property as Node) === 'toThrow' &&
+        (n.object as Node).type === 'MemberExpression' &&
+        nameOf((n.object as Node).property as Node) === 'not'
+          ? 1
+          : 0) +
+        children(n).reduce((sum, child) => sum + others(child), 0)
+      if (code && test && others(test) > 0) {
+        replace(node.start, code.start, '')
+        replace(code.end, node.end, code === subject ? '()' : '')
+        changes++
+        return [code]
+      }
     }
     const all = [subject, ...args]
     const fail = (): undefined => {

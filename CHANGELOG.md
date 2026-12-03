@@ -18,6 +18,17 @@
   links did not end.
 - `ubq review` knows a converted test with a new name, if the
   two names have the same letters and digits.
+- `clock.tickSync(ms)` and `clock.runAllSync()` of the fake
+  clock run the timers with no wait and no promise callback, as
+  `vi.advanceTimersByTime` and `vi.runAllTimers` do.
+- `ubq doctor` reports syntax that Node cannot run also in a
+  project with code for Bun. The line for Bun code is a FIX only
+  if a test imports such a file.
+- `ubq convert` deletes `vi.useRealTimers()`,
+  `vi.unstubAllGlobals()`, and `vi.unstubAllEnvs()` at the end of
+  a function or in a hook, and makes `expect(() =>
+  f(x)).not.toThrow()` the call `f(x)` in a test with a different
+  assertion.
 - A program with no file, such as `node -e`, that loads ubqtest
   and has no test writes no run.
 

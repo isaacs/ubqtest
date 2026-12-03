@@ -934,11 +934,7 @@ describe.runIf(a)('c', () => {})
     '  assert(!s.calls.some(call => isDeepEqual(call.args, [1, 2])))',
     "  assert.equal(typeof x, 'string')",
     "  assert.notEqual(typeof x, 'number')",
-    ...todo(
-      'Call the function, then assert on its result. For a function with no result, assert on what it changed, or on the calls of a spy.',
-      '  ',
-    ),
-    '  expect(() => f()).not.toThrow()',
+    '  f()',
     ...todo(
       'ubq has no inline snapshot. For a string, compare it with the text: assert.equal(value, `text`). For another value: assert.snapshot(value), then ubq --update <file>, and check that the new snapshot has the old text.',
       '  ',
@@ -975,7 +971,7 @@ describe.runIf(a)('c', () => {})
     ...todo('Delete this call. stub() puts back each value when the test ends.', '  '),
     '  vi.unstubAllGlobals()',
     ...todo(
-      'Use fakeClock: const clock = fakeClock(), then await clock.tick(ms). The clock ends when its test ends.',
+      'Use fakeClock: const clock = fakeClock(), then clock.tickSync(ms), or await clock.tick(ms), which also runs promise callbacks. The clock ends when its test ends.',
       '  ',
     ),
     '  vi.getTimerCount()',
@@ -989,6 +985,63 @@ describe.runIf(a)('c', () => {})
     "it.skipIf(a)('b', () => {})",
     ...todo("Use an option of describe(): { skip: !condition && 'the reason' }."),
     "describe.runIf(a)('c', () => {})",
+  ])
+})
+
+test('vitest: not.toThrow() in a test with a different assertion, and calls that ubq does at the end of a test', () => {
+  const r = convert(`import { afterEach, expect, it, vi } from 'vitest'
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+afterEach(() => {
+  reset()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+it('a', () => {
+  expect(() => f(1)).not.toThrow()
+  expect(g).not.toThrow()
+  expect(() => {
+    f(2)
+  }).not.toThrow()
+  expect(make()).not.toThrow()
+  expect(f(3)).toBe(1)
+  vi.unstubAllEnvs()
+})
+it('b', () => {
+  expect(() => f(1)).not.toThrow()
+  expect(g).not.toThrow()
+})
+`)
+  assert(r)
+  const notThrow = todo(
+    'Call the function, then assert on its result. For a function with no result, assert on what it changed, or on the calls of a spy.',
+    '  ',
+  )
+  assert.deepEqual(r.code, [
+    "import { afterEach, assert, test } from 'ubqtest'",
+    "import { expect } from 'vitest'",
+    'afterEach(() => {',
+    '  reset()',
+    '})',
+    "test('a', () => {",
+    '  f(1)',
+    '  g()',
+    ...notThrow,
+    '  expect(() => {',
+    '    f(2)',
+    '  }).not.toThrow()',
+    ...notThrow,
+    '  expect(make()).not.toThrow()',
+    '  assert.equal(f(3), 1)',
+    '})',
+    "test('b', () => {",
+    ...notThrow,
+    '  expect(() => f(1)).not.toThrow()',
+    ...notThrow,
+    '  expect(g).not.toThrow()',
+    '})',
   ])
 })
 
@@ -3182,9 +3235,10 @@ describe('g', () => {
     '    // Promise.reject(error)). A call after the last result throws. A call',
     '    // is spy.calls[i]: { args, result, error }.',
     '    assert.equal(s.mock.invocationCallOrder[0], 1)',
-    '    // TODO(ubq): Use await clock.tick(ms), with the clock of fakeClock().',
-    '    // A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use',
-    '    // clock.tick(1).',
+    ...todo(
+      'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.',
+      '    ',
+    ),
     '    vi.advanceTimersByTime(0)',
     '  })',
     '  for (const [i, [a, b, c]] of ([',
@@ -3218,14 +3272,14 @@ it('a', () => {
   expect(s.mock.contexts[0]).toBe(self)
   expect(s.mock.instances).toEqual([self])
   run(() => {
-    vi.advanceTimersByTime(10)
+    vi.advanceTimersByTimeAsync(10)
   })
   vi.advanceTimersByTime(10)
   run(async () => {
     vi.runAllTimers()
   })
   emitter.on('x', () => {
-    vi.runOnlyPendingTimers()
+    vi.runOnlyPendingTimersAsync()
   })
   expect(e).toEqual({ list: [...rest, expect.any(Number)] })
   expect(e).toEqual({ list: [...expect.arrayContaining([1])] })
@@ -3275,35 +3329,30 @@ it.each([1])('each %s', () => {
     '  assert.equal(s.calls.map(call => call.this)[0], self)',
     '  assert.deepEqual(s.calls.map(call => call.this), [self])',
     '  run(() => {',
-    '    // TODO(ubq): Use await clock.tick(ms), with the clock of fakeClock().',
-    '    // A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use',
-    '    // clock.tick(1). This call is in a callback that is not async. The',
-    '    // functions of the clock return a promise, and a callback with await',
-    '    // is async: the code that calls it then gets a promise. If you can,',
-    '    // move this call and the code after it out of the callback, into the',
-    '    // test, and return from the callback the values that this code needs.',
-    '    // If the code must run in the callback, make the callback async only',
-    '    // if the code under test awaits its callback.',
-    '    vi.advanceTimersByTime(10)',
+    ...todo(
+      'Use await clock.tick(ms), with the clock of fakeClock(). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1. This call is in a callback that is not async. tick() and runAll() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+      '    ',
+    ),
+    '    vi.advanceTimersByTimeAsync(10)',
     '  })',
-    '  // TODO(ubq): Use await clock.tick(ms), with the clock of fakeClock(). A',
-    '  // timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use',
-    '  // clock.tick(1).',
+    ...todo(
+      'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.',
+      '  ',
+    ),
     '  vi.advanceTimersByTime(10)',
     '  run(async () => {',
-    '    // TODO(ubq): Use await clock.runAll(), with the clock of fakeClock().',
+    ...todo(
+      'Use clock.runAllSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runAll().',
+      '    ',
+    ),
     '    vi.runAllTimers()',
     '  })',
     "  emitter.on('x', () => {",
-    '    // TODO(ubq): Use await clock.runAll(), with the clock of fakeClock().',
-    '    // This call is in a callback that is not async. The functions of the',
-    '    // clock return a promise, and a callback with await is async: the code',
-    '    // that calls it then gets a promise. If you can, move this call and',
-    '    // the code after it out of the callback, into the test, and return',
-    '    // from the callback the values that this code needs. If the code must',
-    '    // run in the callback, make the callback async only if the code under',
-    '    // test awaits its callback.',
-    '    vi.runOnlyPendingTimers()',
+    ...todo(
+      'Use await clock.runAll(), with the clock of fakeClock(). This call is in a callback that is not async. tick() and runAll() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+      '    ',
+    ),
+    '    vi.runOnlyPendingTimersAsync()',
     '  })',
     '  assert.matchOnly(e, { list: [...rest, any.number] })',
     '  // TODO(ubq): ubq has no expect. In a pattern, a partial object does the',
@@ -3324,7 +3373,10 @@ it.each([1])('each %s', () => {
     '// put the value or the index in the name. Use JSON.stringify for an',
     '// object: %s of an object is [object Object].',
     "it.each([1])('each %s', () => {",
-    '  // TODO(ubq): Use await clock.runAll(), with the clock of fakeClock().',
+    ...todo(
+      'Use clock.runAllSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runAll().',
+      '  ',
+    ),
     '  vi.runAllTimers()',
     '})',
   ])

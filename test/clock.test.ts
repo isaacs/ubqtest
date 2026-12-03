@@ -40,6 +40,40 @@ test('tick runs the timers that are due, in the order of their times', async () 
   assert.deepEqual([log.at(-1), clock.now, clock.timers], ['c', 1030, 0])
 })
 
+test('tickSync and runAllSync run the timers with no wait', async () => {
+  const clock = fakeClock({ now: 1000 })
+  const log: string[] = []
+  setTimeout(() => {
+    log.push('a')
+    // A timer that a timer starts runs in the same call.
+    setTimeout(() => log.push('b'), 5)
+    void Promise.resolve().then(() => {
+      log.push('promise')
+      setTimeout(() => log.push('late'), 1)
+    })
+  }, 10)
+  setImmediate(() => log.push('now'))
+  const interval = setInterval(() => log.push('i'), 40)
+  clock.tickSync(0)
+  assert.deepEqual([log.join(' '), clock.now], ['now', 1000])
+  clock.tickSync(20)
+  // No promise callback ran, so its timer did not start.
+  assert.deepEqual([log.join(' '), clock.now, clock.timers], ['now a b', 1020, 1])
+  await clock.tick(0)
+  assert.deepEqual([log.at(-1), clock.timers], ['promise', 2])
+  assert.throws(() => clock.runAllSync(), /setInterval, never ends\. Use tick\(ms\)/)
+  // The timer of the promise callback ran before the error.
+  assert.equal(log.filter(text => text !== 'i').at(-1), 'late')
+  clearInterval(interval)
+  setTimeout(() => log.push('c'), 500)
+  clock.runAllSync()
+  assert.deepEqual([log.at(-1), clock.timers], ['c', 0])
+  assert.throws(() => clock.tickSync(-1), /tick\(\) needs a number of milliseconds, 0 or more/)
+  clock.restore()
+  assert.throws(() => clock.tickSync(1), /the fake clock was restored/)
+  assert.throws(() => clock.runAllSync(), /the fake clock was restored/)
+})
+
 test('an interval runs one time for each period, and a timer can start a timer', async () => {
   const clock = fakeClock()
   const calls = spy()

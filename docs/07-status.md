@@ -687,6 +687,17 @@ All entries are from 2026-11-11 to 2026-11-14.
   - `ubq convert <folder>` names a file with no known test tool
     only if the command line has it, or if it has the name of a
     test file (`.test.` or `.spec.`).
+  - `ubq doctor` prints the FIX for syntax that Node cannot run
+    also when the project has code for Bun (D150). The line for
+    Bun code is a FIX only if a test imports such a file, and a
+    `note` if not.
+  - `ubq convert` deletes `vi.useRealTimers()`,
+    `vi.unstubAllGlobals()`, and `vi.unstubAllEnvs()` in a hook,
+    and as the last statement of a function. It makes
+    `expect(() => f(x)).not.toThrow()` the call `f(x)` in a test
+    with a different `expect` call.
+  - `clock.tickSync(ms)` and `clock.runAllSync()` (D150). The
+    TODO of a sync timer function of vitest names them.
 
 ## Open, waiting for a decision
 

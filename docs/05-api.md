@@ -568,6 +568,8 @@ clock.now                 // milliseconds since 1970
 clock.timers              // count of timers that wait
 await clock.tick(ms)      // move forward, run each timer that is due
 await clock.runAll()      // move from timer to timer until none waits
+clock.tickSync(ms)        // tick, with no promise callback
+clock.runAllSync()        // runAll, with no promise callback
 clock.set(time)           // set the time of Date, run no timer
 clock.restore()           // the real clock comes back
 ```
@@ -582,10 +584,15 @@ clock.restore()           // the real clock comes back
 - `set(time)` sets the time of `Date`, forward or back, and runs
   no timer. `performance.now`, `process.hrtime`, and the timers do
   not change: a timer runs after the same count of milliseconds.
-- Time moves only in `tick` and `runAll`. Timers run in the order
-  of their times. Promise callbacks run after each timer, so a
-  chain of `await sleep(10)` calls ends in one `tick`.
-- `tick` and `runAll` return promises. There is no sync form.
+- Time moves only in `tick`, `runAll`, and their sync forms.
+  Timers run in the order of their times. Promise callbacks run
+  after each timer, so a chain of `await sleep(10)` calls ends in
+  one `tick`.
+- `tick` and `runAll` return promises. `tickSync` and `runAllSync`
+  do not (D150): they run the timers that are due, and no promise
+  callback runs before they return. A timer that a promise
+  callback starts does not run in that call. Use them where the
+  code cannot wait, such as a callback that is not async.
 - As in Node, a timer time below 1 ms, above 2^31 - 1 ms, or not a
   finite number, is 1 ms (D57). So `tick(0)` runs only the
   `setImmediate` callbacks, and the promise callbacks. To run a

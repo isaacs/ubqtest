@@ -759,7 +759,12 @@ Things to check by hand:
   them. A test with no assertion fails. If an assertion is in a
   callback, make the test wait for the callback: wrap it in a
   promise, await it, then assert on the values.
-- **`not.toThrow()`.** Call the function, then assert on its
+- **`not.toThrow()`.** In a test with a different assertion,
+  `ubq convert` makes `expect(() => f(x)).not.toThrow()` the call
+  `f(x)`, and `expect(f).not.toThrow()` the call `f()`: the test
+  fails if the call throws. In other tests, and for a function
+  with a block, a TODO stays: a test with no assertion fails in
+  ubq. Call the function, then assert on its
   result. For a function with no result, assert on what it
   changed, or on the calls of a spy.
 - **`toHaveProperty('a.b')`** passes for one key with the name
@@ -874,21 +879,30 @@ Things to check by hand:
   | `vi.useFakeTimers()` | `const clock = fakeClock()` |
   | `vi.setSystemTime(t)` at the start | `fakeClock({ now: t })` |
   | `vi.setSystemTime(t)` later | `clock.set(t)` |
-  | `vi.advanceTimersByTime(ms)`, `advanceTimersByTimeAsync` | `await clock.tick(ms)` |
-  | `vi.runAllTimers()`, `runOnlyPendingTimers`, and their async forms | `await clock.runAll()` |
+  | `vi.advanceTimersByTime(ms)` | `clock.tickSync(ms)` |
+  | `vi.advanceTimersByTimeAsync(ms)` | `await clock.tick(ms)` |
+  | `vi.runAllTimers()`, `runOnlyPendingTimers` | `clock.runAllSync()` |
+  | `vi.runAllTimersAsync()`, `runOnlyPendingTimersAsync` | `await clock.runAll()` |
   | `vi.useRealTimers()` | delete it, or `clock.restore()` before the end of the test |
+
+  The command deletes `vi.useRealTimers()` in a hook, and as the
+  last statement of a function. At other places a TODO stays.
 
   A timer of 0 ms runs after 1 ms, as in Node. So
   `clock.tick(0)` does not run a `setTimeout(fn, 0)`, and
-  `vi.advanceTimersByTime(0)` did: use `await clock.tick(1)`.
+  `vi.advanceTimersByTime(0)` did: use a tick of 1.
 
-  The functions of vitest are not async, and `clock.tick` and
-  `clock.runAll` return a promise. In the test function, add
-  `await`. In a callback that the code under test calls, an
-  `await` makes the callback async, and that code then gets a
-  promise in place of the result. The command says so in the TODO
-  of such a call. Move the tick and the code after it out of the
-  callback, into the test. Make the callback async only if the
+  `clock.tickSync` and `clock.runAllSync` run no promise callback,
+  as the sync functions of vitest. If a timer of the test starts
+  in a promise callback (code after an `await`), the sync form
+  does not run it: use `await clock.tick(ms)`.
+
+  `clock.tick` and `clock.runAll` return a promise. In a callback
+  that the code under test calls, an `await` makes the callback
+  async, and that code then gets a promise in place of the result.
+  The command says so in the TODO of an async function of vitest
+  in such a callback. Move the tick and the code after it out of
+  the callback, into the test. Make the callback async only if the
   code under test awaits it.
 
   `fakeClock()` starts at the real time. `fakeClock({ now: 0 })`
@@ -902,8 +916,9 @@ Things to check by hand:
 - **`vi.stubGlobal(name, value)`.** `ubq convert` makes it
   `stub(globalThis, name, value)`, and `vi.stubEnv(name, value)`
   `env({ [name]: value })`. Both put the old value back when the
-  test ends. Delete `vi.unstubAllGlobals()` and
-  `vi.unstubAllEnvs()`. If the type checker reports a fake value
+  test ends. The command deletes `vi.unstubAllGlobals()` and
+  `vi.unstubAllEnvs()` in a hook, and as the last statement of a
+  function. At other places a TODO stays: delete the call. If the type checker reports a fake value
   with too few properties, cast it: `{ userAgent: 'x' } as
   Navigator`.
 - **`vi.waitFor(fn)`, `vi.waitUntil(fn)`.** `await

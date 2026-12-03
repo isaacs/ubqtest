@@ -19,6 +19,12 @@ export interface FakeClock {
    */
   tick(ms: number): Promise<void>
   /**
+   * As `tick`, with no wait: no promise callback runs before the
+   * call returns. A timer that a promise callback starts does not
+   * run in this call.
+   */
+  tickSync(ms: number): void
+  /**
    * Sets the time of `Date`, forward or back, and runs no timer.
    * `performance.now()`, `process.hrtime()`, and the timers do not
    * change: a timer runs after the same count of milliseconds.
@@ -26,6 +32,8 @@ export interface FakeClock {
   set(time: number | Date): void
   /** Moves the clock from timer to timer until no timer waits. */
   runAll(): Promise<void>
+  /** As `runAll`, with no wait: no promise callback runs before the call returns. */
+  runAllSync(): void
   /** Puts the real timers and clocks back. The end of the test does this too. */
   restore(): void
   /** The same as `restore()`, for `using clock = fakeClock()`. */
@@ -229,15 +237,32 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     for (const timer of timers.values()) if (timer.at <= limit && (!first || timer.at < first.at)) first = timer
     return first
   }
-  const run = async (timer: Timer): Promise<void> => {
+  const run = (timer: Timer): void => {
     now = Math.max(now, timer.at)
     if (timer.every === undefined) timers.delete(timer.id)
     else timer.at += timer.every
     timer.fn(...timer.args)
-    await settle()
   }
 
   let restored = false
+  /** The time after a tick of `ms`. */
+  const after = (ms: number): number => {
+    if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')
+    if (typeof ms !== 'number' || !(ms >= 0)) throw new TypeError('tick() needs a number of milliseconds, 0 or more')
+    return now + ms
+  }
+  /** The timers of runAll(), in the order of their times. */
+  const all = function* (): Generator<Timer> {
+    if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')
+    let count = 0
+    for (let timer = next(Infinity); timer; timer = next(Infinity)) {
+      if (++count > 10_000)
+        throw new Error(
+          'runAll() ran 10000 timers and more timers wait. A timer that starts itself again, or setInterval, never ends. Use tick(ms).',
+        )
+      yield timer
+    }
+  }
   const clock: FakeClock = {
     get now() {
       return now + offset
@@ -246,11 +271,17 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       return timers.size
     },
     async tick(ms) {
-      if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')
-      if (typeof ms !== 'number' || !(ms >= 0)) throw new TypeError('tick() needs a number of milliseconds, 0 or more')
-      const target = now + ms
+      const target = after(ms)
       await settle()
-      for (let timer = next(target); timer; timer = next(target)) await run(timer)
+      for (let timer = next(target); timer; timer = next(target)) {
+        run(timer)
+        await settle()
+      }
+      now = target
+    },
+    tickSync(ms) {
+      const target = after(ms)
+      for (let timer = next(target); timer; timer = next(target)) run(timer)
       now = target
     },
     set(time) {
@@ -260,16 +291,14 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       offset = to - now
     },
     async runAll() {
-      if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')
       await settle()
-      let count = 0
-      for (let timer = next(Infinity); timer; timer = next(Infinity)) {
-        if (++count > 10_000)
-          throw new Error(
-            'runAll() ran 10000 timers and more timers wait. A timer that starts itself again, or setInterval, never ends. Use tick(ms).',
-          )
-        await run(timer)
+      for (const timer of all()) {
+        run(timer)
+        await settle()
       }
+    },
+    runAllSync() {
+      for (const timer of all()) run(timer)
     },
     restore() {
       if (restored) return

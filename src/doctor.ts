@@ -286,11 +286,26 @@ export const doctor = (out: (text: string) => void): number => {
     }
     process.emitWarning = emitWarning
   }
+  // Code for Bun does not run on a different runtime. Not a file
+  // that tests for the global: it has code for other runtimes too.
+  const forBun = v.bun
+    ? []
+    : code.filter(file => {
+        // A file of types has no code that runs.
+        if (/\.d\.[cm]?ts$/.test(file)) return false
+        try {
+          const source = readFileSync(join(root, file), 'utf8')
+          return BUN_CODE.test(source) && !/\btypeof Bun\b/.test(source)
+          // ubq: not measured: the list has only files that exist
+        } catch {
+          return false
+        }
+      })
   // The files that the tests import, by the text of each import
   // with a relative path. A question about a file that no test
   // loads is not necessary.
   const loaded = new Set(tests)
-  if (hard.length || jsx.length)
+  if (hard.length || jsx.length || forBun.length)
     for (const file of loaded) {
       let text = ''
       try {
@@ -318,27 +333,19 @@ export const doctor = (out: (text: string) => void): number => {
     reached.length && reached.length < hard.length
       ? ` The tests import ${reached.length} of them: ${some(reached)}. No test imports the others now.`
       : ''
-  // Code for Bun does not run on a different runtime. Not a file
-  // that tests for the global: it has code for other runtimes too.
-  const forBun = v.bun
-    ? []
-    : code.filter(file => {
-        // A file of types has no code that runs.
-        if (/\.d\.[cm]?ts$/.test(file)) return false
-        try {
-          const source = readFileSync(join(root, file), 'utf8')
-          return BUN_CODE.test(source) && !/\btypeof Bun\b/.test(source)
-          // ubq: not measured: the list has only files that exist
-        } catch {
-          return false
-        }
-      })
-  if (forBun.length)
+  const bunReached = forBun.filter(file => loaded.has(file))
+  const bunCode = counted`${forBun.length} file|files uses|use the Bun global or a bun: module: ${some(forBun)}.`
+  if (bunReached.length)
     fix(
-      counted`${forBun.length} file|files uses|use the Bun global or a bun: module: ${some(forBun)}. This code runs only on Bun, so run ubq on Bun too: bun node_modules/ubqtest/cli.js doctor, and "test": "bun node_modules/ubqtest/cli.js" in the scripts of package.json. ubq needs Bun 1.4 or later.`,
+      `${bunCode}${bunReached.length < forBun.length ? ` The tests import ${bunReached.length} of them: ${some(bunReached)}.` : ''} This code runs only on Bun, so run ubq on Bun too: bun node_modules/ubqtest/cli.js doctor, and "test": "bun node_modules/ubqtest/cli.js" in the scripts of package.json. ubq needs Bun 1.4 or later.`,
     )
-  // On Bun, each syntax runs.
-  else if (hard.length)
+  else if (forBun.length)
+    out(
+      `note ${bunCode} No test imports ${forBun.length > 1 ? 'them' : 'it'} now. This code runs only on Bun: a test that imports it must run on Bun (bun node_modules/ubqtest/cli.js).`,
+    )
+  // On Bun, each syntax runs. A project with code for Bun that
+  // also runs its tests on Node gets the question too.
+  if (hard.length)
     fix(
       counted`${hard.length} file|files has|have syntax that Node cannot run (enum, namespace, a parameter property, a decorator, or the JSX of a .tsx or .jsx file): ${some(hard)}.${which} Node runs only TypeScript syntax that it can erase. ${HARD_CHOICE}`,
     )
