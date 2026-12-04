@@ -1,7 +1,13 @@
 # Notes for Claude
 
-Read `docs/README.md` first. `docs/07-status.md` has the checks to
-run before each commit.
+Checks before each commit:
+
+```
+npm run lint            # fixes lint and format problems; must exit 0
+npx tsc                 # must print nothing
+node src/cli.ts         # the tool runs its own tests: all pass
+npm run bench -- --only ubq --check   # speed guards (builds first)
+```
 
 When you change a behavior or add a feature, update each statement
 that the change makes wrong in `README.md`, `GUIDE.md`,
