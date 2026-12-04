@@ -257,6 +257,18 @@ test('code in .ubq, the folder of ubq state and of builds for tests, is not cove
   )
 })
 
+test('a range on the last line of a file with no line end', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  writeFileSync(join(p.dir, 'two.ts'), 'export const two = () => 2\nexport const three = () => 3')
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { two } from './two.ts'\ntest('a', () => assert.equal(two(), 2))\n",
+  )
+  assert.equal(p.ubq('a.test.ts').code, 0)
+  assert.equal(p.ubq('uncovered', 'two.ts').out.split('\n')[0], 'two.ts:2:22  () => 3')
+})
+
 test('the coverage of a test file that is gone is not coverage', () => {
   const p = project()
   cleanup(() => remove(p.dir))
