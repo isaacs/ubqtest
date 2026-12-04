@@ -236,7 +236,7 @@ comment with the instruction.
   `workers`, `define`, `env`, `transform`, `coverage`, and three
   switches.
   Most projects need none.
-  See [docs/08-config.md](docs/08-config.md).
+  See [docs/config.md](docs/config.md).
 
 ## More documents
 

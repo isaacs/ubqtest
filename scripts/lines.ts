@@ -22,7 +22,7 @@ const GUIDES = set(
   'CONVERT.md',
   'skills/use-ubq/SKILL.md',
   'docs/api.md',
-  'docs/08-config.md',
+  'docs/config.md',
   'docs/store.md',
 )
 

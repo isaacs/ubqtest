@@ -1,5 +1,5 @@
 // Project configuration: the `ubq` key of the project's
-// `package.json`. See docs/08-config.md.
+// `package.json`. See docs/config.md.
 import { readFileSync } from 'node:fs'
 import { join, matchesGlob } from 'node:path'
 import { projectRoot } from './project.ts'

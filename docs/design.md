@@ -7,7 +7,7 @@ you change ubq. The wire format of the events is in
 [events.md](events.md). The reasons for the test file API are in
 [api-design.md](api-design.md). The first prompt of the project is
 in [origin.md](origin.md). Each configuration key is in
-[08-config.md](08-config.md), and each table of the store is in
+[config.md](config.md), and each table of the store is in
 [store.md](store.md).
 
 ## Principles

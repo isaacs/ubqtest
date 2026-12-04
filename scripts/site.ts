@@ -44,7 +44,7 @@ const PAGES: Page[] = [
     group: 'use',
   },
   {
-    source: 'docs/08-config.md',
+    source: 'docs/config.md',
     slug: 'config',
     name: 'Configuration',
     about: 'Which files ubq runs, and the `ubq` key of `package.json`.',
@@ -143,7 +143,7 @@ for (const file of spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' 
 }
 
 /**
- * The URL for a path in code text, such as `08-config.md`,
+ * The URL for a path in code text, such as `config.md`,
  * `src/events.ts`, `src/runner.ts:12`, or `experiments/`. A document
  * of the site goes to its page. A different file or folder that git
  * tracks goes to the repository. The path is from the folder of the
