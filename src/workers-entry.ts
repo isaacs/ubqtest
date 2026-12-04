@@ -68,7 +68,13 @@ export default {
       }
     try {
       const loaded = (await import(job.path)) as { [RUN]?: () => Promise<void> }
-      await loaded[RUN]?.()
+      try {
+        await loaded[RUN]?.()
+      } catch (error) {
+        // The test API reports an error of the file, if it loaded.
+        // The tests that the file has run, as in Node.
+        if (!process.emit('uncaughtException', error as Error)) throw error
+      }
       await host.finish?.()
     } catch (error) {
       send({ type: 'load-error', text: String((error as Error)?.stack ?? error) })

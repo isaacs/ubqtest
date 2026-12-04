@@ -146,10 +146,25 @@ test('a test that blocks the thread of workerd, and a source file with an error'
     join(p.dir, 'test/throws.test.ts'),
     "import { test } from 'ubqtest'\ntest('t', () => {})\nthrow new Error('at load')\n",
   )
-  const throws = p.ubq('test/throws.test.ts')
-  // The whole output, so that a failure of this check shows it.
-  assert.match(throws.out.join('\n'), /^ERROR test\/throws\.test\.ts\n(.*\n)*? {2}Error: at load(\n|$)/)
-  assert.equal(throws.code, 1)
+  // The error has its place, and the test runs, as in Node.
+  assert.deepEqual(p.ubq('test/throws.test.ts'), {
+    code: 1,
+    out: [
+      'ERROR test/throws.test.ts',
+      '  Error: at load',
+      '  at test/throws.test.ts:3:7',
+      "  > throw new Error('at load')",
+      '',
+      'FAIL test/throws.test.ts > t',
+      '  the test ran no assertions',
+      '  at test/throws.test.ts:2:1',
+      "  > test('t', () => {})",
+      '  rerun: ubq test/throws.test.ts:2',
+      '',
+      'fail: 1 error, 1 failed, 0 passed',
+    ],
+    err: '',
+  })
   // A value that is not an error, with no stack.
   writeFileSync(
     join(p.dir, 'test/throws.test.ts'),
