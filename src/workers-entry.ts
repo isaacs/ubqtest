@@ -73,12 +73,15 @@ export default {
       } catch (error) {
         // The test API reports an error of the file, if it loaded.
         // The tests that the file has run, as in Node.
+        // ubq: not measured: a file with no test API sends no coverage
         if (!process.emit('uncaughtException', error as Error)) throw error
       }
       await host.finish?.()
+      // ubq: not measured: a file with no test API sends no coverage
     } catch (error) {
       send({ type: 'load-error', text: String((error as Error)?.stack ?? error) })
     }
+    // ubq: not measured: the coverage went to the host before this
     await flush()
     return new Response('done')
   },

@@ -175,6 +175,13 @@ test('a test that blocks the thread of workerd, and a source file with an error'
     [text.code, text.out[0], text.out.some(line => line.includes('a string'))],
     [1, 'ERROR test/throws.test.ts', true],
   )
+  // A file that does not load the test API has no report of its own.
+  writeFileSync(join(p.dir, 'test/throws.test.ts'), "throw new Error('no api')\n")
+  const none = p.ubq('test/throws.test.ts')
+  assert.deepEqual(
+    [none.code, none.out.slice(0, 2)],
+    [1, ['ERROR test/throws.test.ts', '  the test file did not load: no api']],
+  )
   writeFileSync(join(p.dir, 'src/text.ts'), 'export const shout = (\n')
   // The words of the error are from the runtime: Node 22 has "Unexpected eof".
   const broken = p.ubq('test/worker.test.ts').out
