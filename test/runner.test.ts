@@ -164,7 +164,7 @@ test('hangs: a promise that never settles, a timeout, a process that stays alive
   assert(!text.includes('did not end in 5000 ms'))
   assert.match(text, /the test did not end in 50 ms\n.*\n.*\n  still open: TCPServerWrap/)
   assert.match(text, /ERROR hang\.ts\n  the tests ended, but the process did not exit\..*\n  still open: TCPServerWrap/)
-  // The rerun with async tracking names the lines that opened them (D14).
+  // The rerun with async tracking names the lines that opened them.
   assert.deepEqual(r.out.slice(-9, -1), [
     'HANG hang.ts > times out with a server open',
     '  TCPServerWrap opened at hang.ts:11:33',

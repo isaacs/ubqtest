@@ -1,5 +1,5 @@
 // `ubq review`: the changes to the tests that a person must look at
-// (D68). An agent that must make tests pass can remove a test, skip
+//. An agent that must make tests pass can remove a test, skip
 // it, remove its assertions, or change an expected value to the
 // value that the code now gives. Each is easy to miss in a large
 // diff. This command reads the diff, the test files at the base
@@ -190,7 +190,7 @@ const minus = (a: string[], b: string[]): string[] => {
   })
 }
 
-/** The reasons of the `ubq: not measured:` comments (D56). */
+/** The reasons of the `ubq: not measured:` comments. */
 const reasons = (comments: string[]): string[] =>
   comments.flatMap(c => {
     const m = /^\s*ubq: not measured:[ \t]*(.*)/.exec(c)
@@ -353,7 +353,7 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
       if (at < 0) items.push([`cannot fail: ${c.text} (${after}:${c.line})`])
       else constants.splice(at, 1)
     }
-    // A comment that marks program code as not measured (D56). Not
+    // A comment that marks program code as not measured. Not
     // in test code: no list of uncovered code has it.
     if (!then?.tests.size && !is?.tests.size && !isHelper(name) && !isBuild(name))
       for (const reason of minus(reasons(is?.comments ?? []), reasons(then?.comments ?? [])))

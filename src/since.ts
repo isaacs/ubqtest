@@ -1,4 +1,4 @@
-// What changed since a failed test last passed (D69): the lines that
+// What changed since a failed test last passed: the lines that
 // the test ran in its last pass, and that are different now. The
 // store has the coverage of that run, and the content of each file
 // as it was then (`.ubq/sources/<hash>`).

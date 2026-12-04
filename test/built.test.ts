@@ -1,5 +1,5 @@
 // A test that loads a built file with a source map has coverage of
-// the source files (D55).
+// the source files.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSync } from 'esbuild'

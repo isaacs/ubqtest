@@ -1,6 +1,6 @@
 // `ubq convert --transform=<compiler>`: sets the `transform` key of
 // the project, and installs the compiler if the project does not
-// have it (D111).
+// have it.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

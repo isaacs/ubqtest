@@ -1,7 +1,7 @@
 // `ubq check`: is the last result of the tests the result of the
 // code as it is now? For an agent before it says that its work is
-// done, and for the stop hook of an agent (D67). On a pass, its
-// output is the evidence for the last message of the agent (D74).
+// done, and for the stop hook of an agent. On a pass, its
+// output is the evidence for the last message of the agent.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isBuild, isHelper } from './config.ts'

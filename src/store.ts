@@ -65,7 +65,7 @@ export const runEnv = (env: Record<string, string | undefined>): Record<string, 
 // `ubq --changed` compares it with the file as it is now.
 //
 // `other_coverage` holds the coverage of a test from a different
-// environment (D54): a runtime and a system, such as `bun-darwin`.
+// environment: a runtime and a system, such as `bun-darwin`.
 // A row goes there when a run in a new environment replaces it in
 // `coverage`, and when `ubq merge` reads the store of a different
 // machine. Only the commands that list coverage read it. `ubq
@@ -416,7 +416,7 @@ export const openStore = (): Store => {
           case 'file-start': {
             // The rows of the load of the file in the run before, for
             // the files with different content now: the report of a
-            // failure names the lines of them that changed (D101).
+            // failure names the lines of them that changed.
             const old = (oldLoad.all(event.file, run) as unknown as LoadRow[]).filter(
               row => hashOf(row.file) !== row.hash,
             )

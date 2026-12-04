@@ -1,7 +1,7 @@
 // The order of the test files in a run.
 
 /**
- * The files in a random order that `seed` decides (D28). A test
+ * The files in a random order that `seed` decides. A test
  * file must not depend on the files that ran before it, and a
  * fixed order hides such a fault.
  */

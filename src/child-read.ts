@@ -1,5 +1,5 @@
 // The test process reads the coverage that its child processes
-// wrote (D53), and gives it as coverage of the test that runs.
+// wrote, and gives it as coverage of the test that runs.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flatten, mergeRanges, sourceCoverage } from './coverage.ts'

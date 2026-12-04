@@ -22,7 +22,7 @@ const runtime = (): { name: 'node' | 'deno' | 'bun'; version: string } => {
 }
 
 /**
- * For a run of a selection (D49): the type errors that belong to
+ * For a run of a selection: the type errors that belong to
  * the run, and the others. An error belongs to the run
  * if it has no file, or if its file is in `used`: the test files of
  * the run and the files that their tests ran.
@@ -44,7 +44,7 @@ export const TYPES = Symbol.for('ubqtest.types')
 /** A type check that runs at the same time as the tests. */
 export interface Checking {
   errors: Promise<TypeCheckError[]>
-  /** True for a run of a selection: the errors of files that the run did not use are only counted (D49). */
+  /** True for a run of a selection: the errors of files that the run did not use are only counted. */
   partial?: boolean
   /** Keeps the process open until the check ends. */
   wait(): void

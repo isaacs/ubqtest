@@ -1,4 +1,4 @@
-// The DOM of a test file: the `dom` key of the configuration (D144).
+// The DOM of a test file: the `dom` key of the configuration.
 // A test process calls `setDom` before the test file loads, so that
 // a library that reads `document` when it loads finds it.
 import { join } from 'node:path'

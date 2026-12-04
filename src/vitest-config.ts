@@ -239,7 +239,7 @@ export const globalsTool = (folder: string, root: string): GlobalsTool[] => {
 /**
  * The `define` values of the vitest and vite configs of the project
  * (in the folder of configFolder), as JSON values for the `define` key of the ubq
- * configuration (D83). Undefined if no config has `define`, and no
+ * configuration. Undefined if no config has `define`, and no
  * config spreads a config from a different file.
  */
 export const viteDefine = (

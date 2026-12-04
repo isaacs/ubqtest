@@ -24,7 +24,7 @@ interface Page {
   name: string
   /** One line for the lists of pages. */
   about?: string
-  group?: 'use'
+  group?: 'use' | 'design'
 }
 
 const PAGES: Page[] = [
@@ -65,6 +65,35 @@ const PAGES: Page[] = [
     group: 'use',
   },
   { source: 'LICENSE.md', slug: 'license', name: 'License', about: 'Blue Oak Model License 1.0.0.', group: 'use' },
+
+  {
+    source: 'docs/design.md',
+    slug: 'docs/design',
+    name: 'Design',
+    about: 'The principles of ubq, and how it works: processes, coverage, the store, selection, and hangs.',
+    group: 'design',
+  },
+  {
+    source: 'docs/api-design.md',
+    slug: 'docs/api-design',
+    name: 'API design',
+    about: 'Why the test file API has its shape, and what is absent on purpose.',
+    group: 'design',
+  },
+  {
+    source: 'docs/events.md',
+    slug: 'docs/events',
+    name: 'Events',
+    about: 'The events that a test process sends to the runner.',
+    group: 'design',
+  },
+  {
+    source: 'docs/origin.md',
+    slug: 'docs/origin',
+    name: 'How this project started',
+    about: 'The first prompt of the author, and the answer of the agent.',
+    group: 'design',
+  },
 ]
 const HOME: Page = { name: 'Home', source: 'README.md', slug: 'index' }
 const DOCS: Page = { name: 'Docs', source: 'docs/README.md', slug: 'docs' }
@@ -331,6 +360,10 @@ const side = (slug: string): string => {
     <ul>
 ${list('use')}
     </ul>
+    <h2><a href="${rel(slug, 'docs/index.html')}">Design</a></h2>
+    <ul>
+${list('design')}
+    </ul>
   </nav>`
 }
 
@@ -366,6 +399,12 @@ documentPage(
 ## Use ubq
 
 ${rows('use')}
+
+## Design
+
+How ubq works now, and why.
+
+${rows('design')}
 `,
 )
 
@@ -437,6 +476,10 @@ ubq has no \`it\`, no \`expect\`, no globals, and no \`.only\`. The guide has th
 - [Overview](index.md): what ubq is, the commands, and the limits.
 ${entries('use')}
 - [All of the above in one file](llms-full.txt)
+
+## Optional
+
+${entries('design')}
 `,
 )
 write(

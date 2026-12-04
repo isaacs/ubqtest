@@ -216,7 +216,7 @@ export const sourcePlace = (
 
 /**
  * The source files of the project that the map of a built file
- * names (D55), each with its own regions and the counters of the
+ * names, each with its own regions and the counters of the
  * built file that count for each region. A built file is a bundle,
  * or a file that a compiler made. A source outside `root`, or in
  * `node_modules`, is not wanted. Returns undefined if the map names

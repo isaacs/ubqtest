@@ -25,7 +25,7 @@ interface V8Script {
 }
 
 /**
- * The coverage of the source files of a built file (D55), from the
+ * The coverage of the source files of a built file, from the
  * counts of the built file. `seen` has the sources that had their
  * first snapshot.
  */
@@ -142,7 +142,7 @@ export const startCoverage = (early = false): Collector | undefined => {
   // JavaScript that Deno makes from TypeScript, not of the source.
   if (process.versions.deno) return undefined
   // A Bun process with no counters is a plain program. A project can
-  // turn on inspector coverage for it (D39).
+  // turn on inspector coverage for it.
   if (process.versions.bun)
     return config().bunInspectorCoverage
       ? (shared[KEY] = (

@@ -232,7 +232,7 @@ test('waits', { timeout: 60_000 }, async () => {
   assert(true)
 })
 `
-  // The runner starts one more process than the CPUs (D107).
+  // The runner starts one more process than the CPUs.
   const count = availableParallelism() + 2
   for (let i = 0; i < count; i++) writeFileSync(join(p.dir, `s${i}.test.ts`), slow)
   const t0 = Date.now()

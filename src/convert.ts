@@ -655,7 +655,7 @@ export const convertSource = (
   /**
    * `SELF.fetch(request)` of `cloudflare:test` is
    * `exports.default.fetch(request)` of `cloudflare:workers`
-   * (D115). Changes each `SELF.` in the file, and returns their
+   *. Changes each `SELF.` in the file, and returns their
    * count. Undefined, with no change, if the file uses the name in
    * a different way, or has the name `exports`.
    */
@@ -3924,8 +3924,8 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       counted`note: ${workers} of these files is|are tests of a Cloudflare Worker. Such a file must run in the Workers runtime. Add to package.json: "ubq": { "workers": [{ "config": "wrangler.jsonc", "include": ["test/**/*.test.ts"] }] }, with the path of the wrangler config and the globs of these files.`,
     )
   // Vite puts each define value in the source. ubq sets it as a
-  // global (D83). vitest sets each value of `test.env` in the
-  // environment of the tests, and so does ubq (D114).
+  // global. vitest sets each value of `test.env` in the
+  // environment of the tests, and so does ubq.
   const defined = viteDefine(
     root,
     parse,

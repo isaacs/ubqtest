@@ -26,7 +26,7 @@ setDefines()
 setDom(process.env.UBQ_FILE)
 const counters = startCounters()
 if (counters) {
-  // The processes that the tests start count too (D53).
+  // The processes that the tests start count too.
   announce()
   const read = (path: string): string => {
     const source = readFileSync(path, 'utf8')

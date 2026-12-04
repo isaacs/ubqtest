@@ -1,4 +1,4 @@
-// `ubqtest/browser`: a page of a real browser for a test (D45). The
+// `ubqtest/browser`: a page of a real browser for a test. The
 // driver is Playwright, with Chromium. The project installs the
 // `playwright-core` package, and `ubq browser install` downloads
 // the browser.

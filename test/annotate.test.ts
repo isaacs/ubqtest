@@ -1,5 +1,5 @@
 // Annotations for GitHub Actions: failures, type errors, and code that
-// no test ran, in the view of the changes of a pull request (D71).
+// no test ran, in the view of the changes of a pull request.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

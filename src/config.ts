@@ -10,31 +10,31 @@ export interface Config {
   include?: string[]
   /** Glob patterns for files that are not test files. */
   exclude?: string[]
-  /** Glob patterns for files that are part of the tests, and are not test files (D51). */
+  /** Glob patterns for files that are part of the tests, and are not test files. */
   helpers?: string[]
-  /** Glob patterns for build output and build tools, which are not source of the program (D55). */
+  /** Glob patterns for build output and build tools, which are not source of the program. */
   build?: string[]
   /** The default time limit of a test, in milliseconds. */
   timeout?: number
-  /** False turns off the rerun of a test that timed out (D14). */
+  /** False turns off the rerun of a test that timed out. */
   hangRerun?: boolean
-  /** True adds inspector coverage on Bun, with places from a guess (D39). */
+  /** True adds inspector coverage on Bun, with places from a guess. */
   bunInspectorCoverage?: boolean
-  /** The server of the pages for `ubqtest/browser` (D45). */
+  /** The server of the pages for `ubqtest/browser`. */
   browser?: { url: string; command?: string }
-  /** Test files that run in workerd, each group with its wrangler config (D48). */
+  /** Test files that run in workerd, each group with its wrangler config. */
   workers?: { config: string; include: string[]; vars?: Record<string, unknown> }[]
-  /** Global values that the source reads, as the `define` of vite gives them (D83). */
+  /** Global values that the source reads, as the `define` of vite gives them. */
   define?: Record<string, unknown>
-  /** The compiler for source that Node cannot run with only its types removed (D111). */
+  /** The compiler for source that Node cannot run with only its types removed. */
   transform?: 'typescript' | 'swc'
-  /** Values of the environment for each test process, as `test.env` of vitest gives them (D114). */
+  /** Values of the environment for each test process, as `test.env` of vitest gives them. */
   env?: Record<string, string>
-  /** True if a run does not check the types (D114). */
+  /** True if a run does not check the types. */
   skipTypecheck?: boolean
-  /** "full": a run of all tests fails if code ran in no test (D130). */
+  /** "full": a run of all tests fails if code ran in no test. */
   coverage?: 'full'
-  /** The DOM of the test files, or of those that `include` names (D144). */
+  /** The DOM of the test files, or of those that `include` names. */
   dom?: Dom
 }
 

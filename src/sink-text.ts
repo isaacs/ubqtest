@@ -42,7 +42,7 @@ const indent = (text: string): string => '  ' + text.replaceAll('\n', '\n  ')
 /** The most places that the `since` line of a failure names. */
 const SINCE = 5
 
-/** The line of a failure block that says what changed after the last pass of the test (D69). */
+/** The line of a failure block that says what changed after the last pass of the test. */
 export const sinceLine = (s: Since, id: TestId): string => {
   const places = (list: string[]): string =>
     `${list.slice(0, SINCE).join(', ')}${list.length > SINCE ? `, and ${list.length - SINCE} more` : ''}`
@@ -61,9 +61,9 @@ export const sinceLine = (s: Since, id: TestId): string => {
  */
 export const textSink = (write: (text: string) => void, all = false): Sink => {
   // A run in GitHub Actions puts its failures in the view of the
-  // changes (D71). Not a second print of stored failures.
+  // changes. Not a second print of stored failures.
   const annotate = inActions() && !all
-  // The file of the summary of a step of GitHub Actions (D73): one
+  // The file of the summary of a step of GitHub Actions: one
   // table of the failures, at the end of the run.
   const summary = all ? undefined : process.env.GITHUB_STEP_SUMMARY || undefined
   /** For the summary: the kind, the test or file, the message, the place, and the command that runs it again. */
@@ -73,7 +73,7 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
   const starts = new Map<TestId, Location | undefined>()
   const skips: string[] = []
   const output = new Map<TestId, string>()
-  /** Output of the `console` of the test file, for each test or file (D134). */
+  /** Output of the `console` of the test file, for each test or file. */
   const printed = new Map<string, string>()
   /** Tests with other output. */
   const quiet = new Set<TestId>()

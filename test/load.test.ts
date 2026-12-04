@@ -231,7 +231,7 @@ test('an import with no extension finds the file, and an import of a folder find
     ].join('\n'),
   )
   // The resolve hook of Node gets a `require` with no extension in
-  // Node 24.18 and later of Node 24, and in Node 26.5 (D100).
+  // Node 24.18 and later of Node 24, and in Node 26.5.
   const [major, minor] = spawnSync('node', ['-p', 'process.versions.node'], { encoding: 'utf8' })
     .stdout.split('.')
     .map(Number) as [number, number]

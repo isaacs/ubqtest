@@ -108,7 +108,7 @@ const USAGE = `usage:
 
 const out = (text: string): void => void process.stdout.write(text + '\n')
 
-/** The stop hook of Claude Code: the agent cannot end its turn while `ubq check` finds a problem (D67). */
+/** The stop hook of Claude Code: the agent cannot end its turn while `ubq check` finds a problem. */
 /** The command of the hook before this one. `ubq skill` puts the new command in its place. */
 const OLD_HOOK = 'npx --no ubq check --hook'
 /**
@@ -128,7 +128,7 @@ const stopEntry = { hooks: [{ type: 'command', command: HOOK, timeout: 120 }] }
  * Adds the stop hook to the settings of Claude Code, if `add` and
  * they do not have it. A hook of an older ubq gets the new command.
  * With no hook and no `add`: a note that tells the agent to ask the
- * user (D135).
+ * user.
  */
 const stopHook = (path: string, add: boolean): void => {
   type Hooks = { hooks?: { command?: string }[] }[]
@@ -160,7 +160,7 @@ const stopHook = (path: string, add: boolean): void => {
 }
 
 /**
- * The part of the guide for `ubq guide [topic]` (D138): with no
+ * The part of the guide for `ubq guide [topic]`: with no
  * topic, the core, which ends with the table of topics. `all` is
  * the whole guide. The table names the section of each topic.
  */
@@ -180,7 +180,7 @@ const guidePart = (text: string, topic: string | undefined): string => {
 }
 
 const QUERIES = ['failures', 'show', 'history', 'diff', 'slow', 'uncovered', 'covers', 'sql', 'mutate']
-/** The first words that are a command, not a path (D62). */
+/** The first words that are a command, not a path. */
 const COMMANDS = [
   ...QUERIES,
   'help',
@@ -520,9 +520,9 @@ const main = async (args: string[]): Promise<number> => {
       const commit = diffOption(rest)
       const diff = commit === undefined ? undefined : changedLines(commit)
       const covered = coveredFiles(db)
-      // A test helper is not code of the program (D51). A file that
+      // A test helper is not code of the program. A file that
       // the command names is in the list in each case.
-      // The same is true for build output and build tools (D55).
+      // The same is true for build output and build tools.
       let files = rest[0] ? [file(rest[0])] : covered.filter(f => !isHelper(f) && !isBuild(f))
       const helperFiles = rest[0] ? [] : covered.filter(isHelper)
       const builtFiles = rest[0] ? [] : covered.filter(f => !isHelper(f) && isBuild(f))
@@ -542,7 +542,7 @@ const main = async (args: string[]): Promise<number> => {
       }
       let total = 0
       const actions = inActions()
-      /** Ranges with a `ubq: not measured:` comment (D56). */
+      /** Ranges with a `ubq: not measured:` comment. */
       let notMeasured = 0
       /** Files with a range in the list. */
       const listed = new Set<string>()
@@ -571,7 +571,7 @@ const main = async (args: string[]): Promise<number> => {
           listed.add(f)
           if (ELSEWHERE.test(u.sourceLine)) elsewhere++
           const more = u.moreLines ? counted` (+${u.moreLines} line|lines)` : ''
-          // In GitHub Actions, also in the view of the changes (D71).
+          // In GitHub Actions, also in the view of the changes.
           if (actions)
             process.stdout.write(
               annotation(

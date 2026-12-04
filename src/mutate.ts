@@ -57,8 +57,8 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
 
   // With `--diff`: only the lines that differ from the commit.
   const diff = commit === undefined ? undefined : changedLines(commit)
-  // Not a test helper: a change to one tests the tests (D51). Not
-  // build output (D55).
+  // Not a test helper: a change to one tests the tests. Not
+  // build output.
   if (diff && !args.length)
     args = [...diff.keys()].filter(f => known.includes(f) && !isHelper(f) && !isBuild(f)).map(f => join(root, f))
 

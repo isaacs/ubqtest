@@ -1,5 +1,5 @@
 // `ubq merge`: adds the coverage of other stores to the store of
-// this project (D54). A run on one runtime and one system cannot
+// this project. A run on one runtime and one system cannot
 // run each line of a project that has code for more than one. Each
 // CI job keeps its store, and one job merges them.
 import { existsSync, statSync } from 'node:fs'

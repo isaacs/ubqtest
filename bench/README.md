@@ -199,11 +199,11 @@ their types. A job in CI that keeps `.ubq/counters` does not do
 it: the guide has the cache step for GitHub Actions.
 
 The largest cost that stays is the start of Node for each test
-file. That is the design (D9, D34): a file cannot change a second
+file. That is the design: a file cannot change a second
 file, and a file that hangs stops only itself.
 
 The runner starts one more test process at the same time than
-the machine has CPUs (D107): a test that waits uses no CPU. With
+the machine has CPUs: a test that waits uses no CPU. With
 2 CPUs, the 20 files went from 0.78 s to 0.74 s in the full
 benchmark.
 

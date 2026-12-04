@@ -241,14 +241,14 @@ export interface TypeCheckError {
   at?: Location
   /**
    * True for an error in a file that a run of a selection did not
-   * use (D49). The run counts it, and does not print it or fail
+   * use. The run counts it, and does not print it or fail
    * for it. `ubq failures` prints it.
    */
   other?: true
 }
 
 /**
- * The result of a hang rerun (D14): what a test that timed out left
+ * The result of a hang rerun: what a test that timed out left
  * open, with the places that opened it. The runner role writes it,
  * after the events of the test files.
  */

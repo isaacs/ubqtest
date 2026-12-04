@@ -1,5 +1,5 @@
 // The server of the pages for `ubqtest/browser`: the `browser` key
-// of the configuration (D45). The runner starts `browser.command`
+// of the configuration. The runner starts `browser.command`
 // if a test file of the run uses the browser and nothing answers at
 // `browser.url`.
 import { spawn } from 'node:child_process'

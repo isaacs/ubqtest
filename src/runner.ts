@@ -60,7 +60,7 @@ const EXT = import.meta.url.endsWith('.ts') ? '.ts' : '.js'
 const BUN_PRELOAD = new URL(`./bun-preload${EXT}`, import.meta.url)
 
 /**
- * On Node, the runner collects coverage with source counters (D25).
+ * On Node, the runner collects coverage with source counters.
  * `UBQ_COVERAGE=v8` goes back to the V8 collector.
  */
 const V8 = process.env.UBQ_COVERAGE === 'v8'
@@ -102,7 +102,7 @@ export { UsageError }
  * folder whose name starts with a dot, and not in a folder that has
  * its own `package.json`: that folder is a different project. With
  * no `include` key, not in the `dist` folder of the root: a build
- * of the test files is a second copy of each test (D113).
+ * of the test files is a second copy of each test.
  */
 const testFiles = (): string[] => {
   const root = projectRoot()
@@ -478,7 +478,7 @@ export const loadFailure = (text: string): Failure | undefined => {
 
 const WORKERS_HOST = fileURLToPath(new URL(`./workers-host${EXT}`, import.meta.url))
 let workersFiles: Map<string, string> | undefined
-/** The wrangler config of a test file that runs in workerd (D48). Undefined for other files. */
+/** The wrangler config of a test file that runs in workerd. Undefined for other files. */
 const workersConfig = (file: string): string | undefined => {
   if (!workersFiles) {
     workersFiles = new Map()
@@ -784,7 +784,7 @@ export const workspaces = (): string[] => {
 }
 
 /**
- * Runs the command in each workspace, all at the same time (D140).
+ * Runs the command in each workspace, all at the same time.
  * They share the slots of one run. Each workspace has its own store,
  * and the paths of its report are from its own folder. The output
  * of each workspace is in the order of the list: the first one that
@@ -852,7 +852,7 @@ export const run = async (args: string[]): Promise<number> => {
   // A wrong configuration is an error of the command, before any
   // test process starts.
   config()
-  /** The slots of the root run, in the run of a workspace (D140). */
+  /** The slots of the root run, in the run of a workspace. */
   const slots = rootSlots()
   let repeat = 0
   let selection = args
@@ -977,7 +977,7 @@ export const run = async (args: string[]): Promise<number> => {
     process.on('exit', () => killGroup(server))
   }
 
-  // Each run of a TypeScript project also checks the types (D38).
+  // Each run of a TypeScript project also checks the types.
   // A Workers test file cannot load in this process.
   // This process started with no `NODE_OPTIONS` of the `env` key,
   // and on Bun and Deno with none of its export conditions.
@@ -1007,7 +1007,7 @@ export const run = async (args: string[]): Promise<number> => {
         files.map(f => f.file),
       )
   // The user named what to run. The type errors of files that the
-  // run does not use are counted, and do not fail it (D49).
+  // run does not use are counted, and do not fail it.
   if (checking) checking.partial = rest.length > 0 || flags.length > 0
   // In the run of a workspace, the type checker uses a slot too. It
   // started already: it holds the slot from when it gets one.
@@ -1149,7 +1149,7 @@ export const run = async (args: string[]): Promise<number> => {
   const runAll = async (to: Sink): Promise<void> => {
     const queue = [...ordered]
     // One more than the CPUs: a test that waits for a timer or for a
-    // child process uses no CPU while it waits (D107).
+    // child process uses no CPU while it waits.
     const jobs = Math.min(availableParallelism() + 1, queue.length)
     await Promise.all(
       Array.from({ length: jobs }, async () => {

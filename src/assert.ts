@@ -318,7 +318,7 @@ export interface Assert {
 
 /**
  * A call of a function of `node:assert` while a test runs counts as
- * an assertion of the test (D139): a library such as `RuleTester`
+ * an assertion of the test: a library such as `RuleTester`
  * checks with it. A call of the module itself, `assert(value)`, does
  * not count: the module is that function, and it cannot change.
  */
@@ -349,7 +349,7 @@ countNodeAssert()
  * test already ended: the caller must then do nothing more.
  *
  * Outside a test, an assertion is a function that throws if its
- * check fails (D117): at the top level of a file, or in a cleanup
+ * check fails: at the top level of a file, or in a cleanup
  * function of the file. It then gets a state that no test has.
  */
 const begin = (): TestState | undefined => {

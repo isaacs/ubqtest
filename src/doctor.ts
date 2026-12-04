@@ -433,7 +433,7 @@ export const doctor = (out: (text: string) => void): number => {
       const missing = (
         [
           // Only for a project with such an import: an import with
-          // no extension needs no option (D78). tsc refuses it with
+          // no extension needs no option. tsc refuses it with
           // emit, and rewriteRelativeImportExtensions also permits
           // such an import.
           ...(tsImport() && !emits && options.rewriteRelativeImportExtensions !== true
@@ -445,7 +445,7 @@ export const doctor = (out: (text: string) => void): number => {
         ] as const
       ).filter(key => options[key] !== true)
       // The check above found no file with such syntax: the option
-      // only keeps new such syntax out (D130).
+      // only keeps new such syntax out.
       const needed = missing.filter(key => key !== 'erasableSyntaxOnly')
       if (needed.length)
         fix(

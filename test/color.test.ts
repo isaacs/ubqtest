@@ -1,4 +1,4 @@
-// Color for a person at a terminal (D75): red for a fail, cyan for a
+// Color for a person at a terminal: red for a fail, cyan for a
 // pass. Not in CI, with NO_COLOR or FORCE_COLOR=0, and not when
 // stdout is not a terminal.
 import { spawnSync } from 'node:child_process'

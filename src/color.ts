@@ -1,11 +1,11 @@
-// Color for a person at a terminal (D75): red for a fail, cyan for a
+// Color for a person at a terminal: red for a fail, cyan for a
 // pass. Not green: many people see red and green as near the same
 // color. No color in CI, with NO_COLOR or FORCE_COLOR=0, or when
 // stdout is not a terminal.
 
 /**
  * The run of a workspace prints through a pipe to the root run, which
- * is at a terminal (D140). A test process must not get the variable.
+ * is at a terminal. A test process must not get the variable.
  */
 const root = process.env.UBQ_COLOR === '1'
 delete process.env.UBQ_COLOR

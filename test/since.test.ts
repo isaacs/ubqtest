@@ -1,5 +1,5 @@
 // What changed since a failed test last passed: the lines that the
-// test ran in its last pass, and that are different now (D69).
+// test ran in its last pass, and that are different now.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, test } from 'ubqtest'

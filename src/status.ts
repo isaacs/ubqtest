@@ -1,4 +1,4 @@
-// `ubq status`: the runs in progress in this project (D66). A run
+// `ubq status`: the runs in progress in this project. A run
 // writes `.ubq/now/<run>.json` a few times a second: the files that
 // run, the test that runs in each, and the counts. It removes the
 // file at its end.

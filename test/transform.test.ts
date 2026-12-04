@@ -1,5 +1,5 @@
 // The `transform` key: a compiler of the project makes the
-// JavaScript of each TypeScript file (D111).
+// JavaScript of each TypeScript file.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'

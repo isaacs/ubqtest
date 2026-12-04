@@ -1,5 +1,5 @@
 // Source counters on Node must give the same coverage answers as
-// V8, which is the reference (D25). The fixture project has many
+// V8, which is the reference. The fixture project has many
 // kinds of control flow.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'

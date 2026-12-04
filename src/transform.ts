@@ -1,6 +1,6 @@
 // The transform of source that Node cannot run with only its types
-// removed: a decorator, an `enum`, a parameter property (D111), and
-// the JSX of a `.tsx` or `.jsx` file (D145). A project asks for it
+// removed: a decorator, an `enum`, a parameter property, and
+// the JSX of a `.tsx` or `.jsx` file. A project asks for it
 // with the `transform` key.
 // The compiler is a package of the project. Only a process that
 // must compile a file, or find one in the cache, loads this file.

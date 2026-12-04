@@ -115,7 +115,7 @@ test('passes at run time', () => {
   // the data of the first one, and reports the same errors.
   assert(existsSync(join(p.dir, '.ubq', 'types', 'tsbuildinfo')))
   // The type errors of a file that the run did not use are counted,
-  // and the run does not fail for them (D49).
+  // and the run does not fail for them.
   const one = p.ubq('pass.ts')
   assert.deepEqual(
     [

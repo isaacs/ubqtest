@@ -488,7 +488,7 @@ const options = {
           // Workflows) are exports of the main module of the Worker.
           // The default export is that of the Worker too, so that
           // `exports.default.fetch()` of `cloudflare:workers` in a
-          // test calls the Worker (D115). The module that runs a
+          // test calls the Worker. The module that runs a
           // test file is a named export.
           contents:
             "import './ubq-setup.mjs'\n" +

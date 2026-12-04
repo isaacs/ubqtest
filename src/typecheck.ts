@@ -78,7 +78,7 @@ export const expectedOf = (source: string, at: number): string | undefined => {
 /**
  * The config that ubq makes for a folder whose `tsconfig.json` has
  * only references to other configs, as each project of Nx has
- * (D110). `tsc -p` of such a file reads no file. The new config
+ *. `tsc -p` of such a file reads no file. The new config
  * extends the referenced config of the folder that has a test
  * file of `files` (absolute paths). `extends` does not copy
  * `references`, so the checker reads the source of the other
@@ -232,7 +232,7 @@ const check = (
         else if (line.startsWith(' ') && errors.length) errors.at(-1)!.message += '\n' + line.trim()
       }
       // A folder of the project with its own package.json is a
-      // different project (D23), also for the type check: a
+      // different project, also for the type check: a
       // tsconfig with no `include` reads each file below it.
       const reported = errors.length
       const foreign = new Map<string, boolean>()
@@ -291,7 +291,7 @@ const check = (
 
 /**
  * Runs `tsc --noEmit` on each `tsconfig.json` of the project that
- * has a test file of the run in its folder (D49). `files` are the
+ * has a test file of the run in its folder. `files` are the
  * test files of the run, as paths from the project root. Returns
  * undefined if the project has no such config, or no `typescript`
  * package.

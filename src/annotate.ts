@@ -1,4 +1,4 @@
-// Annotations for GitHub Actions (D71): a line of a set form on
+// Annotations for GitHub Actions: a line of a set form on
 // stdout puts a message at a line of a file, in the view of the
 // changes of a pull request. A failure is then where a reviewer reads
 // the code, not only in the log of a job.

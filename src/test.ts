@@ -692,7 +692,7 @@ const runOne = async (entry: Entry): Promise<void> => {
   // has a failure at this point.
   const failure = await runCleanups(state.cleanups, entry.timeout, fn => current.run(state, fn))
   if (failure) state.failure ??= { ...failure, ...(!failure.at && entry.at && { at: entry.at }) }
-  // The test must leave the process as it found it (D29). The old
+  // The test must leave the process as it found it. The old
   // values come back, so that the next test is not affected.
   const leak = restore(envBefore, cwdBefore)
   if (leak) state.failure ??= { kind: 'leak', message: leak, ...(entry.at && { at: entry.at }) }

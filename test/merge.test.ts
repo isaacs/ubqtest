@@ -1,4 +1,4 @@
-// Coverage from more than one environment, in one store (D54).
+// Coverage from more than one environment, in one store.
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

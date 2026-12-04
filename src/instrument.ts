@@ -43,7 +43,7 @@ export interface Instrumented {
   imports: number
   /**
    * For a built file with a source map: the regions of each source
-   * file of the project that the map names (D55). Coverage of the
+   * file of the project that the map names. Coverage of the
    * built file is then coverage of those files.
    */
   sources?: SourceRegions[]

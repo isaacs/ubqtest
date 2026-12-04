@@ -1,4 +1,4 @@
-// The slots that the runs of the workspaces share (D140).
+// The slots that the runs of the workspaces share.
 import { connect } from 'node:net'
 import { assert, cleanup, test } from 'ubqtest'
 import { serveSlots } from '../src/slots.ts'

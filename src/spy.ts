@@ -125,7 +125,7 @@ type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof 
  * ```
  */
 export const spyOn = <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: T[K]): Spy<T[K] & AnyFn> => {
-  // The console of a test file (D134): the spy is on the global
+  // The console of a test file: the spy is on the global
   // console, which the code under test calls.
   const owner = object === (globalThis as Record<symbol, unknown>)[TEST_CONSOLE] ? (globalThis.console as T) : object
   const original = owner[key]

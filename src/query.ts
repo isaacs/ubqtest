@@ -80,7 +80,7 @@ const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string
     db
       .prepare(
         // The rows of a different environment count if they are of
-        // the file as it is now (D54).
+        // the file as it is now.
         `select tfile, test, ranges from coverage where file = ?
          union all select tfile, test, ranges from other_coverage where file = ? and hash = ?
          order by tfile, test`,
@@ -103,7 +103,7 @@ export interface Uncovered {
   moreLines: number
   /** The line and column after the end of the range. Both start at 1. */
   end: { line: number; column: number }
-  /** The reason of a `ubq: not measured:` comment for the range (D56). */
+  /** The reason of a `ubq: not measured:` comment for the range. */
   notMeasured?: string
 }
 
@@ -119,7 +119,7 @@ export const coveredFiles = (db: DatabaseSync): string[] =>
   (
     db
       .prepare(
-        // A file can run only in a different environment (D54).
+        // A file can run only in a different environment.
         `select distinct file from (select file from coverage union select file from other_coverage)
          where file not in (select tfile from coverage union select tfile from other_coverage) order by file`,
       )
@@ -160,7 +160,7 @@ export const unloadedChanges = (db: DatabaseSync, diff: Map<string, unknown>): s
 const notLoaded = (file: string): string | undefined =>
   notMeasured(/^(\s*(#!.*|\/\/.*|\/\*[\s\S]*?\*\/)?(\n|$))*/.exec(readFileSync(join(projectRoot(), file), 'utf8'))![0])
 
-/** The test files of the store, and of the coverage that it merged (D54). */
+/** The test files of the store, and of the coverage that it merged. */
 export const testFiles = (db: DatabaseSync): string[] =>
   (
     db.prepare('select tfile from test_file union select tfile from other_coverage order by tfile').all() as {
@@ -201,7 +201,7 @@ export const uncovered = (db: DatabaseSync, file: string): Uncovered[] => {
     const sourceLine = source.text.slice(source.starts[at.line - 1], source.starts[at.line] ?? source.text.length)
     // The comment is on a line of its own above the range, or on one
     // of the first two lines of the range: a block starts with `{`
-    // (D56).
+    //.
     const above = at.line > 1 ? source.text.slice(source.starts[at.line - 2], source.starts[at.line - 1]) : ''
     const first = source.text.slice(
       source.starts[at.line - 1],

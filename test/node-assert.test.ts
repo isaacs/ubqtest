@@ -1,4 +1,4 @@
-// A call of node:assert counts as an assertion of the test (D139).
+// A call of node:assert counts as an assertion of the test.
 import nodeAssert, { strictEqual } from 'node:assert'
 import strict from 'node:assert/strict'
 import { assert, test } from 'ubqtest'

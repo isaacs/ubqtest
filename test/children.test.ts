@@ -1,4 +1,4 @@
-// Coverage of the processes that a test starts (D53).
+// Coverage of the processes that a test starts.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

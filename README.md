@@ -244,6 +244,13 @@ comment with the instruction.
 - [CONVERT.md](CONVERT.md): how to move a project to ubq.
 - [docs/api.md](docs/api.md): each export of the package, made
   from the type declarations.
+- [docs/design.md](docs/design.md): the principles of ubq, and how
+  it works.
+- [docs/api-design.md](docs/api-design.md): why the API has its
+  shape.
+- [docs/events.md](docs/events.md): the events that a test process
+  sends to the runner.
+- [docs/origin.md](docs/origin.md): how this project started.
 
 ## Development
 

@@ -1,4 +1,4 @@
-// `ubq lsp`: a language server over stdio (D63). It reads the store
+// `ubq lsp`: a language server over stdio. It reads the store
 // and shows, for each open file, the code that no test ran and the
 // failures of the last run of each test. A hover names the tests
 // that ran the code there. A new run updates the open files.

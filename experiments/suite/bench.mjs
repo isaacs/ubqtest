@@ -2,9 +2,8 @@
 // usage: node bench.mjs [--runs N] [--only text] [--check]
 //   --check  exit 1 if a ubq row is over its budget
 // A budget is a guard against a regression: the measured time plus
-// a small margin, on the machine in docs/03-measurements.md, as
-// measured again on 2026-11-13 (`node -e 0`: 31.8 ms). The
-// targets are in docs/04-architecture.md, section 12.
+// a small margin, on the machine of the first measurements, as
+// measured again on 2026-11-13 (`node -e 0`: 31.8 ms).
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'

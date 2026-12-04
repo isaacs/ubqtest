@@ -1,5 +1,5 @@
 // The coverage that Chromium records for a page, as coverage of the
-// files of the project (D47).
+// files of the project.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { flatten, mergeRanges } from './coverage.ts'

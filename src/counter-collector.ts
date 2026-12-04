@@ -345,7 +345,7 @@ const OWN_CONSOLE =
 
 /**
  * The text of a test file with an import of the `console` of test
- * files (D134), if the file is a module that uses `console` and has
+ * files, if the file is a module that uses `console` and has
  * no name `console` of its own. Imports load before the code of the
  * file, so the import goes at the end: no line or column changes.
  */

@@ -1,4 +1,4 @@
-// Hang reruns (D14): a test that timed out with something open runs
+// Hang reruns: a test that timed out with something open runs
 // one more time, alone, with async tracking on. The rerun names the
 // place that opened each thing that was still open.
 import { createHook } from 'node:async_hooks'

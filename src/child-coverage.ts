@@ -1,4 +1,4 @@
-// Coverage of the processes that a test starts (D53). The test
+// Coverage of the processes that a test starts. The test
 // process puts a preload module (`child-preload.ts`) and a list of
 // projects in the environment. Each process below it that is Node
 // or Bun loads the module, adds source counters to the files of

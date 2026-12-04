@@ -1,5 +1,5 @@
 // The slots of the CPU that the runs of the workspaces of a monorepo
-// share (D140). The root `ubq` holds them, and starts the run of each
+// share. The root `ubq` holds them, and starts the run of each
 // workspace at the same time. A run in a workspace takes a slot
 // before each test file, and gives it back when the file ends. So
 // the count of test processes is the count of one run, and a slot

@@ -26,7 +26,7 @@ const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ubq-package-')))
 cleanup(() => rmSync(dir, { recursive: true }))
 // The package is in the repository, with source maps, and the
 // project has a link to it. So the code of the package that these
-// tests run is coverage of `src/` (D55): the tests run the runner
+// tests run is coverage of `src/`: the tests run the runner
 // on each runtime, which no other test does.
 const built = join(root, '.ubq', `package-test-${process.pid}`)
 cleanup(() => remove(built))
@@ -125,7 +125,7 @@ for (const [cmd, ...args] of [['node'], ['deno', 'run', '-A'], ['bun']] as const
 for (const [cmd, ...args] of [['node'], ['deno', 'run', '-A'], ['bun']] as const)
   test(`the ubq command on ${cmd}, with coverage`, { skip: has(cmd) }, () => {
     const ubq = join(built, 'cli.js')
-    // The store keeps the coverage of each runtime (D54). This test
+    // The store keeps the coverage of each runtime. This test
     // is about one runtime.
     remove(join(dir, '.ubq'))
     assert.deepEqual(sh(cmd, ...args, ubq).lines, ['pass: 2 tests'])

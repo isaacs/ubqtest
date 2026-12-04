@@ -1,4 +1,4 @@
-// Tests of a Cloudflare Worker, in workerd (D48).
+// Tests of a Cloudflare Worker, in workerd.
 import { spawnSync } from 'node:child_process'
 import {
   cpSync,

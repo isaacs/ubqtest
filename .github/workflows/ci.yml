@@ -39,9 +39,9 @@ jobs:
           # A Node 24 from before 24.18: a `require` with no file
           # extension does not find a `.ts` file there, and the
           # CommonJS of the `transform` key has its own `require` for
-          # that (D111).
+          # that.
           - { os: ubuntu-latest, runtime: node, node: 24.15.0, shell: bash }
-          # The oldest Node that ubq runs on (D100).
+          # The oldest Node that ubq runs on.
           - { os: ubuntu-latest, runtime: node, node: 22.18.0, shell: bash }
     defaults:
       run:
@@ -94,7 +94,7 @@ jobs:
         if: matrix.runtime == 'deno'
         run: deno run -A dist/cli.js
       # The store has the coverage of this runtime on this system.
-      # The `coverage` job merges the stores of all jobs (D54).
+      # The `coverage` job merges the stores of all jobs.
       - name: Keep the run store
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -162,7 +162,7 @@ jobs:
         run: node src/cli.ts merge stores/*
       - name: Code that no job runs
         run: node src/cli.ts uncovered
-      # The changes to the tests that a person must look at (D68),
+      # The changes to the tests that a person must look at,
       # with the merged coverage: an item says if the test runs code
       # that changed. The comment is one comment, changed on each
       # push. A pull request from a fork has a token that cannot
