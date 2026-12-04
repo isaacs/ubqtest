@@ -62,6 +62,9 @@ jobs:
       - name: Type check
         if: matrix.os == 'ubuntu-latest' && matrix.runtime == 'node' && matrix.node == 26
         run: npm run typecheck
+      - name: Lint and format
+        if: matrix.os == 'ubuntu-latest' && matrix.runtime == 'node' && matrix.node == 26
+        run: npm run lint:check
       - name: Build
         run: npm run build
         env:
@@ -86,7 +89,7 @@ jobs:
         if: matrix.runtime == 'bun'
         run: bun src/cli.ts
       # Deno runs the built runner. From the source, Deno 2.9 does not
-      # load the parser of the counters (docs/07-status.md).
+      # load the parser of the counters.
       - name: Test on Deno
         if: matrix.runtime == 'deno'
         run: deno run -A dist/cli.js

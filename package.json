@@ -20,10 +20,11 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "prepare": "node test/setup.ts",
+    "prepare": "node test/setup.ts && node scripts/hooks.ts",
     "test": "node src/cli.ts",
     "typecheck": "tsc",
     "lint": "oxlint --fix --deny-warnings src test scripts evals/run.ts && oxfmt src test scripts evals/run.ts",
+    "lint:check": "oxlint --deny-warnings src test scripts evals/run.ts && oxfmt --check src test scripts evals/run.ts",
     "bench": "npm run build && node experiments/suite/bench.mjs",
     "bench:tools": "bench/docker.sh",
     "build": "node scripts/build.ts",
