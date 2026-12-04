@@ -63,8 +63,10 @@ export const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 /**
  * A new project in a temporary folder, so that its store has only
  * the runs of one test. `flip.ts` fails if `set('fail')` ran last.
+ * `extra` names more files and folders of the fixture project to
+ * copy.
  */
-export const project = () => {
+export const project = (...extra: string[]) => {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ubq-project-')))
   const configure = (ubq?: unknown) => writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', ubq }))
   configure()
@@ -80,8 +82,9 @@ export const project = () => {
     'snap.ts',
     'sometimes.ts',
     'src',
+    ...extra,
   ])
-    cpSync(`${fixtures}${f}`, join(dir, f), { recursive: true })
+    cpSync(`${fixtures}${f}`, join(dir, f), { recursive: true, filter: path => !path.endsWith('.ubq') })
   mkdirSync(join(dir, 'node_modules'))
   symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(dir, 'node_modules/ubqtest'), 'junction')
   const flip = join(dir, 'flip.txt')

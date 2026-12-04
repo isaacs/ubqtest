@@ -4,9 +4,13 @@ import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, env, test } from 'ubqtest'
 import { fileURLToPath } from 'node:url'
-import { fixtures, project, remove } from './setup.ts'
+import { project, remove } from './setup.ts'
 
-const cwd = `${fixtures}cov/`
+// A copy of the `cov` fixture in a project of its own: test files
+// run in parallel, and they must not share a run store.
+const root = project('cov').dir
+cleanup(() => remove(root))
+const cwd = `${root}/cov/`
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const run = (cmd: string, ...args: string[]) => {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' })

@@ -102,6 +102,10 @@ test('in CI, the first line states the runtime and the command', () => {
 })
 
 test('a failed test shows its console output, and a passed test shows the output of the console of its file', () => {
+  // A project of its own: the test reads rows of the store.
+  const p = project('output.ts')
+  cleanup(() => remove(p.dir))
+  const ubq = ubqIn(p.dir)
   const r = ubq(['output.ts'])
   assert.equal(r.err, '')
   assert.deepEqual(r.out, [
@@ -129,12 +133,9 @@ test('a failed test shows its console output, and a passed test shows the output
     '  | step 1: start',
     '  | step 2: about to fail',
   ])
-  // The store has older runs too, if this file ran alone before.
-  const lastRun = "run = (select max(run) from output where file = 'output.ts')"
-  assert.deepEqual(
-    ubq(['sql', `select text from output where test is null and text like 'printed%' and ${lastRun}`]).out,
-    ['{"text":"printed while the file loads\\n"}'],
-  )
+  assert.deepEqual(ubq(['sql', "select text from output where test is null and text like 'printed%'"]).out, [
+    '{"text":"printed while the file loads\\n"}',
+  ])
 })
 
 test('a plain program keeps its console', () => {

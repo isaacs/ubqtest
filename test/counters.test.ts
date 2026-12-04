@@ -6,9 +6,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { assert, cleanup, test } from 'ubqtest'
-import { fixtures, resetStore } from './setup.ts'
+import { project, remove, resetStore } from './setup.ts'
 
-const cwd = `${fixtures}diff/`
+// A copy of the `diff` fixture in a project of its own: test files
+// run in parallel, and they must not share a run store.
+const root = project('diff').dir
+cleanup(() => remove(root))
+const cwd = `${root}/diff/`
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const FILE = 'src/flow.ts'
 const source = readFileSync(cwd + FILE, 'utf8')
