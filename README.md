@@ -244,8 +244,6 @@ comment with the instruction.
 - [CONVERT.md](CONVERT.md): how to move a project to ubq.
 - [docs/api.md](docs/api.md): each export of the package, made
   from the type declarations.
-- [docs/](docs/README.md): the design, the decisions and their
-  reasons, measurements, and the status of the work.
 
 ## Development
 

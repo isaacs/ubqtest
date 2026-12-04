@@ -18,7 +18,7 @@ test('each page has a markdown copy, and each link of the site goes to a file', 
 
   const files = (readdirSync(dir, { recursive: true }) as string[]).map(f => f.replace(/\\/g, '/'))
   const pages = files.filter(f => f.endsWith('index.html'))
-  assert(pages.length > 10)
+  assert(pages.length > 5)
   const missing: string[] = []
   for (const page of pages) {
     const copy = page === 'index.html' ? 'index.md' : `${dirname(page)}.md`
@@ -38,12 +38,6 @@ test('each page has a markdown copy, and each link of the site goes to a file', 
   }
   assert.deepEqual(missing, [])
   assert.match(readFileSync(join(dir, '404.html'), 'utf8'), /<base href="\/">[^]*href="guide\/"/)
-  // The number of a decision is a link to the heading of the decision.
-  const to = /href="\.\.\/docs\/decisions\/#(d24-[^"]+)">D24<\/a>/.exec(
-    readFileSync(join(dir, 'config/index.html'), 'utf8'),
-  )
-  assert(to, 'a link for D24')
-  assert(readFileSync(join(dir, 'docs/decisions/index.html'), 'utf8').includes(`<h2 id="${to[1]}">D24. `))
   // Code text with `<` stays text.
   assert.match(
     readFileSync(join(dir, 'guide/index.html'), 'utf8'),
@@ -105,4 +99,16 @@ test('the store page names each table and each column of the store', () => {
   }
   assert.deepEqual(missing, [])
   assert(tables.length > 5)
+})
+
+test('each path to a document in the code goes to a file', () => {
+  const lost: string[] = []
+  for (const folder of ['src', '.github/workflows', 'experiments/README.md', 'CLAUDE.md']) {
+    const path = join(root, folder)
+    const files = folder.endsWith('.md') ? [path] : (readdirSync(path) as string[]).map(f => join(path, f))
+    for (const file of files.filter(f => /\.(ts|ya?ml|md)$/.test(f)))
+      for (const [doc] of readFileSync(file, 'utf8').matchAll(/\bdocs\/[\w.-]+\.md\b/g))
+        if (!existsSync(join(root, doc))) lost.push(`${file.slice(root.length)}: ${doc}`)
+  }
+  assert.deepEqual(lost, [])
 })

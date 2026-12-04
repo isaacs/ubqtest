@@ -1,4 +1,4 @@
-// Questions about stored runs. See docs/04-architecture.md, section 5.
+// Questions about stored runs.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'

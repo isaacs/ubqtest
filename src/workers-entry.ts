@@ -1,7 +1,6 @@
 // The module that workerd runs for a test file of a Worker. The
 // host process (`workers-host.ts`) sends one request with the job.
 // The response is the events of the file, as JSON lines.
-// See docs/02-decisions.md, D48.
 import { env as runtimeEnv } from 'cloudflare:workers'
 import { subscribe } from 'node:diagnostics_channel'
 import { format } from 'node:util'

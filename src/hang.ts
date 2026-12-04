@@ -1,7 +1,6 @@
 // Hang reruns (D14): a test that timed out with something open runs
 // one more time, alone, with async tracking on. The rerun names the
 // place that opened each thing that was still open.
-// See docs/04-architecture.md, section 8.
 import { createHook } from 'node:async_hooks'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

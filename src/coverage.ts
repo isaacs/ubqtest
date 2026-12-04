@@ -1,4 +1,4 @@
-// The V8 coverage collector. See docs/04-architecture.md, section 4.
+// The V8 coverage collector.
 import { createRequire } from 'node:module'
 import { sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -156,7 +156,6 @@ export const startCoverage = (early = false): Collector | undefined => {
   // take effect before the next module of the program runs.
   session.post('Profiler.enable')
   // The one mode that gives correct data for each test.
-  // See docs/03-measurements.md, section 2.1.
   session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
   const root = projectRoot() + sep
   const modules = `${sep}node_modules${sep}`

@@ -1,7 +1,7 @@
 // `ubq --repeat N`: runs the selected tests N times, and makes one
 // result for each test from the N results. A test that failed one
 // time or more has the result `fail`, with the events of its first
-// failure. See docs/04-architecture.md, section 6.
+// failure.
 import type { FileEnd, FileError, FileEvent, FileStart, Sink, TestEnd, TestId, UbqEvent } from './events.ts'
 
 interface Kept {

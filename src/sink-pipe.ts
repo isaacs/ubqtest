@@ -1,6 +1,5 @@
 // The pipe sink: a test process that the runner started writes its
 // events as JSON lines to file descriptor 3, or on Deno to a file.
-// See docs/04-architecture.md, section 3.
 import { subscribe } from 'node:diagnostics_channel'
 import { openSync, writeSync } from 'node:fs'
 import { CHANNEL } from './emit.ts'

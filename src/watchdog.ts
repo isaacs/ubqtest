@@ -3,7 +3,6 @@
 // do not run while it is in the loop. A process with no runner
 // above it has this thread. The runner does the same job for its
 // children, at no cost to them.
-// See docs/04-architecture.md, section 8.
 import { spawnSync } from 'node:child_process'
 import { writeSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'

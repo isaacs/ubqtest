@@ -1,5 +1,4 @@
 // `test`, `describe`, and the loop that runs tests one at a time.
-// See docs/05-api.md, sections 3 and 4.
 import { clearTimeout, now, setImmediate, setTimeout } from './real.ts'
 import type { Worker } from 'node:worker_threads'
 import { AssertionFailure } from './assert.ts'

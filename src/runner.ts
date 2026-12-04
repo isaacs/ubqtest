@@ -1,6 +1,5 @@
 // The runner: starts a process for each test file, reads the events
 // of each one, and feeds the sinks.
-// See docs/04-architecture.md, section 2.
 import { spawn, spawnSync } from 'node:child_process'
 import {
   closeSync,

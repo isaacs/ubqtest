@@ -1,6 +1,5 @@
 // `fakeClock`: a clock that the test moves. It replaces the timers
-// and the clocks of the process until the test ends. See
-// docs/05-api.md, section 7.
+// and the clocks of the process until the test ends.
 import * as nodeModule from 'node:module'
 import { createRequire } from 'node:module'
 import { cleanup } from './fixtures.ts'

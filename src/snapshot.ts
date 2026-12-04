@@ -1,7 +1,6 @@
 // Snapshots: `assert.snapshot(value)` compares a value with the
 // text that an older run saved. One file for each test file, in
-// `ubq-snapshots/`. Only `ubq --update` writes it. See
-// docs/05-api.md, section 5.
+// `ubq-snapshots/`. Only `ubq --update` writes it.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { inspect } from 'node:util'

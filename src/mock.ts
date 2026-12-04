@@ -1,5 +1,5 @@
 // `mockImport`: a new instance of a module, with some of its
-// dependencies replaced. See docs/05-api.md, section 6.
+// dependencies replaced.
 import { readFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, isAbsolute, join } from 'node:path'

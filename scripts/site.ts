@@ -24,7 +24,7 @@ interface Page {
   name: string
   /** One line for the lists of pages. */
   about?: string
-  group?: 'use' | 'design'
+  group?: 'use'
 }
 
 const PAGES: Page[] = [
@@ -65,91 +65,7 @@ const PAGES: Page[] = [
     group: 'use',
   },
   { source: 'LICENSE.md', slug: 'license', name: 'License', about: 'Blue Oak Model License 1.0.0.', group: 'use' },
-
-  {
-    source: 'docs/00-initial-prompt.md',
-    slug: 'docs/goals',
-    name: 'Goals',
-    about: 'The goals of the project, from its author.',
-    group: 'design',
-  },
-  {
-    source: 'docs/01-agent-ideation.md',
-    slug: 'docs/agent-needs',
-    name: 'What agents need',
-    about: 'What an agent needs from a test tool. Written by an agent, before the design.',
-    group: 'design',
-  },
-  {
-    source: 'docs/02-decisions.md',
-    slug: 'docs/decisions',
-    name: 'Decisions',
-    about: 'Each design decision, with its reason.',
-    group: 'design',
-  },
-  {
-    source: 'docs/03-measurements.md',
-    slug: 'docs/measurements',
-    name: 'Measurements',
-    about: 'The measured costs that the design depends on.',
-    group: 'design',
-  },
-  {
-    source: 'docs/04-architecture.md',
-    slug: 'docs/architecture',
-    name: 'Architecture',
-    about: 'The plan from before the build: the parts, the process model, events, coverage, and the store.',
-    group: 'design',
-  },
-  {
-    source: 'docs/05-api.md',
-    slug: 'docs/api-design',
-    name: 'API design',
-    about: 'The test file API, and what is absent on purpose.',
-    group: 'design',
-  },
-  {
-    source: 'docs/06-events.md',
-    slug: 'docs/events',
-    name: 'Events',
-    about: 'The events that a test process sends to the runner.',
-    group: 'design',
-  },
-  {
-    source: 'docs/07-status.md',
-    slug: 'docs/status',
-    name: 'Status',
-    about: 'What is built, and what waits for a decision.',
-    group: 'design',
-  },
-  {
-    source: 'docs/09-questions.md',
-    slug: 'docs/questions',
-    name: 'Open questions',
-    about: 'Questions for the user, and the decision that answered each one.',
-    group: 'design',
-  },
-  {
-    source: 'docs/10-bun-coverage-api.md',
-    slug: 'docs/bun-coverage',
-    name: 'Coverage on Bun',
-    about: 'What ubq needs from Bun for coverage of each test.',
-    group: 'design',
-  },
-  {
-    source: 'docs/11-server.md',
-    slug: 'docs/server',
-    name: 'Server',
-    about: 'The optional background server.',
-    group: 'design',
-  },
 ]
-/**
- * The ID of a design decision. `D1` is also the database of
- * Cloudflare, so it is an ID only next to other IDs or before `)`.
- */
-const DECISION = /(?:D(?!1\b)\d+\b|D1(?=\)|, D\d|,? (?:to|and) D\d))/
-
 const HOME: Page = { name: 'Home', source: 'README.md', slug: 'index' }
 const DOCS: Page = { name: 'Docs', source: 'docs/README.md', slug: 'docs' }
 const bySource = new Map<string, string>([HOME, DOCS, ...PAGES].map(p => [p.source, p.slug]))
@@ -198,7 +114,7 @@ for (const file of spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' 
 }
 
 /**
- * The URL for a path in code text, such as `02-decisions.md`,
+ * The URL for a path in code text, such as `08-config.md`,
  * `src/events.ts`, `src/runner.ts:12`, or `experiments/`. A document
  * of the site goes to its page. A different file or folder that git
  * tracks goes to the repository. The path is from the folder of the
@@ -268,20 +184,12 @@ const headingId = (text: string): string =>
     .replace(/[^\w]+/g, '-')
     .replace(/^-|-$/g, '') || 'section'
 
-// The documents name a decision by its number: D14. Each number is
-// a link to the heading of the decision.
-const DECISIONS = 'docs/02-decisions.md'
 const API = 'docs/api.md'
-const decisions = new Map<string, string>()
-for (const [, text = '', number = ''] of read(DECISIONS).matchAll(/^## ((D\d+)\..*)$/gm))
-  decisions.set(number, headingId(text))
 
 const render = (page: Page, markdown: string): { html: string; title: string } => {
   const ids = new Map<string, number>()
   const { about } = page
   let title = ''
-  /** True in a heading, and in the text of a link. A number there is not a link. */
-  let plain = false
   // In the API reference, the name of an item of the page, in code,
   // is a link to the heading of the item: `### \`Name\``. The ids
   // are the ids that the heading renderer gives.
@@ -304,21 +212,6 @@ const render = (page: Page, markdown: string): { html: string; title: string } =
     return id && id !== current ? `#${id}` : undefined
   }
   const marked = new Marked({
-    extensions: [
-      {
-        name: 'decision',
-        level: 'inline',
-        start: (src: string) => new RegExp(`\\b${DECISION.source}`).exec(src)?.index,
-        tokenizer: (src: string) => {
-          const m = new RegExp(`^${DECISION.source}`).exec(src)
-          return m && decisions.has(m[0]) ? { type: 'decision', raw: m[0] } : undefined
-        },
-        renderer: ({ raw }) =>
-          plain
-            ? raw
-            : `<a href="${link(page, `${posix.relative(posix.dirname(page.source), DECISIONS)}#${decisions.get(raw)}`, false)}">${raw}</a>`,
-      },
-    ],
     walkTokens: token => {
       if (token.type === 'link') {
         token.href = link(page, token.href, false)
@@ -337,18 +230,14 @@ const render = (page: Page, markdown: string): { html: string; title: string } =
         this: { parser: { parseInline(tokens: Tokens.Generic[]): string } },
         { href, title: tip, tokens }: Tokens.Link,
       ) {
-        plain = true
         const inner = this.parser.parseInline(tokens)
-        plain = false
         return `<a href="${escape(href)}"${tip ? ` title="${escape(tip)}"` : ''}>${inner}</a>`
       },
       heading(
         this: { parser: { parseInline(tokens: Tokens.Generic[]): string } },
         { tokens, depth, text }: Tokens.Heading,
       ) {
-        plain = true
         const inner = this.parser.parseInline(tokens)
-        plain = false
         if (depth === 1) {
           title ||= text.replace(/`/g, '')
           return `<h1>${inner}</h1>\n${
@@ -442,10 +331,6 @@ const side = (slug: string): string => {
     <ul>
 ${list('use')}
     </ul>
-    <h2><a href="${rel(slug, 'docs/index.html')}">Design</a></h2>
-    <ul>
-${list('design')}
-    </ul>
   </nav>`
 }
 
@@ -468,7 +353,7 @@ cpSync(resolve(root, 'site/static'), resolve(out, 'static'), { recursive: true }
 
 for (const page of PAGES) documentPage(page, read(page.source))
 
-// The index of the design documents. The links are from `docs/`, the
+// The index of the documents. The links are from `docs/`, the
 // folder of the source that this page is in the place of.
 const rows = (group: Page['group']): string =>
   PAGES.filter(p => p.group === group)
@@ -481,15 +366,6 @@ documentPage(
 ## Use ubq
 
 ${rows('use')}
-
-## Design
-
-These documents record how ubq was designed and built: the
-decisions and their reasons, the measurements, and the status of
-the work. Agents and people wrote them during the work, for the
-agents and people who maintain the tool.
-
-${rows('design')}
 `,
 )
 
@@ -518,8 +394,6 @@ the site.
 
 - [Home](README.md): what ubq is, and why.
 ${list('use')}
-- [Design documents](docs/README.md): the decisions, the
-  measurements, and the status of the work.
 
 ## Documents for agents
 
@@ -563,10 +437,6 @@ ubq has no \`it\`, no \`expect\`, no globals, and no \`.only\`. The guide has th
 - [Overview](index.md): what ubq is, the commands, and the limits.
 ${entries('use')}
 - [All of the above in one file](llms-full.txt)
-
-## Optional
-
-${entries('design')}
 `,
 )
 write(

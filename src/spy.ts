@@ -1,4 +1,4 @@
-// `spy` and `spyOn`. See docs/05-api.md, section 6.
+// `spy` and `spyOn`.
 import { TEST_CONSOLE } from './capture.ts'
 import { changed, cleanup } from './fixtures.ts'
 import { counted } from './counted.ts'

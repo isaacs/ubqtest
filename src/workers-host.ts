@@ -2,7 +2,7 @@
 // Cloudflare Workers: `node workers-host.js <test file>`. It starts
 // workerd with the bindings of the wrangler config, gives it each
 // module from the disk, and writes the events of the file for the
-// runner, as a test process does. See docs/02-decisions.md, D48.
+// runner, as a test process does.
 import { existsSync, openSync, readdirSync, readFileSync, statSync, writeSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, join, resolve, sep } from 'node:path'

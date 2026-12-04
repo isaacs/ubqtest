@@ -1,4 +1,4 @@
-// The built-in functions for a pattern. See docs/05-api.md, section 5.
+// The built-in functions for a pattern.
 import { diffDeep, OBJECT_WITH, show } from './format.ts'
 
 /** A function in a pattern: it tests the value at its place. */

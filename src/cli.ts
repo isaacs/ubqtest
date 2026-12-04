@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The `ubq` command: runs tests, and answers questions about stored
-// runs. See docs/04-architecture.md, section 5.
+// runs.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { doctor } from './doctor.ts'
 import { mutate } from './mutate.ts'

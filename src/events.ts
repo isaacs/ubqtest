@@ -1,6 +1,5 @@
 // The event definitions. This file is the wire format: a test process
 // writes these objects as JSON lines, and each sink reads them.
-// See docs/06-events.md for the rules.
 
 /** Changes when an event loses a field or a field changes meaning. */
 export const EVENT_VERSION = 1
@@ -294,7 +293,7 @@ export interface RunEnd {
    * `ubq uncovered`.
    */
   ranges?: UncoveredRange[]
-  /** The exit code of the run. See docs/04-architecture.md, section 9. */
+  /** The exit code of the run. */
   code: number
 }
 

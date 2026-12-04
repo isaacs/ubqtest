@@ -1,6 +1,5 @@
 // Fixtures: `cleanup`, `env`, `stub`, `testdir`. A fixture sets something
-// up, and removes it when its test ends. See docs/05-api.md,
-// section 7.
+// up, and removes it when its test ends.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { projectRoot, rel, stateDir } from './project.ts'

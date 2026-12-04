@@ -1,4 +1,4 @@
-// The public API. See docs/05-api.md.
+// The public API.
 import { startCapture } from './capture.ts'
 import { setDefines } from './config.ts'
 import { startCoverage } from './coverage.ts'

@@ -1,5 +1,5 @@
 // The compact text sink: nothing for a pass, one block for each
-// failure, one summary line. See docs/04-architecture.md, section 9.
+// failure, one summary line.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Failure, Location, Repeat, Since, Sink, TestId } from './events.ts'

@@ -1,5 +1,5 @@
 // What a test file in the Workers runtime (workerd) gets from the
-// process that started it. See docs/02-decisions.md, D48.
+// process that started it.
 import type { Config } from './config.ts'
 
 export interface Workerd {

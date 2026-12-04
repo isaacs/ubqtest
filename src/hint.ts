@@ -1,5 +1,5 @@
 // Names that an agent is likely to guess, but that the API does not
-// have. See docs/05-api.md, section 9.
+// have.
 
 /**
  * A property that cannot be called. The compile error prints this

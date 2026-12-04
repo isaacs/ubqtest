@@ -1,5 +1,4 @@
 // The runner role for a test file that runs as a plain program.
-// See docs/06-events.md, section 1.
 import { now, time } from './real.ts'
 import { subscribe } from 'node:diagnostics_channel'
 import { writeSync } from 'node:fs'

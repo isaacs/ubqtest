@@ -1,6 +1,5 @@
 // Source counters: coverage for a runtime with no V8 inspector (Bun).
 // Adds a counter to each function and each branch of a source file.
-// See docs/04-architecture.md, section 4.
 import * as nodeModule from 'node:module'
 import { tsPlugin } from '@sveltejs/acorn-typescript'
 import { Parser } from 'acorn'

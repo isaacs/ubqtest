@@ -1,7 +1,6 @@
 // Coverage on Node through source counters, in place of V8
 // snapshots: `node --import ubqtest/counters-preload test/foo.ts`.
 // A load hook adds counters to each project file.
-// See docs/03-measurements.md, section 12.
 import { statSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'

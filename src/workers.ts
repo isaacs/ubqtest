@@ -1,5 +1,5 @@
 // `ubqtest/workers`: helpers for the tests of a Cloudflare Worker.
-// The test file runs in workerd. See docs/02-decisions.md, D48.
+// The test file runs in workerd.
 import { cleanup } from './fixtures.ts'
 import { workerd, type Workerd } from './workerd.ts'
 

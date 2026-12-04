@@ -1,4 +1,4 @@
-// The assertion functions. See docs/05-api.md, section 5.
+// The assertion functions.
 import { isDeepStrictEqual } from 'node:util'
 import { emit } from './emit.ts'
 import type { Failure } from './events.ts'

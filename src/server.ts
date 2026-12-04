@@ -2,7 +2,6 @@
 // processes that are started and wait for a test file, and it makes
 // the counters of a source file when the file changes. A runner
 // that finds the server gets its test processes from it.
-// See docs/11-server.md.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { chmodSync, openSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'

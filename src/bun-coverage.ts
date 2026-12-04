@@ -6,7 +6,7 @@
 // module, and gives no map to the source. This file makes that
 // JavaScript again with the transpiler of Bun, and matches its words
 // with the words of the source. The match is a guess: a range can
-// get a wrong place. See docs/02-decisions.md, D39.
+// get a wrong place.
 import { readFileSync } from 'node:fs'
 import { Session } from 'node:inspector'
 import { extname, sep } from 'node:path'
@@ -209,7 +209,7 @@ export const startBunInspector = (): Collector => {
           continue
         }
         const ranges = sourceRanges(script.functions, text.made, text.toSource)
-        // ubq: not measured: the Bun of CI gives no ranges here (docs/07-status.md)
+        // ubq: not measured: the Bun of CI gives no ranges here
         files.push(ranges.length ? { file, ranges } : unknown)
       }
       return files

@@ -1,6 +1,6 @@
 // `ubq --baseline <git ref>`: runs the tests of a commit in a clean
 // checkout, so that the run of the working tree can show which
-// failures are new. See docs/04-architecture.md, section 6.
+// failures are new.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

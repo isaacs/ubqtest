@@ -1,6 +1,5 @@
 // The client side of the background server: a runner asks the
 // server for a test process that is already started.
-// See docs/11-server.md.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import type { Socket } from 'node:net'

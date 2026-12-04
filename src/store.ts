@@ -1,5 +1,4 @@
 // The run store: one SQLite file at `.ubq/runs.db` in the project.
-// See docs/04-architecture.md, section 5.
 import { clearTimeout, setTimeout } from './real.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
