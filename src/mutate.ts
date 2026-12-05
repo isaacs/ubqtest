@@ -143,14 +143,7 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
                 : event.type === 'file-error' || (event.type === 'test-end' && event.status === 'fail')
                   ? 'error'
                   : undefined
-            if (kind) {
-              if (failed !== 'fail') failed = kind
-              // TEMPORARY: the cause of a rare false kill in CI.
-              if (process.env.UBQ_MUTATE_LOG)
-                process
-                  .getBuiltinModule('node:fs')
-                  .appendFileSync(process.env.UBQ_MUTATE_LOG, JSON.stringify({ mutant, ids, event }) + '\n')
-            }
+            if (kind && failed !== 'fail') failed = kind
           },
           cacheDir,
           false,

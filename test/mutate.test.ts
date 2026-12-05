@@ -1,5 +1,5 @@
 // `ubq mutate`: the mutation check.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -137,23 +137,11 @@ test('mutate lists each change that no test fails for, and does not change the f
     writeFileSync(join(p.dir, 'src/price.ts'), SOURCE)
     writeFileSync(join(p.dir, 'price.test.ts'), TEST)
     const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
-    const log = join(p.dir, 'mutate.log')
-    const bun = (...args: string[]) =>
-      spawnSync('bun', [cli, ...args], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, UBQ_MUTATE_LOG: log } })
-        .stdout
+    const bun = (...args: string[]) => spawnSync('bun', [cli, ...args], { cwd: p.dir, encoding: 'utf8' }).stdout
     bun('price.test.ts', 'pass.ts')
-    const result = bun('mutate', 'src/price.ts')
-    // TEMPORARY: the cause of a rare false kill in CI.
-    const kills = (existsSync(log) ? readFileSync(log, 'utf8') : '')
-      .split('\n')
-      .filter(line => line.includes('"text":"1"'))
-    // A kill that the second run took back: the store of the CI job
-    // keeps this output (ubq show).
-    for (const kill of kills) console.log(kill)
     assert.equal(
-      result.split('\n').at(-2),
+      bun('mutate', 'src/price.ts').split('\n').at(-2),
       'mutate: 1 of 4 changes survived, 2 more are in code that no passing test runs (ubq uncovered)',
-      kills.join('\n'),
     )
   }
 })
