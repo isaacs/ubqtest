@@ -202,7 +202,9 @@ test('skill writes to the skill folders of the project and to the folder of the 
     'CODEX_SANDBOX',
     'AI_AGENT',
   ])
-    delete env[name]
+    // An empty value, and not a missing one: a child of a Deno
+    // process keeps each variable that is missing from `env`.
+    env[name] = ''
   const skill = (more: Record<string, string> = {}, ...args: string[]) =>
     spawnSync('node', [cli, 'skill', ...args], { cwd: p.dir, encoding: 'utf8', env: { ...env, ...more } })
       .stdout.trimEnd()
