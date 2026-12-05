@@ -55,7 +55,9 @@ test('ubq nvim writes the plugin, and Neovim shows the results of the store', { 
   // A project with ubq in node_modules/.bin, and a stored run.
   mkdirSync(join(p.dir, 'node_modules', '.bin'), { recursive: true })
   const bin = join(p.dir, 'node_modules', '.bin', 'ubq')
-  writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${cli}" "$@"\n`)
+  // Deno runs a file only with `run`.
+  const deno = process.versions.deno ? ' run -A' : ''
+  writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}"${deno} "${cli}" "$@"\n`)
   chmodSync(bin, 0o755)
   writeFileSync(join(p.dir, 'src/sign.ts'), SIGN)
   writeFileSync(
