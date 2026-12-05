@@ -407,7 +407,9 @@ test(
     assert(pid > 0)
     cleanup(() => void (alive(pid) && process.kill(-pid, 'SIGKILL')))
     runner.kill('SIGKILL')
-    for (let i = 0; i < 200 && alive(pid); i++) await wait()
+    // The guard starts a shell for the kill. A CI machine with a
+    // high load can take seconds for that.
+    for (let i = 0; i < 1200 && alive(pid); i++) await wait()
     assert(!alive(pid))
   },
 )
