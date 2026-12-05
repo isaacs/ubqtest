@@ -610,7 +610,7 @@ const runOne = async (entry: Entry): Promise<void> => {
     asserts: 0,
     ended: false,
     late: false,
-    unawaited: new Set(),
+    unawaited: new Map(),
     cleanups: [],
     kept: [],
     fail: failure => {
@@ -669,10 +669,11 @@ const runOne = async (entry: Entry): Promise<void> => {
       message: `the test ended after ${took} ms, and its time limit is ${entry.timeout} ms. If the test needs this time, give it a limit: test(name, { timeout: ms }, fn)`,
       ...(entry.at && { at: entry.at }),
     }
-  if (!state.failure && state.unawaited.size)
+  const [unawaited] = state.unawaited.values()
+  if (!state.failure && unawaited)
     state.failure = {
       kind: 'not-awaited',
-      message: 'assert.rejects was not awaited. Write: await assert.rejects(...)',
+      message: `assert.${unawaited} was not awaited. Write: await assert.${unawaited}(...)`,
       ...(entry.at && { at: entry.at }),
     }
   if (!state.failure && state.asserts === inHooks && skipped === undefined)

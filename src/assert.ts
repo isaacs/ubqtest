@@ -360,7 +360,7 @@ const begin = (): TestState | undefined => {
       asserts: 0,
       ended: false,
       late: false,
-      unawaited: new Set(),
+      unawaited: new Map(),
       cleanups: [],
       kept: [],
       // ubq: not measured: only a test with a promise that waits has a use for it
@@ -461,14 +461,14 @@ const POLL_MS = 20
  * The promise of an assertion that must be awaited. The test fails
  * if nothing awaits it.
  */
-const mustAwait = <T>(state: TestState | undefined, run: () => Promise<T>): Promise<T> => {
+const mustAwait = <T>(state: TestState | undefined, name: string, run: () => Promise<T>): Promise<T> => {
   const result = new MustAwait<T>((resolve, reject) => {
     run().then(resolve, reject)
   })
   // A result that nothing awaits must not crash the process.
   Promise.prototype.then.call(result, undefined, () => {})
   if (state) {
-    state.unawaited.add(result)
+    state.unawaited.set(result, name)
     result.onThen = () => state.unawaited.delete(result)
   }
   return result
@@ -761,12 +761,12 @@ const methods = {
         fail(state, 'rejects', 'expected the promise to reject, but it resolved', message, undefined, undefined, called)
       return error as Error
     }
-    return mustAwait(state, run)
+    return mustAwait(state, 'rejects', run)
   },
   eventually(fn: () => unknown, pattern: unknown, message?: string): Promise<void> {
     const state = begin()
     const called = new Error()
-    return mustAwait(state, async () => {
+    return mustAwait(state, 'eventually', async () => {
       if (!state) return
       const end = now() + EVENTUALLY_MS
       for (;;) {

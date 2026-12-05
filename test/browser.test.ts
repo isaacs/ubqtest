@@ -47,7 +47,10 @@ test('later', async () => {
   const r = p.ubq('wait.test.ts')
   assert.match(r.out, /FAIL wait\.test\.ts > never\n  the value did not match the pattern in 2000 ms\n/)
   assert.match(r.out, /n: 1 → 2|actual: +1/)
-  assert.match(r.out, /FAIL wait\.test\.ts > not awaited\n/)
+  assert.match(
+    r.out,
+    /FAIL wait\.test\.ts > not awaited\n  assert\.eventually was not awaited\. Write: await assert\.eventually\(\.\.\.\)\n/,
+  )
   assert.equal(r.last, 'fail: 2 failed, 1 passed')
 })
 

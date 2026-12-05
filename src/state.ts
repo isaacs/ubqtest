@@ -27,8 +27,11 @@ export interface TestState {
     }[]
     more: number
   }
-  /** Results of `assert.rejects` that nothing awaited yet. */
-  unawaited: Set<object>
+  /**
+   * Results of `assert.rejects` and `assert.eventually` that nothing
+   * awaited yet, each with the name of its function.
+   */
+  unawaited: Map<object, string>
   /** Functions from fixtures. They run in reverse order when the test ends. */
   cleanups: (() => void | Promise<void>)[]
   /** `testdir` folders that stay because the test failed. */
