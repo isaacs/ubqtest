@@ -133,11 +133,9 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   const clear =
     (real: (handle: Any) => void) =>
     (handle: unknown): void => {
-      if (handle == null) return
       const own = timers.delete(+(handle as number))
-      if (!own && !(typeof handle === 'object' && handles.has(handle))) real(handle)
+      if (!own && !handles.has(handle as object)) real(handle)
     }
-  const clearFake = clear(() => {})
 
   const fakes = {
     setTimeout: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, time(ms), args),
@@ -157,7 +155,7 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       signal?.addEventListener(
         'abort',
         () => {
-          clearFake(handle)
+          handle.close()
           reject(abortError(signal))
         },
         { once: true },
