@@ -165,6 +165,17 @@ export const startBunInspector = (): Collector => {
   const modules = `${sep}node_modules${sep}`
   /** The JavaScript and the function for its offsets. Undefined if the transpiler cannot read the file. */
   const texts = new Map<string, { made: string; toSource: ToSource } | undefined>()
+  /** True after the inspector gave a place in a file. */
+  let places = false
+  /** True after the inspector gave a file with no place. */
+  let none = false
+  process.on('exit', () => {
+    // ubq: not measured: only a Bun that gives no ranges comes here
+    if (none && !places)
+      process.stderr.write(
+        `ubq: the inspector of Bun ${process.versions.bun} gave no places for the coverage of this run. The store has only the names of the files that each test ran. For coverage with places, run the file with ubq: bun node_modules/ubqtest/cli.js <test file>\n`,
+      )
+  })
 
   return {
     mode: 'partial',
@@ -209,6 +220,8 @@ export const startBunInspector = (): Collector => {
           continue
         }
         const ranges = sourceRanges(script.functions, text.made, text.toSource)
+        if (ranges.length) places = true
+        else none = true
         // ubq: not measured: the Bun of CI gives no ranges here
         files.push(ranges.length ? { file, ranges } : unknown)
       }

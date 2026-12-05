@@ -235,11 +235,13 @@ describe('bun', () => {
     )
     // The runner gives its test processes a compile cache. Bun gives
     // no ranges for code from a cache, and a plain program has none.
+    let note = ''
     const plain = () => {
       // An empty value, and not a missing one: a child of a Deno
       // process keeps each variable that is missing from `env`.
       const env = { ...process.env, NODE_COMPILE_CACHE: '' }
       const r = spawnSync('bun', ['size.ts'], { cwd: p.dir, encoding: 'utf8', env })
+      note = r.stderr
       return r.stdout.replace(/ \(run \d+[^)]*\)\n$/, '')
     }
     // Off by default: a plain program on Bun records no coverage.
@@ -254,6 +256,14 @@ describe('bun', () => {
     assert.deepEqual(sh('node', [cli, 'sql', "select distinct file from coverage where file = 'src/size.ts'"], p.dir), [
       '{"file":"src/size.ts"}',
     ])
+    // A Bun that gives no places says so, and the store has only
+    // the first character of the file.
+    const stored = sh('node', [cli, 'sql', "select distinct ranges from coverage where file = 'src/size.ts'"], p.dir)
+    assert.equal(
+      /^ubq: the inspector of Bun \S+ gave no places for the coverage of this run\. .*<test file>\n$/.test(note),
+      stored.join() === '{"ranges":"[0,1,1]"}',
+      note + stored.join(),
+    )
     // The runner uses counters, with or without the option.
     assert.deepEqual(sh('bun', [cli, 'size.ts'], p.dir), ['pass: 1 test'])
     assert.deepEqual(sh('node', [cli, 'uncovered', 'src/size.ts'], p.dir), [

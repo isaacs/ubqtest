@@ -1223,7 +1223,7 @@ Most projects need none. The keys of the `ubq` key of
 | `build` | Glob patterns for build output and build tools: see below. |
 | `timeout` | The time limit of a test, in milliseconds. |
 | `hangRerun` | `false` turns off the rerun of a test that timed out. |
-| `bunInspectorCoverage` | `true` records coverage for a plain `bun <test file>`, with places that can be wrong. `ubq <test file>` on Bun does not need it. |
+| `bunInspectorCoverage` | `true` records coverage for a plain `bun <test file>`, with places that can be wrong. If the Bun version gives no places, the run says so on stderr. `ubq <test file>` on Bun does not need it. |
 | `dom` | The DOM of jsdom or of happy-dom: `ubq guide dom`. |
 | `browser` | `ubq guide browser`. |
 | `workers` | `ubq guide workers`. |
