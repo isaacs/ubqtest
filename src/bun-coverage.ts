@@ -220,6 +220,7 @@ export const startBunInspector = (): Collector => {
           continue
         }
         const ranges = sourceRanges(script.functions, text.made, text.toSource)
+        // ubq: not measured: the Bun of CI gives no ranges here
         if (ranges.length) places = true
         else none = true
         // ubq: not measured: the Bun of CI gives no ranges here
