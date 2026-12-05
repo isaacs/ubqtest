@@ -581,6 +581,19 @@ export const runFile = async (
         for (let i = 0; i < 20 && !url; i++) await new Promise(r => setTimeout(r, 25))
       }
       const frames = url ? await pausedStack(url, child.pid!, projectRoot()) : []
+      let proc = `url=${url}`
+      for (const name of ['syscall', 'wchan', 'stat', 'status']) {
+        try {
+          proc += `\n/proc ${name}: ` + readFileSync(`/proc/${child.pid}/${name}`, 'utf8').slice(0, 400)
+        } catch (error) {
+          proc += `\n/proc ${name}: ${String(error)}`
+        }
+      }
+      try {
+        proc += '\nserver.log:\n' + readFileSync(join(projectRoot(), '.ubq/server.log'), 'utf8').slice(-6000)
+      } catch (error) {
+        proc += `\nserver.log: ${String(error)}`
+      }
       // With source counters, the columns are those of the changed source.
       const stack = V8 ? frames : frames.map(placeFromCache)
       send({
@@ -591,7 +604,7 @@ export const runFile = async (
         asserts: 0,
         failure: {
           kind: 'timeout',
-          message: stuckMessage(start.timeout),
+          message: stuckMessage(start.timeout) + '\nDEBUG ' + proc,
           ...(stack[0] ? { at: stack[0], stack } : start.at && { at: start.at }),
         },
       })

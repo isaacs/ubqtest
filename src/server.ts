@@ -104,6 +104,13 @@ const serve = (): Promise<number> =>
     let pool: ChildProcess[] = []
     let used = 0
     let prepared = 0
+    const dbg = (text: string): void => void process.stderr.write(`DEBUG ${new Date().toISOString()} ${text}\n`)
+    let last = Date.now()
+    setInterval(() => {
+      const n = Date.now()
+      if (n - last > 1000) dbg(`lag ${n - last}`)
+      last = n
+    }, 100).unref()
 
     const kill = (...children: ChildProcess[]): void => {
       // Windows has no process groups. `taskkill` stops each process
@@ -177,10 +184,20 @@ const serve = (): Promise<number> =>
       if (!child) return none()
       used++
       socket.write(frame('i', String(child.pid)))
+      dbg(`run ${child.pid} ${request.file}`)
       child.stdout!.on('data', (data: Buffer) => socket.write(frame('o', data)))
-      child.stderr!.on('data', (data: Buffer) => socket.write(frame('e', data)))
-      ;(child.stdio[3] as NodeJS.ReadableStream).on('data', (data: Buffer) => socket.write(frame('p', data)))
-      child.on('close', (code, signal) => socket.end(frame('x', JSON.stringify({ code, signal }))))
+      child.stderr!.on('data', (data: Buffer) => {
+        dbg(`stderr ${child.pid} ${data.length} ${JSON.stringify(data.toString().slice(0, 200))}`)
+        socket.write(frame('e', data))
+      })
+      ;(child.stdio[3] as NodeJS.ReadableStream).on('data', (data: Buffer) => {
+        const types = [...data.toString().matchAll(/"type":"([a-z-]+)"/g)].map(m => m[1]).join(',')
+        dbg(`events ${child.pid} ${data.length} ${types} flushed=${socket.write(frame('p', data))}`)
+      })
+      child.on('close', (code, signal) => {
+        dbg(`close ${child.pid} ${code} ${signal}`)
+        socket.end(frame('x', JSON.stringify({ code, signal })))
+      })
       // The runner went away: its test process must not stay.
       socket.on('close', () => kill(child))
       child.stdin!.end(JSON.stringify({ file: request.file, env: { ...request.base, ...request.job } }))
