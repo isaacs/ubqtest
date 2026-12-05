@@ -117,6 +117,30 @@ test('the output of a test comes through the server, and a different runtime sto
   }
 })
 
+test(
+  'a stuck test with no stack, in a test process of the server',
+  { timeout: 120_000, skip: process.platform === 'win32' && 'Windows has no SIGSTOP' },
+  () => {
+    const p = project()
+    cleanup(() => {
+      p.ubq('server', 'stop')
+      remove(p.dir)
+    })
+    // A process that the system stopped does not start its inspector.
+    writeFileSync(
+      join(p.dir, 'stop.test.ts'),
+      "import { test } from 'ubqtest'\ntest('stops', { timeout: 100 }, () => {\n  process.kill(process.pid, 'SIGSTOP')\n})\n",
+    )
+    p.ubq('server')
+    const lines = p.ubq('stop.test.ts', 'pass.ts').out.split('\n')
+    assert.equal(lines[0], 'FAIL stop.test.ts > stops')
+    assert.match(
+      lines[1]!,
+      /^  the test did not end in 100 ms, and the process does not respond\. The code is in a loop that does not return\. No stack came from the inspector of the process\. The process came from the server, and the server answered a status request in \d+ ms\.$/,
+    )
+  },
+)
+
 test('a socket path that is too long', { skip: process.platform === 'win32' && 'Windows has a named pipe' }, () => {
   const p = project()
   cleanup(() => remove(p.dir))

@@ -163,3 +163,29 @@ export const warmProcess = async (
     socket.write(JSON.stringify({ type: 'run', stamp: stamp(), ...job } satisfies Request) + '\n')
   })
 }
+
+/**
+ * A sentence for the report of a stuck test that has no stack: if the
+ * server answers a status request, and in what time.
+ */
+export const serverNote = (): Promise<string> =>
+  new Promise(done => {
+    const head = 'No stack came from the inspector of the process. The process came from the server, and the server'
+    const start = performance.now()
+    let socket: Socket | undefined
+    // ubq: not measured: the server of the tests answers
+    const timer = setTimeout(() => {
+      socket?.destroy()
+      done(`${head} did not answer a status request in ${NOTE_MS} ms.`)
+    }, NOTE_MS)
+    void dial().then(s => {
+      socket = s
+      s?.on('close', () => {
+        clearTimeout(timer)
+        done(`${head} answered a status request in ${Math.round(performance.now() - start)} ms.`)
+      })
+        .resume()
+        .write('{"type":"status"}\n')
+    })
+  })
+const NOTE_MS = 1000

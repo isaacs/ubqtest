@@ -33,7 +33,7 @@ import {
   type TestStart,
   type UbqEvent,
 } from './events.ts'
-import { type TestProcess, warmProcess } from './pool.ts'
+import { serverNote, type TestProcess, warmProcess } from './pool.ts'
 import { debugProcess, GRACE_MS, pausedStack, STOPPED, stuckMessage } from './probe.ts'
 import { projectRoot, rel } from './project.ts'
 import { textSink } from './sink-text.ts'
@@ -538,6 +538,7 @@ export const runFile = async (
   // started. With no server, the process starts here.
   const workers = workersConfig(file)
   if (workers) Object.assign(job, { UBQ_WORKERS_CONFIG: workers })
+  const warm = workers ? undefined : await warmProcess({ file: path, base, job })
   const child: TestProcess = workers
     ? // wrangler needs Node. The host process starts workerd.
       spawn(process.versions.bun || process.versions.deno ? 'node' : process.execPath, [WORKERS_HOST, path], {
@@ -546,7 +547,7 @@ export const runFile = async (
         stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
         env: { ...base, ...job },
       })
-    : ((await warmProcess({ file: path, base, job })) ??
+    : (warm ??
       spawn(process.execPath, [...coverageArgs(), path], {
         cwd: projectRoot(),
         // The child leads its own process group, so that one signal
@@ -583,6 +584,10 @@ export const runFile = async (
       const frames = url ? await pausedStack(url, child.pid!, projectRoot()) : []
       // With source counters, the columns are those of the changed source.
       const stack = V8 ? frames : frames.map(placeFromCache)
+      // The events and the stderr of a process of the server come
+      // through the server. With no stack, the report tells if the
+      // server answers.
+      const note = warm && !stack[0] ? ` ${await serverNote()}` : ''
       send({
         type: 'test-end',
         id: start.id,
@@ -591,7 +596,7 @@ export const runFile = async (
         asserts: 0,
         failure: {
           kind: 'timeout',
-          message: stuckMessage(start.timeout),
+          message: stuckMessage(start.timeout) + note,
           ...(stack[0] ? { at: stack[0], stack } : start.at && { at: start.at }),
         },
       })

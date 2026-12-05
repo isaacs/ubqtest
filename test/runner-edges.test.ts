@@ -406,7 +406,10 @@ test(
     }
     assert(pid > 0)
     cleanup(() => void (alive(pid) && process.kill(-pid, 'SIGKILL')))
+    const signal = new Promise(done => runner.on('close', (_, signal) => done(signal)))
     runner.kill('SIGKILL')
+    // The guard acts only after the runner is gone.
+    assert.equal(await signal, 'SIGKILL')
     // The guard starts a shell for the kill. A CI machine with a
     // high load can take seconds for that.
     for (let i = 0; i < 1200 && alive(pid); i++) await wait()
