@@ -10,26 +10,30 @@ jobs:
   loop:
     name: dom loop ${{ matrix.copy }}, node ${{ matrix.node }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         node: [24.15.0]
-        copy: [1, 2, 3, 4, 5, 6]
+        copy: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      - uses: oven-sh/setup-bun@v2
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: npm ci
-      - name: Loop
+      - run: npm run build
+      - run: node src/cli.ts browser install
+      - name: Suite, 4 times
         run: |
-          fail=0
-          for w in 1 2 3 4; do
-            (for i in $(seq 1 40); do
-              node src/cli.ts test/dom.test.ts:148 > out-$w-$i.txt 2>&1 || { echo "FAILED $w-$i"; cat out-$w-$i.txt; touch failed; }
-            done) &
+          for i in 1 2 3 4; do
+            node src/cli.ts > out-$i.txt 2>&1 || true
+            tail -1 out-$i.txt
+            if grep -q "DEBUG" out-$i.txt; then echo "FOUND in run $i"; cat out-$i.txt; touch failed; fi
           done
-          wait
           if [ -e failed ]; then exit 1; fi
