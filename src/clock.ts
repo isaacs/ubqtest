@@ -3,7 +3,12 @@
 import * as nodeModule from 'node:module'
 import { createRequire } from 'node:module'
 import { cleanup } from './fixtures.ts'
-import { setImmediate as realSetImmediate } from './real.ts'
+import {
+  clearImmediate as realClearImmediate,
+  clearInterval as realClearInterval,
+  clearTimeout as realClearTimeout,
+  setImmediate as realSetImmediate,
+} from './real.ts'
 
 /** The clock that `fakeClock()` returns. */
 export interface FakeClock {
@@ -89,8 +94,11 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   let now = start
   // The time of `Date` minus `now`. Only set() changes it.
   let offset = 0
-  let ids = 0
+  // Above the ID of a real timer, so that a number names only one
+  // timer.
+  let ids = 2 ** 40
   const timers = new Map<number, Timer>()
+  const handles = new WeakSet<object>()
 
   // As in Node: a time below 1 ms, above the largest time, or not a
   // finite number, is 1 ms.
@@ -117,19 +125,27 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       [Symbol.toPrimitive]: () => timer.id,
       [Symbol.dispose]: () => void timers.delete(timer.id),
     }
+    handles.add(handle)
     return handle
   }
-  const clear = (handle: unknown): void => {
-    if (handle != null) timers.delete(+(handle as number))
-  }
+  // A handle that is not of this clock is of a real timer, which
+  // started before the clock.
+  const clear =
+    (real: (handle: Any) => void) =>
+    (handle: unknown): void => {
+      if (handle == null) return
+      const own = timers.delete(+(handle as number))
+      if (!own && !(typeof handle === 'object' && handles.has(handle))) real(handle)
+    }
+  const clearFake = clear(() => {})
 
   const fakes = {
     setTimeout: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, time(ms), args),
     setInterval: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, time(ms), args, time(ms)),
     setImmediate: (fn: unknown, ...args: unknown[]) => add(fn, 0, args),
-    clearTimeout: clear,
-    clearInterval: clear,
-    clearImmediate: clear,
+    clearTimeout: clear(realClearTimeout),
+    clearInterval: clear(realClearInterval),
+    clearImmediate: clear(realClearImmediate),
   }
 
   /** A promise that a fake timer resolves, as in `node:timers/promises`. */
@@ -141,7 +157,7 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       signal?.addEventListener(
         'abort',
         () => {
-          clear(handle)
+          clearFake(handle)
           reject(abortError(signal))
         },
         { once: true },

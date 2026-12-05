@@ -290,3 +290,24 @@ test('set changes the time of Date, and not the timers or performance.now', asyn
   clock.restore()
   assert.throws(() => clock.set(0), /was restored/)
 })
+
+test('a clear of a timer that started before the clock clears the real timer', async () => {
+  const done = spy()
+  const timeout = setTimeout(done, 20)
+  const interval = setInterval(done, 20)
+  const immediate = setImmediate(done)
+  const clock = fakeClock()
+  const fake = setTimeout(done, 20)
+  clearTimeout(timeout)
+  clearInterval(interval)
+  clearImmediate(immediate)
+  // A real clear changes no timer of the clock.
+  assert.equal(clock.timers, 1)
+  clearTimeout(+fake)
+  assert.equal(clock.timers, 0)
+  // A second clear of a timer of the clock does nothing.
+  clearTimeout(fake)
+  clock.restore()
+  await new Promise(resolve => setTimeout(resolve, 60))
+  assert.equal(done.calls.length, 0)
+})

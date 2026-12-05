@@ -309,7 +309,9 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 - `fakeClock` replaces the global timers and `Date`. On Node, it
   also replaces a name that a file imported from `node:timers` or
   `node:timers/promises`. On Bun and Deno, such a name keeps the
-  real timer: use the global `setTimeout` there.
+  real timer: use the global `setTimeout` there. A timer that
+  started before the clock stays real, and `clearTimeout` clears
+  it.
 - The hooks have the rules of jest and vitest. A hook is for the
   `describe` whose function calls it, and for the groups in it. At
   the top level of a file, it is for each test of the file.
