@@ -43,7 +43,9 @@ export const mergeCommand = (args: string[], out: (text: string) => void): numbe
   const hashes = new Map<string, string>()
   try {
     for (const [i, file] of files.entries()) {
-      const from = new DatabaseSync(file, { readOnly: true })
+      // Not read-only: Bun on macOS cannot open a WAL database
+      // read-only if it has no `-shm` file.
+      const from = new DatabaseSync(file)
       try {
         if (version(from) !== version(store.db))
           throw new UsageError(

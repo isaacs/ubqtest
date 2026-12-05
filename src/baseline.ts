@@ -83,7 +83,9 @@ export const runBaseline = async (ref: string, files: string[] | undefined): Pro
     const path = join(root, '.ubq', 'runs.db')
     // ubq: not measured: the run of a baseline always makes a store
     if (!existsSync(path)) return result
-    const db = new DatabaseSync(path, { readOnly: true })
+    // Not read-only: Bun on macOS cannot open a WAL database
+    // read-only if it has no `-shm` file.
+    const db = new DatabaseSync(path)
     for (const t of db.prepare('select id, status from test where run = (select max(id) from run)').all() as {
       id: string
       status: Status

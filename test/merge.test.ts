@@ -77,6 +77,12 @@ test('merge adds the coverage of the store of a second copy of the project', () 
     const r = spawnSync('node', [cli, ...args], { cwd: copy, encoding: 'utf8' })
     return [r.status, r.stdout.trimEnd().split('\n')]
   }
+  // On Bun, a store that has no `-shm` file opens.
+  if (bun)
+    assert.equal(
+      spawnSync('bun', [cli, 'merge', p.dir], { cwd: copy, encoding: 'utf8' }).stdout,
+      `merged ${p.dir}: 4 coverage rows of node-${system}\n`,
+    )
   assert.deepEqual(ubq('merge', p.dir), [0, [`merged ${p.dir}: 4 coverage rows of node-${system}`]])
   assert.deepEqual(ubq('uncovered'), [1, [BUN, '1 uncovered range in 1 of the 1 file that tests ran', NOTE]])
   assert.deepEqual(ubq('covers', 'lib/where.ts:6'), [0, ['where.test.ts > names the runtime']])
