@@ -413,6 +413,18 @@ test(
     // The guard starts a shell for the kill. A CI machine with a
     // high load can take seconds for that.
     for (let i = 0; i < 1200 && alive(pid); i++) await wait()
-    assert(!alive(pid))
+    const left = alive(pid)
+    // The state of the test process and of the guard, for the report.
+    // ubq: not measured: only when the guard did not act
+    if (left) {
+      const ps = spawnSync('ps', ['-axo', 'pid,ppid,pgid,stat,command'], { encoding: 'utf8' }).stdout
+      console.error(
+        ps
+          .split('\n')
+          .filter(line => /PPID|\bawk\b|spin\.test/.test(line) || line.includes(String(pid)))
+          .join('\n'),
+      )
+    }
+    assert(!left)
   },
 )
