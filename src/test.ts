@@ -371,7 +371,7 @@ const start = (): void => {
       // Node writes "Waiting for the debugger to disconnect..." to
       // stderr at the exit, for the session of the watchdog thread.
       // With stderr closed after the last exit listener, the line
-      // goes nowhere.
+      // goes nowhere. On Windows, Node still writes it.
       process.on('exit', () => closeSync(2))
       process.exit()
     }
