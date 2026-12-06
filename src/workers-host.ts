@@ -546,7 +546,11 @@ let code = 0
 const handle = async (event: UbqEvent | { type: 'load-error'; text: string }): Promise<void> => {
   if (event.type === 'load-error') {
     // A path in the text has the form of a module name of workerd.
-    const text = event.text.replaceAll(toName(root) + '/', '')
+    // The top-level code of the test file is in a function. Its
+    // frame gets the form of a frame of top-level code.
+    const text = event.text
+      .replaceAll(toName(root) + '/', '')
+      .replace(new RegExp(`^(\\s+at )Module\\.${RUN} \\((.+)\\)$`, 'm'), '$1$2')
     process.stderr.write(
       (/Disallowed operation called within global scope/.test(text)
         ? // The first line of workerd names a "global scope" and a
