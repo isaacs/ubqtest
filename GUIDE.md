@@ -688,7 +688,7 @@ What the store is, and what to expect from it:
 - **After `ubq` passes, with no change to a file, `ubq check`
   names no failed test.** If it does, that is a fault of ubq.
 - **A new version of ubq** can need a different form of the store.
-  It then removes the old one, and the history starts again.
+  It then removes the stored data, and the history starts again.
 
 A run record has the variables of the environment that can change
 a result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,

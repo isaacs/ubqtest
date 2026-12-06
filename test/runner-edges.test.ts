@@ -133,8 +133,16 @@ test('a store of a different version starts again', () => {
   assert.match(p.ubq('a.test.ts').out, / \(run 2\)\n$/)
   const db = new DatabaseSync(join(p.dir, '.ubq/runs.db'))
   db.exec('pragma user_version = 1')
-  db.close()
   assert.match(p.ubq('a.test.ts').out, / \(run 1\)\n$/)
+  // A process that has the store open gets the new one.
+  assert.deepEqual(
+    db
+      .prepare('select id from run')
+      .all()
+      .map(row => row.id),
+    [1],
+  )
+  db.close()
 })
 
 for (const [signal, exit] of [

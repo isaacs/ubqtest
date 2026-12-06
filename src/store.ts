@@ -249,20 +249,21 @@ export const openStore = (): Store => {
   }
   const version = (db: DatabaseSync): number =>
     (db.prepare('pragma user_version').get() as { user_version: number }).user_version
-  let db = connect()
-  if (version(db) !== 0 && version(db) !== SCHEMA_VERSION) {
-    // The store of a different ubq version. Stored runs are a
-    // record of past work, not a source of truth: start again.
-    db.close()
-    for (const suffix of ['', '-wal', '-shm']) rmSync(path + suffix, { force: true })
-    db = connect()
-  }
-  if (version(db) === 0) {
-    // Two processes can start in a project with no store at the
-    // same time. The one that gets the write lock second must see
-    // that the tables exist.
+  const db = connect()
+  if (version(db) !== SCHEMA_VERSION) {
+    // Processes can start at the same time in a project with no
+    // store, or with the store of a different ubq version. The one
+    // that gets the write lock second must see that the tables are
+    // there.
     db.exec('begin immediate')
-    if (version(db) === 0) db.exec(`${SCHEMA} pragma user_version = ${SCHEMA_VERSION}`)
+    if (version(db) !== SCHEMA_VERSION) {
+      // Stored runs are a record of past work, not a source of
+      // truth: start again. The file stays, because a different
+      // process can have it open.
+      const old = db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all()
+      for (const { name } of old) db.exec(`drop table "${name}"`)
+      db.exec(`${SCHEMA} pragma user_version = ${SCHEMA_VERSION}`)
+    }
     db.exec('commit')
   }
 

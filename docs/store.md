@@ -23,8 +23,8 @@ ubq sql "select id, ms from test \
   run now are not in the store: `ubq status` shows them, from
   `.ubq/now/<run>.json`, which the run removes at its end.
 - A new version of ubq can change the tables. If the version of
-  the tables changes, ubq removes the old store and starts a new
-  one.
+  the tables changes, ubq removes the old tables and makes new
+  ones. The file of the store stays.
 
 ## Tables
 
