@@ -1,5 +1,6 @@
 // `test`, `describe`, and the loop that runs tests one at a time.
 import { clearTimeout, now, setImmediate, setTimeout } from './real.ts'
+import { closeSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
 import { AssertionFailure } from './assert.ts'
 import { readChildren } from './child-read.ts'
@@ -8,9 +9,10 @@ import { COLUMN, COUNTER_NAME } from './counters.ts'
 import { type Collector, mergeRanges } from './coverage.ts'
 import { emit } from './emit.ts'
 import { type CleanupFn, fileCleanups, fileState } from './fixtures.ts'
-import { EVENT_VERSION, type Failure, type Location } from './events.ts'
+import { EVENT_VERSION, type Failure, type Location, type UbqEvent } from './events.ts'
 import { trackOpened } from './hang.ts'
 import { type Hint, hint } from './hint.ts'
+import { STUCK } from './probe.ts'
 import { rel } from './project.ts'
 import { saveSnapshots } from './snapshot.ts'
 import { callSite, userFrames } from './stack.ts'
@@ -362,6 +364,17 @@ const start = (): void => {
     const { Worker } = process.getBuiltinModule('node:worker_threads')
     watchdog = new Worker(WATCHDOG, { workerData: data })
     watchdog.unref()
+    ;(globalThis as Record<symbol, unknown>)[Symbol.for(STUCK)] = (events: string): void => {
+      finished = true
+      for (const event of JSON.parse(events) as UbqEvent[]) emit(event)
+      fileEnd()
+      // Node writes "Waiting for the debugger to disconnect..." to
+      // stderr at the exit, for the session of the watchdog thread.
+      // With stderr closed after the last exit listener, the line
+      // goes nowhere.
+      process.on('exit', () => closeSync(2))
+      process.exit()
+    }
   }
   openAtStart = openNow()
   // ubq: not measured: argv[1] is the test file in a plain run
