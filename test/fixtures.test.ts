@@ -163,6 +163,9 @@ test('a spy records its calls', () => {
   const count = spyOn(counter, 'add', () => 7)
   assert.equal(counter.add(), 7)
   assert.equal(count.calls.length, 1)
+  const mock = { read: spy((name: string) => name.length) }
+  spyOn(mock, 'read', name => name.length + 1)
+  assert.equal(mock.read('ab'), 3)
   assert.throws(() => spyOn(object, 'name' as 'greet'), /name is not a function of the object/)
 })
 

@@ -1,5 +1,8 @@
 # Change Log
 
+- `spyOn(object, key, impl)` takes a plain function for a key that
+  holds a spy, such as a key of a mock object of `mockImport`. The
+  types refused it before.
 - `ubq convert` changes the fake timers of vitest and jest to a
   clock of `fakeClock()`, for `useFakeTimers()` in a test or in a
   `beforeEach` or `beforeAll` hook: `clock.tickSync`, `clock.tick`,

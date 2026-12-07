@@ -74,6 +74,7 @@ the order of the alphabet.
   - [`Equal`](#equal)
   - [`ErrorMatch`](#errormatch)
   - [`Hint`](#hint)
+  - [`Impl`](#impl)
   - [`Keyed`](#keyed)
   - [`Keys`](#keys)
   - [`Loader`](#loader)
@@ -698,7 +699,7 @@ assert.deepEqual(log.calls[0]?.args, ['hello, ann'])
 ```
 
 ```ts
-const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: T[K]) => Spy<T[K] & AnyFn>;
+const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]>) => Spy<T[K] & AnyFn>;
 ```
 
 ### `stub`
@@ -1190,6 +1191,17 @@ type, so the type parameter is the text of the fix.
 type Hint<S extends string> = {
     readonly [K in S]: never;
 };
+```
+
+### `Impl`
+
+The function that replaces `F`. For a spy, it is a function with
+no `calls`.
+
+```ts
+type Impl<F> = F extends {
+    calls: unknown[];
+} & AnyFn ? (...args: Parameters<F>) => ReturnType<F> : F;
 ```
 
 ### `Keyed`

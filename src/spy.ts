@@ -114,6 +114,12 @@ export const spy: SpyFunction = Object.assign(make, { results })
 type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof T]
 
 /**
+ * The function that replaces `F`. For a spy, it is a function with
+ * no `calls`.
+ */
+type Impl<F> = F extends { calls: unknown[] } & AnyFn ? (...args: Parameters<F>) => ReturnType<F> : F
+
+/**
  * Replaces the method `key` of `object` with a spy. The spy calls
  * `impl`, or the original method. The original comes back when the
  * test ends. A second `spyOn` on the same key replaces the first.
@@ -124,7 +130,11 @@ type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof 
  * assert.deepEqual(log.calls[0]?.args, ['hello, ann'])
  * ```
  */
-export const spyOn = <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: T[K]): Spy<T[K] & AnyFn> => {
+export const spyOn = <T extends object, K extends MethodKeys<T>>(
+  object: T,
+  key: K,
+  impl?: Impl<T[K]>,
+): Spy<T[K] & AnyFn> => {
   // The console of a test file: the spy is on the global
   // console, which the code under test calls.
   const owner = object === (globalThis as Record<symbol, unknown>)[TEST_CONSOLE] ? (globalThis.console as T) : object
