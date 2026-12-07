@@ -3309,10 +3309,11 @@ export const convertSource = (
       object = bare(object)
       if (object.type !== 'ObjectExpression') return
       const keys = new Set<string>()
+      let spreads = 0
       for (const one of object.properties as Node[]) {
         if (one.type === 'SpreadElement') {
           const spread = bare(one.argument as Node)
-          if (!actual.has(nameOf(spread)!) && !ACTUAL.test(text(spread))) return
+          if (spreads++ || (!actual.has(nameOf(spread)!) && !ACTUAL.test(text(spread)))) return
         } else {
           const key = one.computed ? undefined : nameOf(one.key as Node)
           if (key === undefined || key === '__esModule') return
@@ -3486,12 +3487,13 @@ export const convertSource = (
     for (const factory of factories) {
       const { statement, call, object, name } = factory
       mockObjects.add(name)
-      const properties = object.properties as Node[]
-      for (const property of properties) if (property.type === 'SpreadElement') removeProperty(property)
-      mockCalls.set(
-        call,
-        properties.filter(property => property.type !== 'SpreadElement'),
-      )
+      const properties = (object.properties as Node[]).filter(property => property.type !== 'SpreadElement')
+      // With only the real module, the mock is empty: a new instance.
+      if (!properties.length) replace(object.start, object.end, '{}')
+      else
+        for (const property of object.properties as Node[])
+          if (property.type === 'SpreadElement') removeProperty(property)
+      mockCalls.set(call, properties)
       replace(statement.start, object.start, `const ${name} = `)
       const names = given.get(factory)
       const tail = factory === lastFactory ? `\n\n${lines.join('\n')}` : ''
