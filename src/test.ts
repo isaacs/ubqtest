@@ -374,6 +374,7 @@ const start = (): void => {
       // goes nowhere. On Windows, Node still writes it, so the
       // listener ends the process there. The exit code of such an
       // end is 1 on Windows.
+      // ubq: not measured: the process ends here, before it writes coverage
       process.on('exit', () => (process.platform === 'win32' ? process.kill(process.pid) : closeSync(2)))
       process.exit()
     }
