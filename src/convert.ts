@@ -2393,6 +2393,20 @@ export const convertSource = (
       const real = namespaceSpy(object)
       const found = real ? undefined : spyChain(node, object, method)
       if (found || real) return found
+      // `s.mockClear()` as a statement, on a name or on a key.
+      let base = object
+      while (base.type === 'MemberExpression' && !base.computed) base = base.object as Node
+      if (
+        method === 'mockClear' &&
+        !args.length &&
+        base.type === 'Identifier' &&
+        path.at(-2)?.type === 'ExpressionStatement' &&
+        !realImport(object)
+      ) {
+        replace(object.end, node.end, '.calls.length = 0')
+        changes++
+        return [object]
+      }
       if (method !== 'mockRestore') {
         todo(path, /^mock(Clear|Reset)$/.test(method) ? TODO.spyClear : TODO.spyImpl)
         return undefined

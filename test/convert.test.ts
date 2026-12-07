@@ -945,11 +945,7 @@ describe.runIf(a)('c', () => {})
       '  ',
     ),
     '  expect.assertions(2)',
-    ...todo(
-      'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call.',
-      '  ',
-    ),
-    '  s.mockClear()',
+    '  s.calls.length = 0',
     ...todo(
       'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call.',
       '  ',
@@ -4189,4 +4185,22 @@ it('a', () => {
     assert(kept?.code.includes("  vi.spyOn(dep, 'load')"), use)
     assert.equal(kept?.todos.length, 1)
   }
+})
+
+test('vitest: mockClear as a statement forgets the calls', () => {
+  const r = convert(`import { beforeEach, expect, it, vi } from 'vitest'
+const o = { a: { b: vi.fn() } }
+beforeEach(() => {
+  o.a.b.mockClear()
+  o.a.b.mockReset()
+  const same = o.a.b.mockClear()
+})
+it('a', () => {
+  expect(o.a.b).not.toHaveBeenCalled()
+})
+`)
+  assert.deepEqual(r?.code.slice(3, 4), ['  o.a.b.calls.length = 0'])
+  assert(r?.code.includes('  o.a.b.mockReset()'))
+  assert(r?.code.includes('  const same = o.a.b.mockClear()'))
+  assert.equal(r?.todos.length, 2)
 })

@@ -1,5 +1,7 @@
 # Change Log
 
+- `ubq convert` changes the statement `s.mockClear()` to
+  `s.calls.length = 0`.
 - `mockImport` takes a list of loaders as its first argument. The
   modules are in one instance, and the result is a list.
 - `ubq convert` changes `vi.spyOn(module, 'name')` on an `import *

@@ -932,7 +932,9 @@ Things to check by hand:
   `fakeClock()` starts at the real time. `fakeClock({ now: 0 })`
   starts at 0, and code that subtracts from `Date.now()` then gets
   a value below 0.
-- **`vi.clearAllMocks()`, `vi.resetAllMocks()`, `mockClear()`.**
+- **`vi.clearAllMocks()`, `vi.resetAllMocks()`, `mockReset()`.**
+  `ubq convert` changes the statement `s.mockClear()` to
+  `s.calls.length = 0`. For the others, it writes a TODO.
   A spy that a test makes is new in each test: delete the call. A
   spy at the top level of the file keeps its calls from test to
   test: make it in the test or in a `beforeEach` hook. To forget the
