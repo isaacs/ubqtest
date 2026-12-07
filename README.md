@@ -209,6 +209,10 @@ comment with the instruction.
 - Node 22.18 or later, or Bun 1.4 or later, or Deno. In a CommonJS test file,
   `require('./file')` with no extension needs Node 24.18 or
   later of Node 24, or Node 26.5 or later.
+- On Bun, `ubq` cannot run a CommonJS file of the project,
+  because of a fault in Bun
+  ([oven-sh/bun#50205](https://github.com/oven-sh/bun/issues/50205)).
+  Run such a project on Node or Deno.
 - On Node, TypeScript runs with its types removed and no other
   change. Source with `enum`, `namespace`, parameter
   properties, or decorators does not load on Node. Bun runs it,

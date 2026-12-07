@@ -1354,6 +1354,12 @@ limits of older versions:
   Node 26.5 or later. It does not on Node 22, 25, or 26.0.
   An `import` finds it on each version.
 
+On Bun, `ubq` cannot run a CommonJS file of the project: a test
+file with `require('ubqtest')`, or a CommonJS source file that a
+test loads. The cause is a fault in Bun
+([oven-sh/bun#50205](https://github.com/oven-sh/bun/issues/50205)).
+Run such a project on Node or Deno.
+
 TypeScript runs with no build
 step, so the code must use only syntax that can be erased: no
 `enum`, no `namespace`, no parameter properties. Node also does
