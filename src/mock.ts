@@ -49,8 +49,8 @@ export type MockOf<T> = {
 
 /** Set while a mock loader runs: the resolve hook writes the URL of the dependency. */
 let capture: { url?: string } | undefined
-/** Set while the subject loader runs: the number of the mock. */
-let pending: string | undefined
+/** Set while the first module under test loads: the number of the mock, and each module under test. */
+let pending: { id: string; subjects: string[] } | undefined
 /** Mock number, then URL of the dependency, then the exports that replace it. */
 const table = new Map<string, Map<string, Record<string, unknown>>>()
 /** Mock number, then the mocked dependencies that an import of the instance got. */
@@ -132,7 +132,7 @@ const importsOf = (key: string): Import[] => {
 const fresh = new Map<string, Set<string>>()
 
 /**
- * Finds the modules that get a new instance in mock `id`: the
+ * Finds the modules that get a new instance in mock `id`: each
  * module under test, each mocked project module, and each project
  * module that imports a mock, directly or through other project
  * modules. Each other module is the one that the test file has: its
@@ -142,15 +142,15 @@ const fresh = new Map<string, Set<string>>()
  */
 const plan = (
   id: string,
-  subject: string,
+  subjects: string[],
   resolve: (specifier: string, parent: string) => string | undefined,
   own: (key: string) => boolean,
 ): void => {
   const mocks = table.get(id)!
   /** A module, then the modules that import it. */
   const importers = new Map<string, string[]>()
-  const seen = new Set([subject])
-  const nodes = [subject]
+  const seen = new Set(subjects)
+  const nodes = [...subjects]
   for (const key of nodes)
     for (const { specifier } of importsOf(key)) {
       const dep = resolve(specifier, key)
@@ -169,7 +169,7 @@ const plan = (
         set.add(importer)
         queue.push(importer)
       }
-  set.add(subject)
+  for (const subject of subjects) set.add(subject)
   // The real exports of a mocked module are those of a new instance.
   for (const key of mocks.keys()) set.add(key)
   fresh.set(id, set)
@@ -350,17 +350,11 @@ const registerBun = (): void => {
       // Bun calls this hook for a relative or absolute path only.
       build.onResolve({ filter: /.*/ }, ({ path, importer }) => {
         const c = capture
-        const id = pending
-        if (!c && !id) return undefined
+        if (!c) return undefined
         // `resolveSync` calls this hook again.
-        capture = pending = undefined
-        const file = Bun.resolveSync(path, dirname(importer))
-        if (!c) {
-          plan(id!, file, resolveBun, ownPath)
-          return { path: `${file}?mock=${id}` }
-        }
-        // A mock loader names its dependency, and must not load it.
-        c.url = file
+        capture = undefined
+        // A loader names its module, and must not load it.
+        c.url = Bun.resolveSync(path, dirname(importer))
         return { path: 'stub', namespace: 'ubqstub' }
       })
       build.onLoad({ filter: /.*/, namespace: 'ubqstub' }, () => ({ contents: '', loader: 'js' }))
@@ -424,12 +418,12 @@ const register = (): void => {
     resolve(specifier, context, next) {
       const result = next(specifier, context)
       if (capture) {
-        // A mock loader names its dependency, and must not load it.
+        // A loader names its module, and must not load it.
         capture.url = result.url
         return { url: `${STUB}${++count}`, shortCircuit: true }
       }
       if (pending) {
-        const id = pending
+        const { id, subjects } = pending
         pending = undefined
         const find = (name: string, parentURL: string): string | undefined => {
           try {
@@ -439,7 +433,7 @@ const register = (): void => {
             return undefined
           }
         }
-        plan(id, result.url, find, ownCode)
+        plan(id, subjects, find, ownCode)
         return { ...result, url: `${result.url}?mock=${id}` }
       }
       const parent = context.parentURL
@@ -510,6 +504,27 @@ const nameOfMock = (url: string): string =>
 const SHAPE = "must be an arrow function of the form () => import('...')"
 
 /**
+ * The module that a loader imports: a URL, or a path on Bun. The
+ * module does not load. `from` is the folder of the file that has
+ * the loader.
+ */
+const locate = async (load: Loader<unknown>, from: string): Promise<string | undefined> => {
+  if (typeof load !== 'function') return undefined
+  const named: { url?: string } = (capture = {})
+  let loaded: Promise<unknown>
+  try {
+    loaded = load()
+  } finally {
+    capture = undefined
+  }
+  await loaded
+  return named.url ?? (bun ? bare(load, from) : undefined)
+}
+
+/** The types of the modules of a list of loaders. */
+type Loaded<S extends readonly unknown[]> = { -readonly [K in keyof S]: S[K] }
+
+/**
  * Loads a new instance of a module, with the dependencies in
  * `mocks` replaced. A mock gives only the exports to replace: each
  * other export is the real one. A project module that imports a
@@ -522,6 +537,10 @@ const SHAPE = "must be an arrow function of the form () => import('...')"
  *   [() => import('../src/db.ts'), { fetchUser }],
  * ])
  * ```
+ *
+ * With a list of loaders, the modules are in one instance, and the
+ * result is a list: `const [a, b] = await mockImport([() =>
+ * import('../src/a.ts'), () => import('../src/b.ts')], mocks)`.
  *
  * At the top level of a file, the instance is for each test of
  * the file. To change a mock for one test, use `spyOn` or `stub`
@@ -536,10 +555,18 @@ const SHAPE = "must be an arrow function of the form () => import('...')"
  * })
  * ```
  */
-export const mockImport = async <M, const D extends readonly unknown[]>(
+export function mockImport<const S extends readonly unknown[], const D extends readonly unknown[]>(
+  subjects: { [K in keyof S]: Loader<S[K]> },
+  mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] },
+): Promise<Loaded<S>>
+export function mockImport<M, const D extends readonly unknown[]>(
   subject: Loader<M>,
   mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] },
-): Promise<M> => {
+): Promise<M>
+export async function mockImport(
+  subject: Loader<unknown> | readonly Loader<unknown>[],
+  mocks: readonly (readonly [Loader<unknown>, object])[],
+): Promise<unknown> {
   notInWorkerd('mockImport')
   register()
   // After an `await`, the stack does not have the caller.
@@ -549,19 +576,9 @@ export const mockImport = async <M, const D extends readonly unknown[]>(
   const deps = new Map<string, Record<string, unknown>>()
   table.set(id, deps)
   for (const [load, exports] of mocks as unknown as [Loader<unknown>, Record<string, unknown>][]) {
-    if (typeof load !== 'function') throw new TypeError(`a mock loader ${SHAPE}`)
     if (exports === null || typeof exports !== 'object')
       throw new TypeError('the second item of a mock must be an object with the exports that replace the module')
-    const named: { url?: string } = (capture = {})
-    let loaded: Promise<unknown>
-    try {
-      loaded = load()
-    } finally {
-      capture = undefined
-    }
-    let url = named.url
-    await loaded
-    if (!url && bun) url = bare(load, from)
+    const url = await locate(load, from)
     if (!url) throw new TypeError(`a mock loader ${SHAPE}`)
     deps.set(url, exports)
   }
@@ -582,24 +599,30 @@ export const mockImport = async <M, const D extends readonly unknown[]>(
       if (failure) failure.message += `\nhint: ${hint}`
       else throw new Error(hint)
     })
-  pending = id
-  let loaded: Promise<M>
+  const one = typeof subject === 'function'
   try {
-    loaded = subject()
-  } finally {
-    var missed = pending !== undefined
-    pending = undefined
-  }
-  if (missed) {
-    const path = bun ? bare(subject, from) : undefined
-    if (!path) throw new TypeError(`the first argument of mockImport ${SHAPE}`)
-    // ubq: not measured: no test mocks a package on Bun
-    await loaded
-    plan(id, path, resolveBun, ownPath)
-    loaded = import(`${path}?mock=${id}`) as Promise<M>
-  }
-  try {
-    return await loaded
+    const subjects: string[] = []
+    for (const load of one ? [subject] : subject) {
+      const found = await locate(load, from)
+      if (!found) throw new TypeError(`the first argument of mockImport ${SHAPE}`)
+      subjects.push(found)
+    }
+    let loaded: Promise<unknown>[]
+    if (bun) {
+      plan(id, subjects, resolveBun, ownPath)
+      loaded = subjects.map(path => import(`${path}?mock=${id}`) as Promise<unknown>)
+    } else {
+      // The resolve hook makes the plan: it can resolve an import.
+      pending = { id, subjects }
+      try {
+        loaded = [import(subjects[0]!) as Promise<unknown>]
+      } finally {
+        pending = undefined
+      }
+      for (const url of subjects.slice(1)) loaded.push(import(`${url}?mock=${id}`) as Promise<unknown>)
+    }
+    const modules = await Promise.all(loaded)
+    return one ? modules[0] : modules
   } catch (error) {
     // An import in the new instance that names no file. The place of
     // the failure is that import, and the names are as in the project.

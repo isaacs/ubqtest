@@ -4147,15 +4147,35 @@ it('a', () => {
     'const dep = { load: spy(depReal.load) }',
     "const { read } = await mockImport(() => import('../src/a'), [[() => import('dep'), dep]])",
   ])
-  // The spy stays, with a TODO: two modules of the project, a name
-  // of the module under test that is a type, a key with no spy, and
-  // a different use of the namespace.
+  // Each import of a project module is in the one instance.
+  const list = convert(`import { expect, it, vi } from 'vitest'
+import { read } from '../src/a'
+import * as dep from '../src/dep'
+import * as b from "./b"
+import * as path from 'node:path'
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(read(b.one, path)).toBe(1)
+})
+`)
+  assert.deepEqual(list?.code.slice(1, 6), [
+    "import * as depReal from '../src/dep'",
+    "import * as path from 'node:path'",
+    '',
+    'const dep = { load: spy(depReal.load) }',
+    `const [{ read }, b] = await mockImport([() => import('../src/a'), () => import("./b")], [[() => import('../src/dep'), dep]])`,
+  ])
+  // The spy stays, with a TODO: a name of a project module that is
+  // a type, a key with no spy, a different use of the namespace, a
+  // second import of the mocked module, and no module under test.
   for (const [imports, use] of [
-    ["import { read } from '../src/a'\nimport { b } from '../src/b'", 'read(b)'],
     ["import { read, Kind } from '../src/a'", 'read({} as Kind)'],
     ["import { read } from '../src/a'", 'read(dep.save)'],
     ["import { read } from '../src/a'", 'read(dep)'],
-    ["import * as a from '../src/a'", 'a.read()'],
+    ["import { read } from '../src/a'\nimport { save } from '../src/dep'", 'read(save)'],
+    ["import { read } from 'a'", 'read()'],
+    ["import a, * as all from '../src/a'", 'a(all.b)'],
+    ["import * as a from '../src/a'", 'a.read({} as a.Kind)'],
     ["import { read, type Kind } from '../src/a'", 'read()'],
   ]) {
     const kept = convert(`import { expect, it, vi } from 'vitest'

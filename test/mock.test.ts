@@ -223,6 +223,9 @@ import * as all from './dep.ts'
 export const run = (): string[] => [d.a(), d.b(), all.a(), all.b()]
 `,
   'src/counts.ts': "import { bump } from './state.ts'\nexport const next = (): number => bump()\n",
+  'src/own.ts': 'let n = 0\nexport const next = (): number => ++n\n',
+  'src/both.ts':
+    "import { next } from './own.ts'\nimport { a } from './dep.ts'\nexport const both = (): unknown[] => [next(), a()]\n",
   'src/object.ts': "import s from './state.ts'\nexport const next = (): number => s.bump()\n",
   'partial.test.ts': `import { assert, mockImport, spy, spyOn, stub, test } from 'ubqtest'
 import * as state from './src/state.ts'
@@ -274,6 +277,16 @@ test('an empty mock gives a new instance of a module', async () => {
   const shared = await mockImport(() => import('./src/counts.ts'), [])
   assert.equal(shared.next(), before + 1)
 })
+
+test('a list of modules under test is one instance', async () => {
+  // own.ts imports no mock. It is new, and both.ts imports that one.
+  const [{ both }, own] = await mockImport(
+    [() => import('./src/both.ts'), () => import('./src/own.ts')],
+    [[() => import('./src/dep.ts'), dep]],
+  )
+  assert.equal(own.next(), 1)
+  assert.deepEqual(both(), [2, 'mock a'])
+})
 `,
 }
 
@@ -282,9 +295,9 @@ test('a partial mock, modules that stay, and a mock that changes in a test, on N
   cleanup(() => remove(p.dir))
   for (const [file, source] of Object.entries(PARTIAL)) writeFileSync(join(p.dir, file), source)
   const r = p.ubq('partial.test.ts')
-  assert.equal(r.out, 'pass: 6 tests (run 1)\n', r.out)
+  assert.equal(r.out, 'pass: 7 tests (run 1)\n', r.out)
   if (bun) {
     const onBun = spawnSync('bun', [cli, 'partial.test.ts'], { cwd: p.dir, encoding: 'utf8' })
-    assert.equal(onBun.stdout, 'pass: 6 tests (run 2)\n', onBun.stdout + onBun.stderr)
+    assert.equal(onBun.stdout, 'pass: 7 tests (run 2)\n', onBun.stdout + onBun.stderr)
   }
 })

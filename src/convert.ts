@@ -3203,49 +3203,68 @@ export const convertSource = (
   const planMocks = (): void => {
     const imports = (program.body as Node[]).filter(n => n.type === 'ImportDeclaration')
     const local = (n: Node): string => (n.local as { name: string }).name
-    const subjects = imports.filter(
-      n =>
-        n.importKind !== 'type' &&
-        (n.source as { value: string }).value.startsWith('.') &&
-        !(n.specifiers as Node[]).some(one => namespaces.has(local(one))),
-    )
-    const [subject] = subjects
-    if (!subject || subjects.length > 1 || mocked.size || /\b(import|require)\(/.test(source)) return
-    const specifiers = subject.specifiers as Node[]
-    const names = new Set(specifiers.map(local))
-    const module = (subject.source as { value: string }).value
+    const moduleOf = (n: Node): string => (n.source as { value: string }).value
+    const specifiers = (n: Node): Node[] => n.specifiers as Node[]
+    // The imports of project modules that load a module.
+    const own = imports.filter(n => n.importKind !== 'type' && moduleOf(n).startsWith('.') && specifiers(n).length)
+    if (mocked.size || /\b(import|require)\(/.test(source)) return
+    const names = new Set(own.flatMap(n => specifiers(n).map(local)))
+    /** A namespace, then the keys that the file spies on. */
     const keys = new Map<string, Set<string>>()
-    // False for a use of a namespace that a mock object cannot
-    // serve, and for a name of the module under test that is a type.
+    const spyKey = (call: Node | undefined, object: Node): string | undefined => {
+      const [first, key, ...rest] = (call?.arguments ?? []) as Node[]
+      return call?.type === 'CallExpression' &&
+        makes(call) === 'spyOn' &&
+        first === object &&
+        !rest.length &&
+        key?.type === 'Literal' &&
+        typeof key.value === 'string'
+        ? key.value
+        : undefined
+    }
+    const collect = (node: Node): void => {
+      const [object] = (node.arguments ?? []) as Node[]
+      const name = object && nameOf(object)
+      const key = name !== undefined && namespaces.has(name) ? spyKey(node, object!) : undefined
+      if (key !== undefined) keys.set(name!, (keys.get(name!) ?? new Set()).add(key))
+      children(node).forEach(collect)
+    }
+    collect(program)
+    // False for a use of a spied namespace that a mock object cannot
+    // serve, and for a name of a project module that is a type.
     const fits = (node: Node, parent?: Node): boolean => {
       if (node.type === 'ImportDeclaration') return true
-      if (node.type === 'TSTypeReference' && names.has(nameOf(node.typeName as Node)!)) return false
-      const name = node.type === 'Identifier' ? nameOf(node) : undefined
-      if (name !== undefined && namespaces.has(name)) {
-        const [object, key, ...rest] = (parent?.arguments ?? []) as Node[]
-        const spied =
-          parent?.type === 'CallExpression' &&
-          makes(parent) === 'spyOn' &&
-          object === node &&
-          !rest.length &&
-          key?.type === 'Literal' &&
-          typeof key.value === 'string'
-        const member = parent?.type === 'MemberExpression' && parent.object === node && !parent.computed
-        if (!spied && !member) return false
-        const set = keys.get(name) ?? new Set()
-        keys.set(name, set)
-        if (spied) set.add(key.value as string)
+      if (node.type === 'TSTypeReference') {
+        const type = node.typeName as Node
+        if (names.has(nameOf(type.type === 'TSQualifiedName' ? (type.left as Node) : type)!)) return false
       }
+      const set = node.type === 'Identifier' ? keys.get(nameOf(node)!) : undefined
+      if (
+        set &&
+        spyKey(parent, node) === undefined &&
+        !(
+          parent?.type === 'MemberExpression' &&
+          parent.object === node &&
+          !parent.computed &&
+          set.has(nameOf(parent.property as Node)!)
+        )
+      )
+        return false
       return children(node).every(child => fits(child, node))
     }
-    const member = (node: Node): boolean =>
-      (node.type !== 'MemberExpression' ||
-        !keys.has(nameOf(node.object as Node)!) ||
-        keys.get(nameOf(node.object as Node)!)!.has(nameOf(node.property as Node)!)) &&
-      children(node).every(member)
-    if (specifiers.some(one => one.importKind === 'type') || !fits(program) || !member(program)) return
-    const spied = [...keys].filter(([, set]) => set.size)
-    if (!spied.length || spied.some(([name]) => namespaces.get(name) === module || declares(`${name}Real`))) return
+    if (own.some(n => specifiers(n).some(one => one.importKind === 'type')) || !fits(program)) return
+    const spied = [...keys]
+    const modules = new Set(spied.map(([name]) => namespaces.get(name)))
+    // The modules under test: each other import of a project module.
+    const subjects = own.filter(n => !specifiers(n).some(one => keys.get(local(one))?.size))
+    const whole = (n: Node): boolean => specifiers(n).some(one => one.type === 'ImportNamespaceSpecifier')
+    if (
+      !spied.length ||
+      !subjects.length ||
+      subjects.some(n => modules.has(moduleOf(n)) || (specifiers(n).length > 1 && whole(n))) ||
+      spied.some(([name]) => declares(`${name}Real`))
+    )
+      return
     const lines: string[] = []
     for (const [name, set] of spied) {
       mockObjects.add(name)
@@ -3254,20 +3273,27 @@ export const convertSource = (
       replace((one.local as Node).start, (one.local as Node).end, `${name}Real`)
       lines.push(`const ${name} = { ${[...set].map(key => `${key}: spy(${name}Real.${key})`).join(', ')} }`)
     }
-    const pattern = `{ ${specifiers
-      .map(one => {
-        const from = one.type === 'ImportDefaultSpecifier' ? 'default' : text(one.imported as Node)
-        return from === local(one) ? from : `${from}: ${local(one)}`
-      })
-      .join(', ')} }`
+    const pattern = (n: Node): string =>
+      whole(n)
+        ? local(specifiers(n)[0]!)
+        : `{ ${specifiers(n)
+            .map(one => {
+              const from = one.type === 'ImportDefaultSpecifier' ? 'default' : text(one.imported as Node)
+              return from === local(one) ? from : `${from}: ${local(one)}`
+            })
+            .join(', ')} }`
+    const loader = (n: Node): string => `() => import(${text(n.source as Node)})`
     const mocks = spied.map(([name]) => `[() => import('${namespaces.get(name)!}'), ${name}]`).join(', ')
-    lines.push(`const ${pattern} = await mockImport(() => import('${module}'), [${mocks}])`)
-    const end = imports.at(-1)!.end
-    if (subject.end === end) replace(subject.start, end, lines.join('\n'))
-    else {
-      removeLine(subject)
-      edits.push({ start: end, end, text: `\n\n${lines.join('\n')}` })
-    }
+    const [first] = subjects
+    lines.push(
+      subjects.length === 1
+        ? `const ${pattern(first!)} = await mockImport(${loader(first!)}, [${mocks}])`
+        : `const [${subjects.map(pattern).join(', ')}] = await mockImport([${subjects.map(loader).join(', ')}], [${mocks}])`,
+    )
+    const last = imports.at(-1)!
+    for (const subject of subjects) if (subject !== last) removeLine(subject)
+    if (subjects.includes(last)) replace(last.start, last.end, lines.join('\n'))
+    else edits.push({ start: last.end, end: last.end, text: `\n\n${lines.join('\n')}` })
     used.add('spy').add('mockImport')
   }
   if (roles.size) planMocks()

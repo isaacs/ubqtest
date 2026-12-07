@@ -373,7 +373,19 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
     with each export that the code uses keeps a module that
     cannot load in a test out of the instance. Code in the
     dependency that calls its own export calls the real one.
-  - **Which modules are new.** The module under test, each mocked
+  - **More than one module under test.** Give a list of
+    loaders. The modules are in one instance, and the result is a
+    list. A test that imports a helper of the project, or a second
+    source module, puts each of them in the list:
+
+    ```ts
+    const [{ checkout }, { reset }] = await mockImport(
+      [() => import('../src/cart.ts'), () => import('./helpers.ts')],
+      [[() => import('../src/payment.ts'), payment]],
+    )
+    ```
+
+  - **Which modules are new.** Each module under test, each mocked
     project module, and each project module that imports a mock,
     directly or through other project modules. Each other module
     is the one that the test file has: its state, its classes

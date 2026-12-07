@@ -183,7 +183,7 @@ test('mockImport gives a new module instance with mocked dependencies', async ()
     '',
     'FAIL mock.ts > a loader that is not an import',
     "  TypeError: the first argument of mockImport must be an arrow function of the form () => import('...')",
-    '  at mock.ts:35:9',
+    '  at mock.ts:35:3',
     '  > await mockImport(() => Promise.resolve(real), [])',
     '  rerun: ubq mock.ts:33',
     '',

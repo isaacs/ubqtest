@@ -1,8 +1,10 @@
 # Change Log
 
+- `mockImport` takes a list of loaders as its first argument. The
+  modules are in one instance, and the result is a list.
 - `ubq convert` changes `vi.spyOn(module, 'name')` on an `import *
-  as module` to a mock object of `mockImport`, in a file that
-  imports one module of the project.
+  as module` to a mock object of `mockImport`. Each other import of
+  a project module of the file goes into that one instance.
 - `spyOn(object, key, impl)` takes a plain function for a key that
   holds a spy, such as a key of a mock object of `mockImport`. The
   types refused it before.

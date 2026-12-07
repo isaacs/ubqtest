@@ -679,16 +679,19 @@ Things to check by hand:
   then `assert.equal(error, expected)`.
 - **`vi.spyOn(module, 'name')`, where `module` is `import * as
   module`.** The exports of a module cannot change, so `spyOn`
-  cannot replace one. In a file that imports one module of the
-  project (the module under test), the command makes the mock: the
-  namespace becomes an object with a spy on the real function for
-  each key that the file spies on, `const module = { name:
-  spy(moduleReal.name) }`, and the import of the module under test
-  becomes a `mockImport` with that object. The `spyOn` calls then
-  change the object. The command does not do this in a file with
-  `vi.mock`, with a dynamic import, with a different use of the
-  namespace, or with a type in the import of the module under
-  test. There, the command leaves the call with a TODO.
+  cannot replace one. The command makes the mock: the namespace
+  becomes an object with a spy on the real function for each key
+  that the file spies on, `const module = { name:
+  spy(moduleReal.name) }`. The other imports of project modules
+  (the modules under test, and the helpers of the tests) become
+  one `mockImport` with that object: `const [{ run }, { reset }] =
+  await mockImport([() => import('../src/a'), () =>
+  import('./helpers')], [[() => import('../src/dep'), module]])`.
+  The `spyOn` calls then change the object. The command does not
+  do this in a file with `vi.mock`, with a dynamic import, with a
+  different use of the namespace, with a second import of the
+  module of the namespace, or with a type in an import of a
+  project module. There, the command leaves the call with a TODO.
   Use `mockImport` (see `vi.mock` below), with only that export
   in the mock: `{ name: spy(impl) }`. The other exports are the
   real ones. A converted assertion
@@ -790,7 +793,8 @@ Things to check by hand:
   command line.
 - **`vi.mock(path)`, `jest.mock(path)`.** These change the module
   for the whole file. `mockImport` gives a new instance of the
-  module under test with its dependency replaced. At the top
+  module under test with its dependency replaced. A list of
+  loaders gives one instance with each module of the list. At the top
   level of the file, that instance is for each test, as with
   `vi.mock`:
 
