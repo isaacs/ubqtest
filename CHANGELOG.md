@@ -1,5 +1,7 @@
 # Change Log
 
+- `ubq convert` changes `const names = vi.hoisted(fn)` at the top
+  level of a file to a call of `fn` in its place.
 - `ubq convert` changes `vi.mock(path, factory)` at the top level
   of a file to a mock object of `mockImport`. On a spy of that
   object, `vi.mocked(s)` and a cast become `s`.

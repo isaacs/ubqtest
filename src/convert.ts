@@ -715,6 +715,8 @@ export const convertSource = (
   const mockSpies = new Set<string>()
   /** A vi.mock call that becomes a mock object: the properties of the object. */
   const mockCalls = new Map<Node, Node[]>()
+  /** A `vi.hoisted(fn)` call that becomes a call of `fn` in its place. */
+  const hoistedCalls = new Set<Node>()
   /** True for a spy of a mock object: a name, or a key of the object. */
   const mockSpy = (node: Node): boolean =>
     node.type === 'Identifier'
@@ -2341,6 +2343,10 @@ export const convertSource = (
         changes++
       } else if (mockCalls.has(node)) {
         return mockCalls.get(node)
+      } else if (hoistedCalls.has(node)) {
+        replace(node.start, args[0]!.start, '(')
+        replace(args[0]!.end, node.end, ')()')
+        changes++
       } else if (method === 'mocked' && args.length === 1 && mockSpy(args[0]!)) {
         replace(node.start, args[0]!.start, '')
         replace(args[0]!.end, node.end, '')
@@ -3329,8 +3335,10 @@ export const convertSource = (
         return
       factories.push({ statement, call: call!, object, module, keys, name })
     }
-    // A vi.mock call in a function, vi.doMock, or vi.hoisted.
-    if (source.split(/\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/).length - 1 !== factories.length) return
+    // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
+    // that stays.
+    if (source.split(/\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/).length - 1 !== factories.length + hoistedCalls.size)
+      return
     const replaced = new Map(factories.map(f => [f.module, f]))
 
     // --- vi.spyOn(namespace, 'key') ---
@@ -3496,6 +3504,31 @@ export const convertSource = (
     }
     used.add('mockImport')
     if (spied.length) used.add('spy')
+  }
+  // `const names = vi.hoisted(fn)` at the top level, where no code
+  // before the statement has one of the names: vitest runs `fn`
+  // before each other statement of the file, and the code of its
+  // place then has the same values.
+  for (const statement of program.body as Node[]) {
+    const [declared, ...more] = statement.type === 'VariableDeclaration' ? (statement.declarations as Node[]) : []
+    let call = declared?.init as Node | undefined
+    if (call?.type === 'AwaitExpression') call = call.argument as Node
+    const callee = call?.type === 'CallExpression' ? (call.callee as Node) : undefined
+    const [fn, ...rest] = (call?.arguments ?? []) as Node[]
+    if (
+      callee?.type === 'MemberExpression' &&
+      roleOf(callee.object as Node) === 'vi' &&
+      nameOf(callee.property as Node) === 'hoisted' &&
+      !more.length &&
+      fn &&
+      !rest.length &&
+      FUNCTION.has(fn.type) &&
+      !(fn.params as Node[]).length &&
+      !text(declared!.id as Node)
+        .match(/[\w$]+/g)!
+        .some(name => new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`).test(source.slice(0, statement.start)))
+    )
+      hoistedCalls.add(call!)
   }
   if (roles.size) planMocks()
 

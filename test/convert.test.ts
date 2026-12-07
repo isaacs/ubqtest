@@ -4327,7 +4327,8 @@ it('a', () => {
   keeps("vi.mock('dep', () => ({ a: 1 }))\nvi.mock('dep', () => ({ b: 1 }))")
   keeps("vi.mock('./1', () => ({ a: 1 }))")
   keeps("vi.mock('dep', () => ({ a: 1 }))\nconst depMock = 1")
-  keeps("vi.mock('dep', () => ({ a: 1 }))\nconst h = vi.hoisted(() => 1)")
+  keeps("vi.mock('dep', () => ({ a: 1 }))\nvi.hoisted(() => setup())")
+  keeps("vi.mock('dep', () => ({ a: 1, h }))\nconst h = vi.hoisted(() => 1)")
   // The imports of the replaced module.
   keeps("vi.mock('dep', () => ({ a: 1 }))", "import * as dep from 'dep'", 'read(dep.b)')
   keeps("vi.mock('dep', () => ({ a: 1 }))", "import d, * as dep from 'dep'", 'read(d, dep.a)')
@@ -4346,4 +4347,46 @@ it('a', () => {
 })
 `)
   assert(early?.code.includes("vi.mock('dep', () => ({ a: 1 }))"))
+})
+
+test('vitest: vi.hoisted at the top level becomes a call in its place', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+import { hook } from '../src/hook'
+const mocks = vi.hoisted(() => ({ flush: vi.fn() }))
+const { a, b: c } = await vi.hoisted(async () => ({ a: vi.fn(), b: 1 }))
+vi.mock('core', () => ({ flush: mocks.flush, a }))
+it('a', () => {
+  mocks.flush.mockReturnValue(c)
+  expect(hook()).toBe(1)
+})
+`)
+  assert.deepEqual(r?.code, [
+    "import { assert, mockImport, spy, test } from 'ubqtest'",
+    'const mocks = (() => ({ flush: spy() }))()',
+    'const { a, b: c } = await (async () => ({ a: spy(), b: 1 }))()',
+    'const coreMock = { flush: mocks.flush, a }',
+    '',
+    "const { hook } = await mockImport(() => import('../src/hook'), [[() => import('core'), coreMock]])",
+    "test('a', () => {",
+    '  mocks.flush.impl = () => c',
+    '  assert.equal(hook(), 1)',
+    '})',
+  ])
+  // The call stays, with a TODO: a statement with no name, a
+  // parameter, two names in one statement, and a name that code
+  // before the statement has.
+  for (const kept of [
+    'vi.hoisted(() => setup())',
+    'const h = vi.hoisted(x => 1)',
+    'const h = vi.hoisted(() => 1), g = 2',
+    'const use = () => h\nconst h = vi.hoisted(() => 1)',
+  ]) {
+    const r = convert(`import { expect, it, vi } from 'vitest'
+${kept}
+it('a', () => {
+  expect(1).toBe(1)
+})
+`)
+    assert(r?.code.includes(kept.split('\n').at(-1)!), kept)
+  }
 })

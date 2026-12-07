@@ -817,7 +817,8 @@ Things to check by hand:
   `charge`, and `charge.mockReturnValue(v)` becomes `charge.impl
   = () => v`. The command leaves the TODO for a call with no
   factory, a call in a function, a factory with other statements
-  or with a key that is not a plain name, `vi.hoisted`,
+  or with a key that is not a plain name, a `vi.hoisted` call
+  that stays (see below),
   `vi.doMock`, a dynamic import, a file that uses an export of
   the replaced project module that the factory does not have, and
   code before the last `vi.mock` call that uses a name of the new
@@ -863,6 +864,12 @@ Things to check by hand:
     test to test. A test that counts calls makes its own spy with
     `spyOn(payment, 'charge')`, or a `beforeEach` hook sets
     `payment.charge.calls.length = 0`.
+- **`vi.hoisted(fn)`.** ubq has no hoisting. `ubq convert` changes
+  `const names = vi.hoisted(fn)` at the top level of a file to a
+  call of `fn` in its place: `const names = (fn)()`. It does this
+  only if no code before the statement has one of the names. For
+  the other forms, it writes a TODO: make the values at the top
+  level of the file, before the code that uses them.
 - **`mockReturnValue`, `mockResolvedValue`, `mockImplementation`.**
   A spy gets its implementation when it is made: `spy(() => 1)`,
   `spy(async () => value)`. The command converts a call that is
