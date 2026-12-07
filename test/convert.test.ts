@@ -3966,3 +3966,140 @@ test('the tool of a workspace is that of the root of the workspaces', () => {
   root({ devDependencies: { vitest: '4' } })
   assert.equal(first(), 'jest guess')
 })
+
+test('vitest: fake timers of a test or of a before hook become a clock', () => {
+  const r = convert(`import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+describe('each', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  it('a', async () => {
+    vi.advanceTimersByTime(99)
+    await vi.advanceTimersByTimeAsync(ms)
+    vi.runAllTimers()
+    await vi.runAllTimersAsync()
+    vi.setSystemTime(new Date(5))
+    expect(vi.getTimerCount()).toBe(0)
+    vi.useRealTimers()
+    expect(1).toBe(1)
+  })
+  it('not the same work', () => {
+    vi.advanceTimersByTime(0)
+    vi.setSystemTime('2020-01-01')
+    vi.runOnlyPendingTimers()
+    expect(1).toBe(1)
+  })
+})
+describe('all', () => {
+  beforeAll(() => {
+    vi.useFakeTimers()
+  })
+  it('b', () => {
+    vi.advanceTimersByTime(1)
+    expect(1).toBe(1)
+  })
+})
+it('c', () => {
+  vi.setSystemTime(3)
+  vi.useFakeTimers()
+  vi.advanceTimersByTime(5)
+  expect(1).toBe(1)
+})
+it('no clock', () => {
+  vi.advanceTimersByTime(5)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  expect(1).toBe(1)
+})
+`)
+  assert.deepEqual(
+    r?.code.filter(line => !line.trimStart().startsWith('//')),
+    [
+      "import { assert, beforeAll, beforeEach, describe, fakeClock, test, type FakeClock } from 'ubqtest'",
+      "import { vi } from 'vitest'",
+      "describe('each', () => {",
+      '  let clock: FakeClock',
+      '  beforeEach(() => {',
+      '    clock = fakeClock()',
+      '  })',
+      "  test('a', async () => {",
+      '    clock.tickSync(99)',
+      '    await clock.tick(ms)',
+      '    clock.runAllSync()',
+      '    await clock.runAll()',
+      '    clock.set(new Date(5))',
+      '    assert.equal(clock.timers, 0)',
+      '    clock.restore()',
+      '    assert.equal(1, 1)',
+      '  })',
+      "  test('not the same work', () => {",
+      '    vi.advanceTimersByTime(0)',
+      "    vi.setSystemTime('2020-01-01')",
+      '    vi.runOnlyPendingTimers()',
+      '    assert.equal(1, 1)',
+      '  })',
+      '})',
+      "describe('all', () => {",
+      '  let clock: FakeClock',
+      '  beforeAll(() => {',
+      '    clock = fakeClock()',
+      '  })',
+      "  test('b', () => {",
+      '    clock.tickSync(1)',
+      '    assert.equal(1, 1)',
+      '  })',
+      '})',
+      "test('c', () => {",
+      '  vi.setSystemTime(3)',
+      '  const clock = fakeClock()',
+      '  clock.tickSync(5)',
+      '  assert.equal(1, 1)',
+      '})',
+      "test('no clock', () => {",
+      '  vi.advanceTimersByTime(5)',
+      "  vi.useFakeTimers({ toFake: ['Date'] })",
+      '  assert.equal(1, 1)',
+      '})',
+    ],
+  )
+  assert.equal(r?.todos.length, 6)
+  // A file with the name clock, and a file with no types.
+  const own = convert(`import { expect, it, vi } from 'vitest'
+const clock = 1
+it('c', () => {
+  vi.useFakeTimers()
+  expect(clock).toBe(1)
+})
+`)
+  assert(own?.code.includes('  vi.useFakeTimers()'))
+  // A test function of a table.
+  const skip = convert(`import { expect, it, vi } from 'vitest'
+it.skip.each([1])('c %i', () => {
+  vi.useFakeTimers()
+  vi.advanceTimersByTime(1)
+  expect(1).toBe(1)
+})
+`)
+  assert(skip?.code.includes('  clock.tickSync(1)'))
+  const js = convert(
+    `import { beforeEach, expect, it, vi } from 'vitest'
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+it('c', () => {
+  vi.advanceTimersByTime(5)
+  expect(1).toBe(1)
+})
+`,
+    'a.js',
+  )
+  assert.deepEqual(js?.code.slice(0, 5), [
+    "import { assert, beforeEach, fakeClock, test } from 'ubqtest'",
+    'let clock',
+    'beforeEach(() => {',
+    '  clock = fakeClock()',
+    '})',
+  ])
+})

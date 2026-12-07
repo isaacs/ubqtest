@@ -1,5 +1,10 @@
 # Change Log
 
+- `ubq convert` changes the fake timers of vitest and jest to a
+  clock of `fakeClock()`, for `useFakeTimers()` in a test or in a
+  `beforeEach` or `beforeAll` hook: `clock.tickSync`, `clock.tick`,
+  `clock.runAllSync`, `clock.runAll`, `clock.set`, `clock.timers`,
+  and `clock.restore`.
 - Under `fakeClock`, `clearTimeout`, `clearInterval`, and
   `clearImmediate` clear a real timer that started before the
   clock.

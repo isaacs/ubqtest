@@ -438,6 +438,33 @@ const LEFT: Record<string, string> = {
     'Use clock.set(time), with the clock of fakeClock(). It sets the time of Date and runs no timer. Or give the time when you make the clock: fakeClock({ now: time }).',
 }
 
+/**
+ * The property of the clock of fakeClock() for a timer function of
+ * `vi` or `jest` that does the same work. A name that ends with `(`
+ * is a property that is not a function: it replaces the call.
+ */
+const CLOCK: Record<string, string> = {
+  advanceTimersByTime: 'clock.tickSync',
+  advanceTimersByTimeAsync: 'clock.tick',
+  runAllTimers: 'clock.runAllSync',
+  runAllTimersAsync: 'clock.runAll',
+  setSystemTime: 'clock.set',
+  useRealTimers: 'clock.restore',
+  getTimerCount: 'clock.timers(',
+}
+/**
+ * True if the clock function takes the arguments as they are. A
+ * time of 0 runs a timer of 0 ms in vitest and not with the clock,
+ * and the clock takes no text for a date.
+ */
+const clockArgs = (method: string, args: Node[]): boolean => {
+  const [arg] = args
+  if (!arg || args.length > 1) return !arg && !/^(advance|setSystem)/.test(method)
+  if (method === 'setSystemTime')
+    return arg.type !== 'TemplateLiteral' && !(arg.type === 'Literal' && typeof arg.value === 'string')
+  return method.startsWith('advance') && !(arg.type === 'Literal' && arg.value === 0)
+}
+
 /** The TODO text for a function of `vi` or `jest`. */
 const VI: Record<string, string> = {
   clearAllMocks: TODO.spyClear,
@@ -2320,6 +2347,14 @@ export const convertSource = (
       } else if (realTimers(node) && (inHook(path) || lastInFunction(path)) && removeStatement(path)) {
         // ubq does this when each test ends.
         return []
+      } else if (clockCalls.has(node)) {
+        replace(node.start, node.end, `${clockCalls.get(node) ? '' : 'const '}clock = fakeClock()`)
+        used.add('fakeClock')
+        changes++
+        return []
+      } else if (CLOCK[method] && hasClock(path) && clockArgs(method, args)) {
+        replace(callee.start, CLOCK[method].endsWith('(') ? node.end : callee.end, CLOCK[method].replace(/\($/, ''))
+        changes++
       } else {
         // The function of the call, if it is a callback of other
         // code than the test tool: the code under test calls it.
@@ -3086,6 +3121,71 @@ export const convertSource = (
     used.add('test')
     changes++
   }
+  // --- The clocks of the file ---
+  /** A block where the name `clock` is the clock of fakeClock(), after the position `from`. */
+  const clockScopes: { block: Node; from: number }[] = []
+  /** Each `vi.useFakeTimers()` call that becomes fakeClock(): true if a hook makes the clock. */
+  const clockCalls = new Map<Node, boolean>()
+  /**
+   * `vi.useFakeTimers()` with no argument, as a statement of a test
+   * or of a `beforeEach` or `beforeAll` hook. In a test it becomes
+   * `const clock = fakeClock()`. In a hook, a `let clock` before the
+   * hook gets the clock, for each test that the hook is for.
+   */
+  const planClocks = (node: Node, path: Node[]): void => {
+    path = [...path, node]
+    const [outer, fn, block, statement] = path.slice(-5)
+    const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
+    if (
+      callee?.type === 'MemberExpression' &&
+      roleOf(callee.object as Node) === 'vi' &&
+      nameOf(callee.property as Node) === 'useFakeTimers' &&
+      !(node.arguments as Node[]).length &&
+      statement?.type === 'ExpressionStatement' &&
+      block?.type === 'BlockStatement' &&
+      fn &&
+      FUNCTION.has(fn.type) &&
+      outer?.type === 'CallExpression' &&
+      (outer.arguments as Node[]).includes(fn)
+    ) {
+      let base = outer.callee as Node
+      while (base.type === 'MemberExpression' || base.type === 'CallExpression')
+        base = (base.type === 'MemberExpression' ? base.object : base.callee) as Node
+      const role = roleOf(base)
+      // The statement of the hook, and the block that it is in.
+      const [scope, hook] = path.slice(-7)
+      if (role === 'test') {
+        clockScopes.push({ block, from: statement.end })
+        clockCalls.set(node, false)
+      } else if (
+        role === 'hook' &&
+        nameOf(outer.callee as Node)?.startsWith('before') &&
+        hook?.type === 'ExpressionStatement' &&
+        (scope?.type === 'BlockStatement' || scope?.type === 'Program')
+      ) {
+        clockScopes.push({ block: scope, from: hook.start })
+        clockCalls.set(node, true)
+        const type = /\.[cm]?tsx?$/.test(file) ? ': FakeClock' : ''
+        const indent = /[ \t]*$/.exec(source.slice(0, hook.start))![0]
+        edits.push({ start: hook.start, end: hook.start, text: `let clock${type}\n${indent}` })
+        if (type) used.add('type FakeClock')
+      }
+    }
+    for (const child of children(node)) planClocks(child, path)
+  }
+  // A file with the name `clock` gets no clock from this command.
+  const named = (node: Node): boolean => nameOf(node) === 'clock' || children(node).some(named)
+  if (!named(program)) planClocks(program, [])
+  /**
+   * True if the name `clock` is a clock at the place of `path`: the
+   * place is in a block with a clock, and after the start of each
+   * clock of the blocks that it is in.
+   */
+  const hasClock = (path: Node[]): boolean => {
+    const around = clockScopes.filter(({ block }) => path.includes(block))
+    return around.length > 0 && around.every(({ from }) => path.at(-1)!.start >= from)
+  }
+
   walk(program, [])
 
   // --- The names of the file ---

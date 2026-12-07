@@ -885,8 +885,19 @@ Things to check by hand:
   | `vi.runAllTimersAsync()`, `runOnlyPendingTimersAsync` | `await clock.runAll()` |
   | `vi.useRealTimers()` | delete it, or `clock.restore()` before the end of the test |
 
+  The command makes these changes for `vi.useFakeTimers()` with
+  no argument, as a statement of a test or of a `beforeEach` or
+  `beforeAll` hook. For a hook, it puts `let clock: FakeClock`
+  before the hook, and the hook assigns the clock. A clock of a
+  `beforeAll` hook lasts for the tests of its group. A TODO stays
+  for each other place, for a file that has the name `clock`, and
+  for a call that does not do the same work: a time of 0, text
+  as the time of `vi.setSystemTime`, `runOnlyPendingTimers`, and
+  `advanceTimersToNextTimer`.
+
   The command deletes `vi.useRealTimers()` in a hook, and as the
-  last statement of a function. At other places a TODO stays.
+  last statement of a function. At other places it becomes
+  `clock.restore()`, or a TODO stays if no clock is there.
 
   A timer of 0 ms runs after 1 ms, as in Node. So
   `clock.tick(0)` does not run a `setTimeout(fn, 0)`, and
