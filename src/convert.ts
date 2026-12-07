@@ -709,6 +709,8 @@ export const convertSource = (
   const namespaces = new Map<string, string>()
   /** The other imported names of such modules. */
   const imported = new Map<string, string>()
+  /** The namespaces that become a mock object of `mockImport`. */
+  const mockObjects = new Set<string>()
   /** The modules that the file replaces with `vi.mock` or `jest.mock`. */
   const mocked = new Set([...source.matchAll(/\b(?:vi|jest)\.(?:mock|doMock)\(\s*(['"])([^'"\n]+)\1/g)].map(m => m[2]!))
   let other: string | undefined
@@ -1409,7 +1411,7 @@ export const convertSource = (
     const [object, key] = node.arguments as Node[]
     const name = nameOf(object)
     const module = namespaces.get(name!)
-    if (!module) return undefined
+    if (!module || mockObjects.has(name!)) return undefined
     const k = key?.type === 'Literal' && typeof key.value === 'string' ? key.value : 'name'
     return `spyOn cannot replace an export of a module: ${name} is the module '${module}', and the code under test has its own import of it. Use mockImport: const subject = await mockImport(() => import('<the module under test>'), [[() => import('${module}'), { ${k}: spy(impl) }]]). The other exports of the module are the real ones. Then call the code of subject, not of the import at the top of the file, and assert on the spy.`
   }
@@ -1424,7 +1426,10 @@ export const convertSource = (
     const real =
       module !== undefined
         ? mocked.has(module) || [...namespaces.values()].includes(module)
-        : subject.type === 'MemberExpression' && !subject.computed && namespaces.has(nameOf(subject.object as Node)!)
+        : subject.type === 'MemberExpression' &&
+          !subject.computed &&
+          namespaces.has(nameOf(subject.object as Node)!) &&
+          !mockObjects.has(nameOf(subject.object as Node)!)
     return real
       ? `${text(subject)} is the real export of its module, not a spy. Make a spy, give it to mockImport in place of the export, and assert on that spy.`
       : undefined
@@ -3185,6 +3190,87 @@ export const convertSource = (
     const around = clockScopes.filter(({ block }) => path.includes(block))
     return around.length > 0 && around.every(({ from }) => path.at(-1)!.start >= from)
   }
+
+  // --- The module mocks of the file ---
+  /**
+   * `vi.spyOn(ns, 'key')`, where `ns` is `import * as ns`, in a file
+   * that imports one module of the project: the module under test.
+   * The namespace becomes a mock object with a spy on the real
+   * function for each such key, and the import of the module under
+   * test becomes a `mockImport` with that object. The `spyOn` calls
+   * then change the object.
+   */
+  const planMocks = (): void => {
+    const imports = (program.body as Node[]).filter(n => n.type === 'ImportDeclaration')
+    const local = (n: Node): string => (n.local as { name: string }).name
+    const subjects = imports.filter(
+      n =>
+        n.importKind !== 'type' &&
+        (n.source as { value: string }).value.startsWith('.') &&
+        !(n.specifiers as Node[]).some(one => namespaces.has(local(one))),
+    )
+    const [subject] = subjects
+    if (!subject || subjects.length > 1 || mocked.size || /\b(import|require)\(/.test(source)) return
+    const specifiers = subject.specifiers as Node[]
+    const names = new Set(specifiers.map(local))
+    const module = (subject.source as { value: string }).value
+    const keys = new Map<string, Set<string>>()
+    // False for a use of a namespace that a mock object cannot
+    // serve, and for a name of the module under test that is a type.
+    const fits = (node: Node, parent?: Node): boolean => {
+      if (node.type === 'ImportDeclaration') return true
+      if (node.type === 'TSTypeReference' && names.has(nameOf(node.typeName as Node)!)) return false
+      const name = node.type === 'Identifier' ? nameOf(node) : undefined
+      if (name !== undefined && namespaces.has(name)) {
+        const [object, key, ...rest] = (parent?.arguments ?? []) as Node[]
+        const spied =
+          parent?.type === 'CallExpression' &&
+          makes(parent) === 'spyOn' &&
+          object === node &&
+          !rest.length &&
+          key?.type === 'Literal' &&
+          typeof key.value === 'string'
+        const member = parent?.type === 'MemberExpression' && parent.object === node && !parent.computed
+        if (!spied && !member) return false
+        const set = keys.get(name) ?? new Set()
+        keys.set(name, set)
+        if (spied) set.add(key.value as string)
+      }
+      return children(node).every(child => fits(child, node))
+    }
+    const member = (node: Node): boolean =>
+      (node.type !== 'MemberExpression' ||
+        !keys.has(nameOf(node.object as Node)!) ||
+        keys.get(nameOf(node.object as Node)!)!.has(nameOf(node.property as Node)!)) &&
+      children(node).every(member)
+    if (specifiers.some(one => one.importKind === 'type') || !fits(program) || !member(program)) return
+    const spied = [...keys].filter(([, set]) => set.size)
+    if (!spied.length || spied.some(([name]) => namespaces.get(name) === module || declares(`${name}Real`))) return
+    const lines: string[] = []
+    for (const [name, set] of spied) {
+      mockObjects.add(name)
+      const from = imports.find(n => (n.specifiers as Node[]).some(one => local(one) === name))!
+      const one = (from.specifiers as Node[]).find(one => local(one) === name)!
+      replace((one.local as Node).start, (one.local as Node).end, `${name}Real`)
+      lines.push(`const ${name} = { ${[...set].map(key => `${key}: spy(${name}Real.${key})`).join(', ')} }`)
+    }
+    const pattern = `{ ${specifiers
+      .map(one => {
+        const from = one.type === 'ImportDefaultSpecifier' ? 'default' : text(one.imported as Node)
+        return from === local(one) ? from : `${from}: ${local(one)}`
+      })
+      .join(', ')} }`
+    const mocks = spied.map(([name]) => `[() => import('${namespaces.get(name)!}'), ${name}]`).join(', ')
+    lines.push(`const ${pattern} = await mockImport(() => import('${module}'), [${mocks}])`)
+    const end = imports.at(-1)!.end
+    if (subject.end === end) replace(subject.start, end, lines.join('\n'))
+    else {
+      removeLine(subject)
+      edits.push({ start: end, end, text: `\n\n${lines.join('\n')}` })
+    }
+    used.add('spy').add('mockImport')
+  }
+  if (roles.size) planMocks()
 
   walk(program, [])
 

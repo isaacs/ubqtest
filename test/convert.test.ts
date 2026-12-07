@@ -4103,3 +4103,70 @@ it('c', () => {
     '})',
   ])
 })
+
+test('vitest: a spy on a namespace becomes a mock object of mockImport', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+import run, { read as get } from '../src/a'
+import * as dep from '../src/dep'
+
+it('a', () => {
+  const s = vi.spyOn(dep, 'load').mockReturnValue(1)
+  vi.spyOn(dep, 'save')
+  expect(get()).toBe(run())
+  expect(s).toHaveBeenCalledTimes(1)
+  expect(dep.save).not.toHaveBeenCalled()
+})
+`)
+  assert.deepEqual(r?.code, [
+    "import { assert, mockImport, spy, spyOn, test } from 'ubqtest'",
+    "import * as depReal from '../src/dep'",
+    '',
+    'const dep = { load: spy(depReal.load), save: spy(depReal.save) }',
+    "const { default: run, read: get } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
+    '',
+    "test('a', () => {",
+    "  const s = spyOn(dep, 'load', () => 1)",
+    "  spyOn(dep, 'save')",
+    '  assert.equal(get(), run())',
+    '  assert.equal(s.calls.length, 1)',
+    '  assert.equal(dep.save.calls.length, 0)',
+    '})',
+  ])
+  assert.equal(r?.todos.length, 0)
+  // The module under test is the last import.
+  const last = convert(`import { expect, it, vi } from 'vitest'
+import * as dep from 'dep'
+import { read } from '../src/a'
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(read()).toBe(1)
+})
+`)
+  assert.deepEqual(last?.code.slice(1, 4), [
+    "import * as depReal from 'dep'",
+    'const dep = { load: spy(depReal.load) }',
+    "const { read } = await mockImport(() => import('../src/a'), [[() => import('dep'), dep]])",
+  ])
+  // The spy stays, with a TODO: two modules of the project, a name
+  // of the module under test that is a type, a key with no spy, and
+  // a different use of the namespace.
+  for (const [imports, use] of [
+    ["import { read } from '../src/a'\nimport { b } from '../src/b'", 'read(b)'],
+    ["import { read, Kind } from '../src/a'", 'read({} as Kind)'],
+    ["import { read } from '../src/a'", 'read(dep.save)'],
+    ["import { read } from '../src/a'", 'read(dep)'],
+    ["import * as a from '../src/a'", 'a.read()'],
+    ["import { read, type Kind } from '../src/a'", 'read()'],
+  ]) {
+    const kept = convert(`import { expect, it, vi } from 'vitest'
+${imports}
+import * as dep from '../src/dep'
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(${use}).toBe(1)
+})
+`)
+    assert(kept?.code.includes("  vi.spyOn(dep, 'load')"), use)
+    assert.equal(kept?.todos.length, 1)
+  }
+})

@@ -1,5 +1,8 @@
 # Change Log
 
+- `ubq convert` changes `vi.spyOn(module, 'name')` on an `import *
+  as module` to a mock object of `mockImport`, in a file that
+  imports one module of the project.
 - `spyOn(object, key, impl)` takes a plain function for a key that
   holds a spy, such as a key of a mock object of `mockImport`. The
   types refused it before.
