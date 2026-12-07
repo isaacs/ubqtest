@@ -371,8 +371,10 @@ const start = (): void => {
       // Node writes "Waiting for the debugger to disconnect..." to
       // stderr at the exit, for the session of the watchdog thread.
       // With stderr closed after the last exit listener, the line
-      // goes nowhere. On Windows, Node still writes it.
-      process.on('exit', () => closeSync(2))
+      // goes nowhere. On Windows, Node still writes it, so the
+      // listener ends the process there. The exit code of such an
+      // end is 1 on Windows.
+      process.on('exit', () => (process.platform === 'win32' ? process.kill(process.pid) : closeSync(2)))
       process.exit()
     }
   }
