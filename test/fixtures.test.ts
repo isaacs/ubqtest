@@ -166,6 +166,16 @@ test('a spy records its calls', () => {
   const mock = { read: spy((name: string) => name.length) }
   spyOn(mock, 'read', name => name.length + 1)
   assert.equal(mock.read('ab'), 3)
+  // A new implementation for a spy, and for a spy on a spy.
+  const read = mock.read
+  read.impl = name => name.length * 2
+  assert.equal(read('ab'), 4)
+  count.impl = () => 8
+  assert.equal(counter.add(), 8)
+  const none = spy()
+  assert.equal(none.impl, undefined)
+  none.impl = () => 1
+  assert.deepEqual([none(), none.calls.length], [1, 1])
   assert.throws(() => spyOn(object, 'name' as 'greet'), /name is not a function of the object/)
 })
 

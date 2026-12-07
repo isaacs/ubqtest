@@ -836,16 +836,18 @@ Things to check by hand:
 - **`mockReturnValue`, `mockResolvedValue`, `mockImplementation`.**
   A spy gets its implementation when it is made: `spy(() => 1)`,
   `spy(async () => value)`. The command converts a call that is
-  on the line that makes the spy. For a call on a later line, or
-  for a different result in each call, write the logic in the
-  implementation. In one test, a second `spyOn` on the same key
-  replaces the first. A spy does not change after it is made.
+  on the line that makes the spy. A statement on a later line
+  becomes an assignment to `impl`: `s.mockReturnValue(v)` becomes
+  `s.impl = () => v`. The change stays until the code sets `impl`
+  again, as in vitest. For a different result in each call (the
+  `Once` forms), write the logic by hand. In one test, a second
+  `spyOn` on the same key replaces the first.
   A call of a `spy.results` spy after its last result throws.
   A jest mock gives `undefined` there. The forms:
 
   | vitest | ubq |
   | --- | --- |
-  | `s.mockReturnValue(v)` on a later line | `let result = first; const s = spy(() => result)`, then `result = v` |
+  | `s.mockReturnValue(v)` on a later line | `s.impl = () => v` |
   | `s.mockReturnValueOnce(a).mockReturnValueOnce(b)` | `const s = spy.results(a, b)` |
   | `s.mockResolvedValueOnce(a).mockRejectedValueOnce(e)` | `const s = spy.results(Promise.resolve(a), Promise.reject(e))` |
   | `s.mockImplementationOnce(f)` | `let once: typeof impl \| undefined = f; const s = spy((...args) => { const now = once ?? impl; once = undefined; return now(...args) })` |

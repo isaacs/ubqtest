@@ -1,5 +1,11 @@
 # Change Log
 
+- A spy has the property `impl`, the function that it calls. Set
+  it to change what the spy does: `s.impl = () => 2`.
+- `ubq convert` changes a statement such as `s.mockReturnValue(v)`
+  on a later line to `s.impl = () => v`, also for
+  `mockResolvedValue`, `mockRejectedValue`, and
+  `mockImplementation`.
 - `ubq convert` changes the statement `s.mockClear()` to
   `s.calls.length = 0`.
 - `mockImport` takes a list of loaders as its first argument. The

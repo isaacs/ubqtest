@@ -282,9 +282,9 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   `unknown[]`: compare them with `assert.deepEqual` or
   `assert.match`, and test the type of an argument before you
   read a property of it.
-- A spy does not change after it is made. For a result that
-  changes, the implementation reads a variable: `let result = 1;
-  const s = spy(() => result)`. For a different result in each
+- To change what a spy does after it is made, set `impl`:
+  `s.impl = () => 2`. The change stays until the code sets `impl`
+  again. For a different result in each
   call: `spy.results(a, b)` gives `a`, then `b`. A result that is
   an Error instance is thrown, and a call after the last result
   throws. For an async function:

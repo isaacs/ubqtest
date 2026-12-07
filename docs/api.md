@@ -631,8 +631,7 @@ assert.equal(send.calls.length, 1)
 assert.deepEqual(send.calls[0]?.args, ['ann'])
 ```
 
-For a result that changes, the function reads a variable:
-`let result = 1; const s = spy(() => result)`.
+For a result that changes, set `impl`: `s.impl = () => 2`.
 
 ```ts
 spy<F extends AnyFn = AnyFn>(impl?: F): Spy<F>;
@@ -983,12 +982,15 @@ type SameType<Actual, Expected> = Equal<Actual, Expected> extends true ? unknown
 
 ### `Spy`
 
-A function that records each call in `calls`. It has the type of the
-function that it replaces.
+A function that records each call in `calls`, and then calls
+`impl`. It has the type of the function that it replaces. To
+change what the spy does, set `impl`: `s.impl = () => 2`. The
+change stays until the code sets `impl` again.
 
 ```ts
 type Spy<F extends AnyFn = AnyFn> = F & {
     calls: SpyCall<F>[];
+    impl: Impl<F> | undefined;
 };
 ```
 

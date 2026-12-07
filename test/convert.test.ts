@@ -3224,10 +3224,9 @@ describe('g', () => {
     '    // object that can have other keys.',
     '    assert(s.calls.some(call => isDeepEqual(call.args, [[, 1], expect.anything()])))',
     '    // TODO(ubq): A spy gets its implementation as an argument: spy(impl),',
-    '    // spyOn(object, key, impl). For a result that changes, the',
-    '    // implementation reads a variable: let result = 1; const s = spy(() =>',
-    '    // result). For a different result in each call: spy.results(a, b), or',
-    '    // for an async function spy.results(Promise.resolve(a),',
+    '    // spyOn(object, key, impl). To change it later: s.impl = () => value.',
+    '    // For a different result in each call: spy.results(a, b), or for an',
+    '    // async function spy.results(Promise.resolve(a),',
     '    // Promise.reject(error)). A call after the last result throws. A call',
     '    // is spy.calls[i]: { args, result, error }.',
     '    assert.equal(s.mock.invocationCallOrder[0], 1)',
@@ -4203,4 +4202,32 @@ it('a', () => {
   assert(r?.code.includes('  o.a.b.mockReset()'))
   assert(r?.code.includes('  const same = o.a.b.mockClear()'))
   assert.equal(r?.todos.length, 2)
+})
+
+test('vitest: an implementation on a later line becomes an assignment to impl', () => {
+  const r = convert(`import { beforeEach, expect, it, vi } from 'vitest'
+const s = vi.fn()
+const o = { a: { b: vi.fn() } }
+beforeEach(() => {
+  s.mockReturnValue({ a: 1 })
+  o.a.b.mockResolvedValue(2)
+  s.mockRejectedValue(new Error('x'))
+  s.mockImplementation(() => 1)
+  s.mockReturnValueOnce(1)
+  s.mockResolvedValue()
+  const same = s.mockReturnValue(1)
+})
+it('a', () => {
+  expect(s).not.toHaveBeenCalled()
+})
+`)
+  assert.deepEqual(r?.code.slice(4, 8), [
+    '  s.impl = () => ({ a: 1 })',
+    '  o.a.b.impl = async () => 2',
+    "  s.impl = async () => { throw new Error('x') }",
+    '  s.impl = () => 1',
+  ])
+  for (const kept of ['  s.mockReturnValueOnce(1)', '  s.mockResolvedValue()', '  const same = s.mockReturnValue(1)'])
+    assert(r?.code.includes(kept), kept)
+  assert.equal(r?.todos.length, 3)
 })

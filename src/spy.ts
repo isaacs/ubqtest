@@ -24,10 +24,18 @@ export interface SpyCall<F extends AnyFn> {
 }
 
 /**
- * A function that records each call in `calls`. It has the type of the
- * function that it replaces.
+ * The function that replaces `F`. For a spy, it is a function with
+ * no `calls`.
  */
-export type Spy<F extends AnyFn = AnyFn> = F & { calls: SpyCall<F>[] }
+type Impl<F> = F extends { calls: unknown[] } & AnyFn ? (...args: Parameters<F>) => ReturnType<F> : F
+
+/**
+ * A function that records each call in `calls`, and then calls
+ * `impl`. It has the type of the function that it replaces. To
+ * change what the spy does, set `impl`: `s.impl = () => 2`. The
+ * change stays until the code sets `impl` again.
+ */
+export type Spy<F extends AnyFn = AnyFn> = F & { calls: SpyCall<F>[]; impl: Impl<F> | undefined }
 
 /** The `spy` function, and `spy.results`. */
 export interface SpyFunction {
@@ -43,8 +51,7 @@ export interface SpyFunction {
    * assert.deepEqual(send.calls[0]?.args, ['ann'])
    * ```
    *
-   * For a result that changes, the function reads a variable:
-   * `let result = 1; const s = spy(() => result)`.
+   * For a result that changes, set `impl`: `s.impl = () => 2`.
    */
   <F extends AnyFn = AnyFn>(impl?: F): Spy<F>
   /**
@@ -77,7 +84,7 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
     const call: SpyCall<F> = Object.defineProperty({ args }, 'this', { value: this })
     calls.push(call)
     try {
-      return (call.result = impl?.apply(this, args))!
+      return (call.result = made.impl?.apply(this, args) as ReturnType<F>)
     } catch (error) {
       call.error = error
       throw error
@@ -89,7 +96,8 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
       length: { value: impl.length, configurable: true },
       name: { value: impl.name, configurable: true },
     })
-  return Object.assign(fn as unknown as F, { calls })
+  const made = Object.assign(fn as unknown as F, { calls, impl: impl as Impl<F> | undefined })
+  return made
 }
 
 const results = <R>(...list: (R | Error)[]): Spy<() => R> => {
@@ -112,12 +120,6 @@ export const spy: SpyFunction = Object.assign(make, { results })
 
 /** The keys of `T` whose values are functions. */
 type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof T]
-
-/**
- * The function that replaces `F`. For a spy, it is a function with
- * no `calls`.
- */
-type Impl<F> = F extends { calls: unknown[] } & AnyFn ? (...args: Parameters<F>) => ReturnType<F> : F
 
 /**
  * Replaces the method `key` of `object` with a spy. The spy calls

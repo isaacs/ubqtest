@@ -366,7 +366,7 @@ const TODO = {
   done: 'ubq has no done callback. Make the test function async, and await a promise.',
   mock: "Use mockImport: const { f } = await mockImport(() => import('<the module under test>'), [[() => import('<the dependency>'), { fn: spy(impl) }]]). The mock gives only the exports to replace: each other export is the real one. For a mock that each test needs, call it one time at the top level of the file, with the mock object in a const: spyOn(mock, 'fn', impl) then changes it for one test. The paths are from this test file. The mock replaces the dependency in each project module of the new instance, not in a package of node_modules: if only a package imports the dependency, see \"A dependency of a dependency\" in ubq guide mock.",
   spyImpl:
-    'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). For a result that changes, the implementation reads a variable: let result = 1; const s = spy(() => result). For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }.',
+    'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). To change it later: s.impl = () => value. For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }.',
   spyClear:
     'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call.',
   timers:
@@ -1552,7 +1552,11 @@ export const convertSource = (
    * `spyOn(o, 'k', f)`. `vi.fn().mockReturnValue(v)` becomes
    * `spy(() => v)`. Returns the nodes to walk next.
    */
-  const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
+  /**
+   * The text before and after the one argument of a call such as
+   * `mockReturnValue(v)` that makes the argument an implementation.
+   */
+  const implOf = (node: Node, method: string): [string, string] | undefined => {
     const value = (node.arguments as Node[])[0]
     const wrap = (
       {
@@ -1562,14 +1566,19 @@ export const convertSource = (
         mockRejectedValue: ['async () => { throw ', ' }'],
       } as Record<string, [string, string]>
     )[method]
-    if (!wrap || !value || (node.arguments as Node[]).length !== 1 || made.type !== 'CallExpression') return undefined
+    if (!wrap || !value || (node.arguments as Node[]).length !== 1) return undefined
+    // `() => {}` with an object in it is a block, also for `{} as T`.
+    return method !== 'mockImplementation' && source[value.start] === '{' && !wrap[1] ? [wrap[0] + '(', ')'] : wrap
+  }
+  const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
+    const value = (node.arguments as Node[])[0]!
+    const wrap = implOf(node, method)
+    if (!wrap || made.type !== 'CallExpression') return undefined
     const callee = made.callee as Node
     const inner = made.arguments as Node[]
     const name = makes(made)
     if (!name || inner.length !== (name === 'spy' ? 0 : 2)) return undefined
-    // `() => {}` with an object in it is a block, also for `{} as T`.
-    const [before, after] =
-      method !== 'mockImplementation' && source[value.start] === '{' && !wrap[1] ? [wrap[0] + '(', ')'] : wrap
+    const [before, after] = wrap
     // `vi\n  .spyOn(o, 'k')\n  .mockImplementation(f)`: f moves to the line of `vi`.
     if (lineStart(value.start) !== lineStart(callee.start))
       shifts.push({
@@ -2393,19 +2402,23 @@ export const convertSource = (
       const real = namespaceSpy(object)
       const found = real ? undefined : spyChain(node, object, method)
       if (found || real) return found
-      // `s.mockClear()` as a statement, on a name or on a key.
+      // `s.mockClear()` and `s.mockReturnValue(v)` as a statement,
+      // on a name or on a key.
       let base = object
       while (base.type === 'MemberExpression' && !base.computed) base = base.object as Node
-      if (
-        method === 'mockClear' &&
-        !args.length &&
-        base.type === 'Identifier' &&
-        path.at(-2)?.type === 'ExpressionStatement' &&
-        !realImport(object)
-      ) {
-        replace(object.end, node.end, '.calls.length = 0')
-        changes++
-        return [object]
+      if (base.type === 'Identifier' && path.at(-2)?.type === 'ExpressionStatement' && !realImport(object)) {
+        const wrap = implOf(node, method)
+        if (method === 'mockClear' && !args.length) {
+          replace(object.end, node.end, '.calls.length = 0')
+          changes++
+          return [object]
+        }
+        if (wrap) {
+          replace(object.end, args[0]!.start, `.impl = ${wrap[0]}`)
+          replace(args[0]!.end, node.end, wrap[1])
+          changes++
+          return [object, args[0]!]
+        }
       }
       if (method !== 'mockRestore') {
         todo(path, /^mock(Clear|Reset)$/.test(method) ? TODO.spyClear : TODO.spyImpl)
