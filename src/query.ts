@@ -88,6 +88,14 @@ const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string
       .all(file, file, fileHash(file)) as { tfile: string; test: string; ranges: string }[]
   ).map(r => ({ ...r, ranges: JSON.parse(r.ranges) as number[] }))
 
+/** The environments with stored coverage of a different content of `file`. That coverage does not count. */
+export const oldEnvs = (db: DatabaseSync, file: string): string[] =>
+  (
+    db
+      .prepare('select distinct env from other_coverage where file = ? and hash != ? order by env')
+      .all(file, fileHash(file)) as { env: string }[]
+  ).map(r => r.env)
+
 /** True if the store has coverage of `file` as it is now, or coverage of the last run of a test. */
 export const hasCoverage = (db: DatabaseSync, file: string): boolean => rangesOf(db, file).length > 0
 

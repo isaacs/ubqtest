@@ -1022,7 +1022,9 @@ jobs:
 - `ubq merge <store>...` takes a project folder, a `.ubq` folder,
   or a `runs.db` file.
 - Coverage of a file counts only if the file has the same content
-  as now. Make each store from the same commit.
+  as now. Make each store from the same commit. If a file in the
+  list of `ubq uncovered` has coverage of a different content from
+  a different environment, a note names the file.
 - `ubq --changed` uses only the last run of each test.
 
 ## Tests that start a process

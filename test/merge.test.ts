@@ -61,7 +61,12 @@ test('runs on two runtimes in one project fold together', { skip: !bun && 'bun i
   // Coverage of a different content of a file does not count.
   appendFileSync(join(p.dir, 'lib/where.ts'), '// a change\n')
   assert.deepEqual(p.run('node'), ['pass: 1 test'])
-  assert.deepEqual(p.run('node', 'uncovered'), [BUN, '1 uncovered range in 1 of the 1 file that tests ran', NOTE])
+  assert.deepEqual(p.run('node', 'uncovered'), [
+    BUN,
+    '1 uncovered range in 1 of the 1 file that tests ran',
+    NOTE,
+    `note: for 1 of the files in this list, the store has coverage from bun-${system} of a different content of the file: lib/where.ts. That coverage does not count. Run the tests there again.`,
+  ])
 })
 
 test('merge adds the coverage of the store of a second copy of the project', () => {

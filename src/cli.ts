@@ -20,6 +20,7 @@ import {
   envChange,
   flake,
   hasCoverage,
+  oldEnvs,
   history,
   incomplete,
   lastFileError,
@@ -612,6 +613,13 @@ const main = async (args: string[]): Promise<number> => {
       if (elsewhere)
         out(
           counted`note: ${elsewhere} of these ranges is|are on a line that names a runtime or a system (process.platform, Bun, Deno). A run on one runtime and one system cannot run each of them. Run the tests in each environment, and merge the stores: see: ubq guide runtimes`,
+        )
+      // A range can be in the list only because the file changed
+      // after the run in a different environment.
+      const past = [...listed].filter(f => oldEnvs(db, f).length)
+      if (past.length)
+        out(
+          counted`note: for ${past.length} of the files in this list, the store has coverage from ${[...new Set(past.flatMap(f => oldEnvs(db, f)))].join(' and ')} of a different content of the file: ${past.join(', ')}. That coverage does not count. Run the tests there again.`,
         )
       if (weak.length) {
         const names = weak.map(w => `${w.tfile} (${w.coverage})`).join(', ')
