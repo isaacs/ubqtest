@@ -9,7 +9,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { init, parse as parseCommonJs } from 'cjs-module-lexer'
 import { config } from './config.ts'
-import { startCounters } from './counter-collector.ts'
+import { OWN_CONSOLE, startCounters } from './counter-collector.ts'
 import { COLUMN, COUNTERS, hideCounters } from './counters.ts'
 import type { Collector } from './coverage.ts'
 import type { Coverage, UbqEvent } from './events.ts'
@@ -259,6 +259,8 @@ const fixColumn = shared[Symbol.for(COLUMN)] as (file: string, line: number, col
  * no timer. A test file does such work at its top level. This puts
  * the code after line `imports` in a function, which the entry
  * module calls in its request. No line gets a different number.
+ * The function has the `console` of test files, as an import gives
+ * it to a test file in Node.
  */
 const inFunction = (code: string, imports: number): string => {
   let at = 0
@@ -268,8 +270,12 @@ const inFunction = (code: string, imports: number): string => {
     if (!at) return code
   }
   at = Math.max(0, at - 1)
+  const own =
+    /\bconsole\b/.test(code) && !OWN_CONSOLE.test(code)
+      ? "const console = globalThis[Symbol.for('ubqtest.console')];"
+      : ''
   // ubq: not measured: a test file always imports ubqtest
-  return `${code.slice(0, at)}${at ? ';' : ''}export const ${RUN} = async () => {${code.slice(at)}\n}\n`
+  return `${code.slice(0, at)}${at ? ';' : ''}export const ${RUN} = async () => {${own}${code.slice(at)}\n}\n`
 }
 
 /** The answer for workerd: the module at `path`. */

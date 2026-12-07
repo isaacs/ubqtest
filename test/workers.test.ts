@@ -83,6 +83,12 @@ test('too slow', { timeout: 100 }, async () => {
 test('testdir', () => {
   testdir()
 })
+test('passes and prints', () => {
+  console.log('from the test file')
+  globalThis.console.log('hidden')
+  // A method that the console of the file does not have.
+  assert.equal(console.assert, globalThis.console.assert)
+})
 `,
   )
   assert.deepEqual(p.ubq('test/bad.test.ts'), {
@@ -110,7 +116,11 @@ test('testdir', () => {
       '  > testdir()',
       '  rerun: ubq test/bad.test.ts:11',
       '',
-      'fail: 3 failed, 0 passed',
+      'LOG test/bad.test.ts > passes and prints',
+      '  | from the test file',
+      '',
+      "ubq does not show the console output of 1 test that passed. See it: ubq show 'test/bad.test.ts > passes and prints'",
+      'fail: 3 failed, 1 passed',
     ],
     err: '',
   })

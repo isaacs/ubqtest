@@ -46,14 +46,20 @@ export const startCapture = (file: () => string): void => {
   // A method of the test file's console prints also when the test
   // passes. A method that a test replaced (spyOn, `console.log =
   // fn`) is the one of the global console: the test sees the calls
-  // of the code under test. The proxy gives each other operation to
-  // the global console.
+  // of the code under test. A test can also replace the global
+  // console: the console of the test file is then that object.
+  const now = (): Record<PropertyKey, unknown> => globalThis.console as unknown as Record<PropertyKey, unknown>
   ;(globalThis as Record<symbol, unknown>)[TEST_CONSOLE] = new Proxy(real, {
-    get: (target, key) => {
+    get: (_, key) => {
+      const target = now()
       const value = Reflect.get(target, key)
-      return typeof value === 'function' && first.get(key as string) === value && typeof printing[key] === 'function'
+      return target === real &&
+        typeof value === 'function' &&
+        first.get(key as string) === value &&
+        typeof printing[key] === 'function'
         ? printing[key]
         : value
     },
+    set: (_, key, value) => Reflect.set(now(), key, value),
   })
 }

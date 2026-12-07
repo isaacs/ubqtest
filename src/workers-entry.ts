@@ -55,17 +55,34 @@ export default {
     // so the capture of the test API does not see it.
     const state = (): { current: { getStore(): { id: string } | undefined } } | undefined =>
       shared[Symbol.for('ubqtest.state')] as ReturnType<typeof state>
+    const first: Record<string, unknown> = {}
+    const printing: Record<string, unknown> = {}
     for (const [method, stream] of [
       ['log', 'stdout'],
       ['info', 'stdout'],
       ['debug', 'stdout'],
       ['warn', 'stderr'],
       ['error', 'stderr'],
-    ] as const)
-      console[method] = (...args: unknown[]): void => {
-        const id = state()?.current.getStore()?.id
-        send({ type: 'output', file: job.env.UBQ_FILE, ...(id && { id }), stream, text: format(...args) + '\n' })
-      }
+    ] as const) {
+      const write =
+        (print?: true) =>
+        (...args: unknown[]): void => {
+          const id = state()?.current.getStore()?.id
+          const text = format(...args) + '\n'
+          send({ type: 'output', file: job.env.UBQ_FILE, ...(id && { id }), stream, text, ...(print && { print }) })
+        }
+      first[method] = console[method] = write()
+      printing[method] = write(true)
+    }
+    // The console of the test file: its output shows also when the
+    // test passes. A method that a test replaced is the one of the
+    // global console.
+    shared[Symbol.for('ubqtest.console')] = new Proxy(console, {
+      get: (target, key) => {
+        const value = Reflect.get(target, key)
+        return key in printing && first[key as string] === value ? printing[key as string] : value
+      },
+    })
     try {
       const loaded = (await import(job.path)) as { [RUN]?: () => Promise<void> }
       try {

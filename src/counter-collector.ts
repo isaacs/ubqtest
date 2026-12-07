@@ -340,7 +340,7 @@ export const prepareAll = (paths: string[]): void => {
 }
 
 /** A name `console` that the file declares or imports. */
-const OWN_CONSOLE =
+export const OWN_CONSOLE =
   /\b(?:const|let|var|class|function)\s+console\b|\bimport\s+console\b|\bas\s+console\b|\bimport\s*(?:type\s+)?(?:\w+\s*,\s*)?\{[^}]*\bconsole\b/
 
 /**

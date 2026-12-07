@@ -290,6 +290,19 @@ test('after the spies', () => {
   // A method that the console of the file does not have.
   assert.equal(console.profile, globalThis.console.profile)
 })
+test('a new global console', () => {
+  const old = globalThis.console
+  const lines: unknown[] = []
+  globalThis.console = { log: (line: unknown) => lines.push(line) } as unknown as Console
+  try {
+    console.log('to the new one')
+    console.warn = (line: unknown) => lines.push(line)
+    globalThis.console.warn('set')
+  } finally {
+    globalThis.console = old
+  }
+  assert.deepEqual(lines, ['to the new one', 'set'])
+})
 `,
   )
   // A file with its own name console gets no import.
@@ -312,7 +325,7 @@ test('own console', () => {
       '  | own error',
       '',
       "ubq does not show the console output of 4 tests that passed. The first: ubq show 'a.test.ts > a spy'",
-      'pass: 4 tests',
+      'pass: 5 tests',
       '',
     ].join('\n'),
   )
