@@ -4231,3 +4231,119 @@ it('a', () => {
     assert(r?.code.includes(kept), kept)
   assert.equal(r?.todos.length, 3)
 })
+
+test('vitest: vi.mock with a factory becomes a mock object of mockImport', () => {
+  const r = convert(`import * as core from 'core'
+import run, { other } from 'server'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { hook } from '../src/hook'
+
+vi.mock('core', async importOriginal => {
+  const mod = await importOriginal()
+  return {
+    ...(mod as any),
+    send: vi.fn(),
+    getClient: vi.fn(),
+  }
+})
+vi.mock('server', async () => ({ ...(await vi.importActual('server')), default: vi.fn(() => 1) }))
+vi.mock('../src/some-utils.ts', () => ({ extract: vi.fn() }))
+
+beforeEach(() => {
+  vi.mocked(run).mockClear()
+  ;(core.getClient as any).mockReturnValue({ a: 1 })
+  vi.mocked(core.send).mockImplementation(() => 'id')
+})
+it('a', () => {
+  hook(other)
+  expect(vi.mocked(run)).toHaveBeenCalled()
+  expect(core.send).toHaveBeenCalledTimes(1)
+})
+`)
+  assert.deepEqual(r?.code, [
+    "import { other } from 'server'",
+    "import { assert, beforeEach, mockImport, spy, test } from 'ubqtest'",
+    '',
+    'const core = {',
+    '    send: spy(),',
+    '    getClient: spy(),',
+    '  }',
+    'const serverMock = { default: spy(() => 1) }',
+    'const { default: run } = serverMock',
+    'const someUtilsMock = { extract: spy() }',
+    '',
+    "const { hook } = await mockImport(() => import('../src/hook'), [[() => import('core'), core], [() => import('server'), serverMock], [() => import('../src/some-utils.ts'), someUtilsMock]])",
+    '',
+    'beforeEach(() => {',
+    '  run.calls.length = 0',
+    '  ;core.getClient.impl = () => ({ a: 1 })',
+    "  core.send.impl = () => 'id'",
+    '})',
+    "test('a', () => {",
+    '  hook(other)',
+    '  assert(run.calls.length > 0)',
+    '  assert.equal(core.send.calls.length, 1)',
+    '})',
+  ])
+  assert.equal(r?.todos.length, 0)
+  // An import of only types of the replaced module stays.
+  const typed = convert(`import type { Kind } from 'dep'
+import { expect, it, vi } from 'vitest'
+import { read } from '../src/a'
+vi.mock('dep', () => ({ a: 1 }))
+it('a', () => {
+  expect(read({} as Kind)).toBe(1)
+})
+`)
+  assert.deepEqual(typed?.code.slice(0, 4), [
+    "import type { Kind } from 'dep'",
+    "import { assert, mockImport, test } from 'ubqtest'",
+    'const depMock = { a: 1 }',
+    '',
+  ])
+  // The call stays, with a TODO, for each of these forms.
+  const keeps = (mock: string, imports = '', use = 'read()'): void => {
+    const kept = convert(`import { expect, it, vi } from 'vitest'
+import { read } from '../src/a'
+${imports}
+${mock}
+it('a', () => {
+  expect(${use}).toBe(1)
+})
+`)
+    assert(kept?.code.includes(mock.split('\n')[0]!), mock)
+  }
+  keeps("vi.mock('dep')")
+  keeps('vi.mock(name, () => ({ a: 1 }))')
+  keeps("vi.mock('dep', () => ({ a: 1 }), 1)")
+  keeps("vi.mock('dep', ({ a }) => ({ a }))")
+  keeps("vi.mock('dep', () => make())")
+  keeps("vi.mock('dep', () => {\n  run()\n  return { a: 1 }\n})")
+  keeps("vi.mock('dep', () => {\n  const a = 1\n  return { a }\n})")
+  keeps("vi.mock('dep', () => {\n  const a = vi.importActual('dep')\n})")
+  keeps("vi.mock('dep', () => ({ ...other, a: 1 }))")
+  keeps("vi.mock('dep', () => ({ [key]: 1 }))")
+  keeps("vi.mock('dep', () => ({ __esModule: true, a: 1 }))")
+  keeps("vi.mock('dep', () => ({ a: 1 }))\nvi.mock('dep', () => ({ b: 1 }))")
+  keeps("vi.mock('./1', () => ({ a: 1 }))")
+  keeps("vi.mock('dep', () => ({ a: 1 }))\nconst depMock = 1")
+  keeps("vi.mock('dep', () => ({ a: 1 }))\nconst h = vi.hoisted(() => 1)")
+  // The imports of the replaced module.
+  keeps("vi.mock('dep', () => ({ a: 1 }))", "import * as dep from 'dep'", 'read(dep.b)')
+  keeps("vi.mock('dep', () => ({ a: 1 }))", "import d, * as dep from 'dep'", 'read(d, dep.a)')
+  keeps("vi.mock('dep', () => ({ a: 1 }))", "import d, { a } from 'dep'", 'read(d, a)')
+  keeps("vi.mock('dep', () => ({ a: 1 }))", "import { a } from 'dep'\nimport { a as b } from 'dep'", 'read(a, b)')
+  keeps("vi.mock('./dep', () => ({ a: 1 }))", "import { a, b } from './dep'", 'read(a, b)')
+  keeps("vi.mock('dep', () => ({ a: 1 }))", "import * as dep from 'dep'", "read(vi.spyOn(dep, 'b'))")
+  // Code between the imports and the last vi.mock call that uses a
+  // name of the new instance, and a vi.mock call before an import.
+  keeps("const now = read()\nvi.mock('dep', () => ({ a: 1 }))")
+  const early = convert(`import { expect, it, vi } from 'vitest'
+vi.mock('dep', () => ({ a: 1 }))
+import { read } from '../src/a'
+it('a', () => {
+  expect(read()).toBe(1)
+})
+`)
+  assert(early?.code.includes("vi.mock('dep', () => ({ a: 1 }))"))
+})

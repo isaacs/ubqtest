@@ -791,8 +791,38 @@ Things to check by hand:
   the new snapshot has the old text.
 - **`.only`.** The command removes it. ubq runs one test from the
   command line.
-- **`vi.mock(path)`, `jest.mock(path)`.** These change the module
-  for the whole file. `mockImport` gives a new instance of the
+- **`vi.mock(path)`, `jest.mock(path)`.** `ubq convert` changes a
+  call with a factory to a mock object, at the top level of a
+  file that imports a module of the project:
+
+  ```ts
+  // before
+  import { charge } from '../src/payment'
+  import { checkout } from '../src/cart'
+  vi.mock('../src/payment', async importOriginal => ({
+    ...(await importOriginal()),
+    charge: vi.fn(),
+  }))
+
+  // after
+  const paymentMock = { charge: spy() }
+  const { charge } = paymentMock
+  const { checkout } = await mockImport(() => import('../src/cart'), [[() => import('../src/payment'), paymentMock]])
+  ```
+
+  The spread of the real module goes away: the mock gives only
+  the exports to replace. An `import * as payment` of the replaced
+  module becomes the name of the mock object. On a spy of the
+  mock object, `vi.mocked(charge)` and `(charge as Mock)` become
+  `charge`, and `charge.mockReturnValue(v)` becomes `charge.impl
+  = () => v`. The command leaves the TODO for a call with no
+  factory, a call in a function, a factory with other statements
+  or with a key that is not a plain name, `vi.hoisted`,
+  `vi.doMock`, a dynamic import, a file that uses an export of
+  the replaced project module that the factory does not have, and
+  code before the last `vi.mock` call that uses a name of the new
+  instance. The text below is for those files. These calls change
+  the module for the whole file. `mockImport` gives a new instance of the
   module under test with its dependency replaced. A list of
   loaders gives one instance with each module of the list. At the top
   level of the file, that instance is for each test, as with

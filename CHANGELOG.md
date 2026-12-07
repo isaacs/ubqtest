@@ -1,5 +1,8 @@
 # Change Log
 
+- `ubq convert` changes `vi.mock(path, factory)` at the top level
+  of a file to a mock object of `mockImport`. On a spy of that
+  object, `vi.mocked(s)` and a cast become `s`.
 - A spy has the property `impl`, the function that it calls. Set
   it to change what the spy does: `s.impl = () => 2`.
 - `ubq convert` changes a statement such as `s.mockReturnValue(v)`

@@ -709,8 +709,17 @@ export const convertSource = (
   const namespaces = new Map<string, string>()
   /** The other imported names of such modules. */
   const imported = new Map<string, string>()
-  /** The namespaces that become a mock object of `mockImport`. */
+  /** The names of the mock objects of `mockImport`: a namespace, or the object of a vi.mock factory. */
   const mockObjects = new Set<string>()
+  /** The names that are a spy of the mock object of a vi.mock factory. */
+  const mockSpies = new Set<string>()
+  /** A vi.mock call that becomes a mock object: the properties of the object. */
+  const mockCalls = new Map<Node, Node[]>()
+  /** True for a spy of a mock object: a name, or a key of the object. */
+  const mockSpy = (node: Node): boolean =>
+    node.type === 'Identifier'
+      ? mockSpies.has(nameOf(node)!)
+      : node.type === 'MemberExpression' && !node.computed && mockObjects.has(nameOf(node.object as Node)!)
   /** The modules that the file replaces with `vi.mock` or `jest.mock`. */
   const mocked = new Set([...source.matchAll(/\b(?:vi|jest)\.(?:mock|doMock)\(\s*(['"])([^'"\n]+)\1/g)].map(m => m[2]!))
   let other: string | undefined
@@ -2330,6 +2339,12 @@ export const convertSource = (
         replace(callee.start, callee.end, 'spy')
         used.add('spy')
         changes++
+      } else if (mockCalls.has(node)) {
+        return mockCalls.get(node)
+      } else if (method === 'mocked' && args.length === 1 && mockSpy(args[0]!)) {
+        replace(node.start, args[0]!.start, '')
+        replace(args[0]!.end, node.end, '')
+        changes++
       } else if (method === 'spyOn' || (owner === 'mock' && method === 'method')) {
         const real = namespaceSpy(node)
         if (real) {
@@ -2404,20 +2419,29 @@ export const convertSource = (
       if (found || real) return found
       // `s.mockClear()` and `s.mockReturnValue(v)` as a statement,
       // on a name or on a key.
-      let base = object
+      // `vi.mocked(s)` and `(s as Mock)`, for a spy of a mock object.
+      const inner =
+        object.type === 'TSAsExpression'
+          ? (object.expression as Node)
+          : object.type === 'CallExpression' && nameOf((object.callee as Node).property as Node) === 'mocked'
+            ? (object.arguments as Node[])[0]
+            : undefined
+      const spied = inner && mockSpy(inner) ? inner : object
+      let base = spied
       while (base.type === 'MemberExpression' && !base.computed) base = base.object as Node
-      if (base.type === 'Identifier' && path.at(-2)?.type === 'ExpressionStatement' && !realImport(object)) {
+      if (base.type === 'Identifier' && path.at(-2)?.type === 'ExpressionStatement' && !realImport(spied)) {
         const wrap = implOf(node, method)
-        if (method === 'mockClear' && !args.length) {
-          replace(object.end, node.end, '.calls.length = 0')
+        const clear = method === 'mockClear' && !args.length
+        if (clear || wrap) {
+          // From the start of the call: a cast has a `(` before it.
+          if (spied !== object) replace(node.start, spied.start, '')
+          if (clear) replace(spied.end, node.end, '.calls.length = 0')
+          else {
+            replace(spied.end, args[0]!.start, `.impl = ${wrap![0]}`)
+            replace(args[0]!.end, node.end, wrap![1])
+          }
           changes++
-          return [object]
-        }
-        if (wrap) {
-          replace(object.end, args[0]!.start, `.impl = ${wrap[0]}`)
-          replace(args[0]!.end, node.end, wrap[1])
-          changes++
-          return [object, args[0]!]
+          return clear ? [spied] : [spied, args[0]!]
         }
       }
       if (method !== 'mockRestore') {
@@ -3232,9 +3256,84 @@ export const convertSource = (
     const local = (n: Node): string => (n.local as { name: string }).name
     const moduleOf = (n: Node): string => (n.source as { value: string }).value
     const specifiers = (n: Node): Node[] => n.specifiers as Node[]
+    const whole = (n: Node): boolean => specifiers(n).some(one => one.type === 'ImportNamespaceSpecifier')
+    const from = (one: Node): string => (one.type === 'ImportDefaultSpecifier' ? 'default' : text(one.imported as Node))
+    const pattern = (list: Node[]): string =>
+      `{ ${list.map(one => (from(one) === local(one) ? from(one) : `${from(one)}: ${local(one)}`)).join(', ')} }`
     // The imports of project modules that load a module.
     const own = imports.filter(n => n.importKind !== 'type' && moduleOf(n).startsWith('.') && specifiers(n).length)
-    if (mocked.size || /\b(import|require)\(/.test(source)) return
+    if (/\b(import|require)\(/.test(source)) return
+
+    // --- vi.mock(module, factory) ---
+    /** A module that the file replaces: its statement, the object of its factory, and the name of the mock object. */
+    type Factory = { statement: Node; call: Node; object: Node; module: string; keys: Set<string>; name: string }
+    const factories: Factory[] = []
+    const ACTUAL = /\b(importOriginal|importActual|requireActual)\b/
+    const bare = (n: Node): Node =>
+      /^TS(As|Satisfies|NonNull)Expression$/.test(n.type) ? bare(n.expression as Node) : n
+    for (const statement of program.body as Node[]) {
+      const call = statement.type === 'ExpressionStatement' ? (statement.expression as Node) : undefined
+      const callee = call?.type === 'CallExpression' ? (call.callee as Node) : undefined
+      if (
+        callee?.type !== 'MemberExpression' ||
+        roleOf(callee.object as Node) !== 'vi' ||
+        nameOf(callee.property as Node) !== 'mock'
+      )
+        continue
+      const [path, fn, ...rest] = call!.arguments as Node[]
+      if (path?.type !== 'Literal' || typeof path.value !== 'string' || !fn || rest.length || !FUNCTION.has(fn.type))
+        return
+      const params = fn.params as Node[]
+      // The names that have the real module.
+      const actual = new Set<string>()
+      if (params.length > 1 || (params[0] && params[0].type !== 'Identifier')) return
+      let object = fn.body as Node
+      if (object.type === 'BlockStatement') {
+        const body = object.body as Node[]
+        const last = body.at(-1)
+        for (const one of body.slice(0, -1)) {
+          const [declared, ...more] = one.type === 'VariableDeclaration' ? (one.declarations as Node[]) : []
+          const name = declared && nameOf(declared.id as Node)
+          if (name === undefined || more.length || !declared!.init || !ACTUAL.test(text(declared!.init as Node))) return
+          actual.add(name)
+        }
+        if (last?.type !== 'ReturnStatement' || !last.argument) return
+        object = last.argument as Node
+      }
+      object = bare(object)
+      if (object.type !== 'ObjectExpression') return
+      const keys = new Set<string>()
+      for (const one of object.properties as Node[]) {
+        if (one.type === 'SpreadElement') {
+          const spread = bare(one.argument as Node)
+          if (!actual.has(nameOf(spread)!) && !ACTUAL.test(text(spread))) return
+        } else {
+          const key = one.computed ? undefined : nameOf(one.key as Node)
+          if (key === undefined || key === '__esModule') return
+          keys.add(key)
+        }
+      }
+      const module = path.value
+      const namespace = [...namespaces].find(([, of]) => of === module)?.[0]
+      const base = module
+        .replace(/\.[cm]?[jt]sx?$/, '')
+        .split(/[/:]/)
+        .at(-1)!
+        .replace(/[^\w$]+(\w?)/g, (_, next: string) => next.toUpperCase())
+      const name = namespace ?? `${base}Mock`
+      if (
+        !/^[A-Za-z_$][\w$]*$/.test(name) ||
+        (!namespace && declares(name)) ||
+        factories.some(f => f.name === name || f.module === module)
+      )
+        return
+      factories.push({ statement, call: call!, object, module, keys, name })
+    }
+    // A vi.mock call in a function, vi.doMock, or vi.hoisted.
+    if (source.split(/\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/).length - 1 !== factories.length) return
+    const replaced = new Map(factories.map(f => [f.module, f]))
+
+    // --- vi.spyOn(namespace, 'key') ---
     const names = new Set(own.flatMap(n => specifiers(n).map(local)))
     /** A namespace, then the keys that the file spies on. */
     const keys = new Map<string, Set<string>>()
@@ -3257,7 +3356,15 @@ export const convertSource = (
       children(node).forEach(collect)
     }
     collect(program)
-    // False for a use of a spied namespace that a mock object cannot
+    const spied = [...keys].filter(([name]) => !replaced.has(namespaces.get(name)!))
+    // The namespace of a replaced module is the mock object: it has
+    // the keys of the factory.
+    for (const { module, name, keys: has } of factories)
+      if (namespaces.get(name) === module) {
+        if ([...(keys.get(name) ?? [])].some(key => !has.has(key))) return
+        keys.set(name, has)
+      }
+    // False for a use of a namespace that a mock object cannot
     // serve, and for a name of a project module that is a type.
     const fits = (node: Node, parent?: Node): boolean => {
       if (node.type === 'ImportDeclaration') return true
@@ -3280,48 +3387,115 @@ export const convertSource = (
       return children(node).every(child => fits(child, node))
     }
     if (own.some(n => specifiers(n).some(one => one.importKind === 'type')) || !fits(program)) return
-    const spied = [...keys]
-    const modules = new Set(spied.map(([name]) => namespaces.get(name)))
+    const modules = new Set([...spied.map(([name]) => namespaces.get(name)), ...replaced.keys()])
     // The modules under test: each other import of a project module.
-    const subjects = own.filter(n => !specifiers(n).some(one => keys.get(local(one))?.size))
-    const whole = (n: Node): boolean => specifiers(n).some(one => one.type === 'ImportNamespaceSpecifier')
+    const subjects = own.filter(n => !modules.has(moduleOf(n)))
     if (
-      !spied.length ||
+      !modules.size ||
       !subjects.length ||
-      subjects.some(n => modules.has(moduleOf(n)) || (specifiers(n).length > 1 && whole(n))) ||
-      spied.some(([name]) => declares(`${name}Real`))
+      subjects.some(n => specifiers(n).length > 1 && whole(n)) ||
+      spied.some(([name]) => declares(`${name}Real`)) ||
+      // A second import of the module of a spied namespace.
+      imports.some(
+        n =>
+          n.importKind !== 'type' &&
+          spied.some(
+            ([name]) => namespaces.get(name) === moduleOf(n) && !specifiers(n).some(one => local(one) === name),
+          ),
+      )
     )
       return
+
+    // --- The imports of a replaced module ---
+    /** A factory, then the line that gives the names of its spies. */
+    const given = new Map<Factory, string>()
+    const changed: [Node, string | undefined][] = []
+    const moved: string[] = []
+    for (const n of imports) {
+      const factory = n.importKind === 'type' ? undefined : replaced.get(moduleOf(n))
+      if (!factory) continue
+      if (whole(n)) {
+        if (specifiers(n).length > 1) return
+        changed.push([n, undefined])
+        continue
+      }
+      const mock = specifiers(n).filter(one => one.importKind !== 'type' && factory.keys.has(from(one)))
+      const real = specifiers(n).filter(one => !mock.includes(one))
+      // The real exports of a replaced project module are those of
+      // the new instance, and an import of the file is not.
+      if (real.some(one => one.importKind !== 'type') && moduleOf(n).startsWith('.')) return
+      if (real.some(one => one.type === 'ImportDefaultSpecifier') || given.has(factory)) return
+      if (mock.length) given.set(factory, `const ${pattern(mock)} = ${factory.name}`)
+      moved.push(...mock.map(local))
+      changed.push([
+        n,
+        real.length ? `import { ${real.map(text).join(', ')} } from ${text(n.source as Node)}` : undefined,
+      ])
+    }
+    // The code between the imports and the last vi.mock call runs
+    // before the new instance loads.
+    const lastImport = imports.at(-1)!
+    const lastFactory = factories.at(-1)
+    if (lastFactory) {
+      if (lastFactory.statement.start < lastImport.end) return
+      const late = [...subjects.flatMap(n => specifiers(n).map(local)), ...moved]
+      const between = (program.body as Node[]).filter(
+        n => n.start > lastImport.end && n.end < lastFactory.statement.start && !factories.some(f => f.statement === n),
+      )
+      if (between.some(n => late.some(name => new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`).test(text(n))))) return
+    }
+
+    // --- The edits ---
     const lines: string[] = []
     for (const [name, set] of spied) {
       mockObjects.add(name)
-      const from = imports.find(n => (n.specifiers as Node[]).some(one => local(one) === name))!
-      const one = (from.specifiers as Node[]).find(one => local(one) === name)!
+      const of = imports.find(n => specifiers(n).some(one => local(one) === name))!
+      const one = specifiers(of).find(one => local(one) === name)!
       replace((one.local as Node).start, (one.local as Node).end, `${name}Real`)
       lines.push(`const ${name} = { ${[...set].map(key => `${key}: spy(${name}Real.${key})`).join(', ')} }`)
     }
-    const pattern = (n: Node): string =>
-      whole(n)
-        ? local(specifiers(n)[0]!)
-        : `{ ${specifiers(n)
-            .map(one => {
-              const from = one.type === 'ImportDefaultSpecifier' ? 'default' : text(one.imported as Node)
-              return from === local(one) ? from : `${from}: ${local(one)}`
-            })
-            .join(', ')} }`
+    for (const [n, to] of changed) {
+      if (to === undefined) removeLine(n)
+      else replace(n.start, n.end, to)
+    }
+    for (const name of moved) {
+      imported.delete(name)
+      mockSpies.add(name)
+    }
+    mocked.clear()
     const loader = (n: Node): string => `() => import(${text(n.source as Node)})`
-    const mocks = spied.map(([name]) => `[() => import('${namespaces.get(name)!}'), ${name}]`).join(', ')
+    const one = (n: Node): string => (whole(n) ? local(specifiers(n)[0]!) : pattern(specifiers(n)))
+    const mocks = [
+      ...spied.map(([name]) => `[() => import('${namespaces.get(name)!}'), ${name}]`),
+      ...factories.map(f => `[() => import(${text((f.call.arguments as Node[])[0]!)}), ${f.name}]`),
+    ].join(', ')
     const [first] = subjects
     lines.push(
       subjects.length === 1
-        ? `const ${pattern(first!)} = await mockImport(${loader(first!)}, [${mocks}])`
-        : `const [${subjects.map(pattern).join(', ')}] = await mockImport([${subjects.map(loader).join(', ')}], [${mocks}])`,
+        ? `const ${one(first!)} = await mockImport(${loader(first!)}, [${mocks}])`
+        : `const [${subjects.map(one).join(', ')}] = await mockImport([${subjects.map(loader).join(', ')}], [${mocks}])`,
     )
-    const last = imports.at(-1)!
-    for (const subject of subjects) if (subject !== last) removeLine(subject)
-    if (subjects.includes(last)) replace(last.start, last.end, lines.join('\n'))
-    else edits.push({ start: last.end, end: last.end, text: `\n\n${lines.join('\n')}` })
-    used.add('spy').add('mockImport')
+    for (const factory of factories) {
+      const { statement, call, object, name } = factory
+      mockObjects.add(name)
+      const properties = object.properties as Node[]
+      for (const property of properties) if (property.type === 'SpreadElement') removeProperty(property)
+      mockCalls.set(
+        call,
+        properties.filter(property => property.type !== 'SpreadElement'),
+      )
+      replace(statement.start, object.start, `const ${name} = `)
+      const names = given.get(factory)
+      const tail = factory === lastFactory ? `\n\n${lines.join('\n')}` : ''
+      replace(object.end, statement.end, (names ? `\n${names}` : '') + tail)
+    }
+    for (const subject of subjects) if (subject !== lastImport || lastFactory) removeLine(subject)
+    if (!lastFactory) {
+      if (subjects.includes(lastImport)) replace(lastImport.start, lastImport.end, lines.join('\n'))
+      else edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${lines.join('\n')}` })
+    }
+    used.add('mockImport')
+    if (spied.length) used.add('spy')
   }
   if (roles.size) planMocks()
 
