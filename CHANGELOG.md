@@ -1,5 +1,33 @@
 # Change Log
 
+- Under `fakeClock`, `clearTimeout`, `clearInterval`, and
+  `clearImmediate` clear a real timer that started before the
+  clock.
+- A run of one file on Node with a test in a loop that does not
+  return: the store has the run, and the exit code is 1. The
+  watchdog does not use inspector port 9229.
+- A store of a different version of ubq: the file stays, and its
+  tables start again. Two `ubq` processes that started at that
+  time could lose a run.
+- In workerd, the `console` of a test file shows also when the
+  test passes, in a `LOG` block, as in Node.
+- After a test replaces `globalThis.console` with a new object,
+  the `console` of the test file is that object.
+- In workerd, a test file that throws at load with no test API
+  call has the place of the throw in its error.
+- In workerd, a throw in a test file after `test()` is an error
+  of the file, as in Node, and the tests of the file run.
+- `ubq uncovered` prints a note for each file in its list that
+  has coverage of a different content from a different
+  environment.
+- `ubq merge` and `--baseline` open a store on Bun on macOS.
+- On Bun with `bunInspectorCoverage`, a run with no runner says
+  one time on stderr when the inspector gives no places.
+- The failure for `assert.eventually` with no `await` names
+  `assert.eventually`, not `assert.rejects`.
+- A stuck test of a server test process with no stack says if
+  the server answers.
+
 ## 1.1
 
 - `any.objectWith(pattern)`: one object of an `assert.matchOnly`
