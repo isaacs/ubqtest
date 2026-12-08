@@ -1978,8 +1978,7 @@ it.each([{ 'k': 1 }])('$k', row => {})
     "it.each([[1], 2])('%s', a => {})",
     ...todo(each),
     "it.each([[1]])('%o', a => {})",
-    ...todo(each),
-    "it.each([[1, 2]])('%s', (a, b: number) => {})",
+    'for (const [a, b] of [[1, 2]] as [unknown, number][]) test(`${a}`, () => {})',
     ...todo(each),
     "it.each([[1]])('%s', ([a]) => {})",
     ...todo(each),
@@ -5153,6 +5152,31 @@ it('a', () => {
     '',
     "test('a', () => {",
     '  assert.equal(run(), 1)',
+    '})',
+  ])
+})
+
+test('vitest: it.each with types on some parameters, if the test does not read the others', () => {
+  const r = convert(
+    `import { expect, it } from 'vitest'
+it.each([['x', f, 1]])('a %s', (_, run: () => number, n: number) => {
+  expect(run()).toBe(n)
+})
+it.each([['x', f, 1]])('b %s', (name, run: () => number, n: number) => {
+  expect(run()).toBe(name)
+})
+`,
+    'a.test.ts',
+  )
+  const each =
+    'Use a for loop around test(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object: %s of an object is [object Object].'
+  assert.deepEqual(r?.code.slice(2), [
+    "for (const [_, run, n] of [['x', f, 1]] as [unknown, () => number, number][]) test(`a ${_}`, () => {",
+    '  assert.equal(run(), n)',
+    '})',
+    ...todo(each),
+    "it.each([['x', f, 1]])('b %s', (name, run: () => number, n: number) => {",
+    '  assert.equal(run(), name)',
     '})',
   ])
 })

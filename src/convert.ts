@@ -1317,8 +1317,15 @@ export const convertSource = (
     }
     // The types of the parameters go on the table.
     const typed = params.filter(p => p.typeAnnotation)
-    if (!own && typed.length && typed.length !== params.length) return false
-    const typeText = (p: (typeof params)[0]): string => text(p.typeAnnotation!.typeAnnotation as Node)
+    // A parameter with no type that the test does not read is unknown.
+    if (
+      !own &&
+      typed.length &&
+      params.some(p => !p.typeAnnotation && (!nameOf(p) || mentions(fn.body as Node, nameOf(p)!)))
+    )
+      return false
+    const typeText = (p: (typeof params)[0]): string =>
+      p.typeAnnotation ? text(p.typeAnnotation.typeAnnotation as Node) : 'unknown'
     const optional = (p: (typeof params)[0]): boolean => !!p.optional
     // A row of plain values with no types: `as const` keeps the
     // place of each value, as the table of jest and vitest does.

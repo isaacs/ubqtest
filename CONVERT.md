@@ -795,7 +795,8 @@ Things to check by hand:
   one parameter. A `$key` that the parameter `({ a })` does not
   have goes into it: `({ a, key })`. If two rows give one name, the command
   adds the index: `row x (0)`. The types of the parameters go on
-  the table: `as [number, string][]`. With no types, a table of
+  the table: `as [number, string][]`. A parameter with no type
+  that the test does not read is `unknown` there. With no types, a table of
   plain values gets `as const`, and a table of rows with other
   values gets `satisfies [unknown, unknown][]`: each name of the
   loop then has the type of its place in the row. For each other form, the
