@@ -889,19 +889,25 @@ Things to check by hand:
   on the line that makes the spy. A statement on a later line
   becomes an assignment to `impl`: `s.mockReturnValue(v)` becomes
   `s.impl = () => v`. The change stays until the code sets `impl`
-  again, as in vitest. For a different result in each call (the
-  `Once` forms), write the logic by hand. In one test, a second
-  `spyOn` on the same key replaces the first.
+  again, as in vitest. A `Once` call as a statement adds a
+  function to `next` of the spy: `s.mockReturnValueOnce(v)`
+  becomes `s.next.push(() => v)`. Each call of the spy takes the
+  first function of `next`, if there is one, and not `impl`. For
+  a `Once` call on the line that makes a `vi.fn()` spy, the
+  command writes a TODO: use `spy.results`, or `next`. In one
+  test, a second `spyOn` on the same key replaces the first.
   A call of a `spy.results` spy after its last result throws.
   A jest mock gives `undefined` there. The forms:
 
   | vitest | ubq |
   | --- | --- |
   | `s.mockReturnValue(v)` on a later line | `s.impl = () => v` |
-  | `s.mockReturnValueOnce(a).mockReturnValueOnce(b)` | `const s = spy.results(a, b)` |
-  | `s.mockResolvedValueOnce(a).mockRejectedValueOnce(e)` | `const s = spy.results(Promise.resolve(a), Promise.reject(e))` |
-  | `s.mockImplementationOnce(f)` | `let once: typeof impl \| undefined = f; const s = spy((...args) => { const now = once ?? impl; once = undefined; return now(...args) })` |
+  | `s.mockReturnValueOnce(a).mockReturnValueOnce(b)` | `s.next.push(() => a, () => b)` |
+  | `s.mockResolvedValueOnce(a).mockRejectedValueOnce(e)` | `s.next.push(async () => a, async () => { throw e })` |
+  | `s.mockImplementationOnce(f)` | `s.next.push(f)` |
+  | `const s = vi.fn().mockReturnValueOnce(a).mockReturnValueOnce(b)` | `const s = spy.results(a, b)` |
   | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0`, or a new spy in each test |
+  | `vi.clearAllMocks()` | `spy.clear()` |
 
   A spy from a shared helper, or at the top level of a file, lives
   until the file ends. Make it in a function that each test
@@ -946,8 +952,10 @@ Things to check by hand:
   | `vi.setSystemTime(t)` later | `clock.set(t)` |
   | `vi.advanceTimersByTime(ms)` | `clock.tickSync(ms)` |
   | `vi.advanceTimersByTimeAsync(ms)` | `await clock.tick(ms)` |
-  | `vi.runAllTimers()`, `runOnlyPendingTimers` | `clock.runAllSync()` |
-  | `vi.runAllTimersAsync()`, `runOnlyPendingTimersAsync` | `await clock.runAll()` |
+  | `vi.runAllTimers()` | `clock.runAllSync()` |
+  | `vi.runAllTimersAsync()` | `await clock.runAll()` |
+  | `vi.runOnlyPendingTimers()` | `clock.runPendingSync()` |
+  | `vi.runOnlyPendingTimersAsync()` | `await clock.runPending()` |
   | `vi.useRealTimers()` | delete it, or `clock.restore()` before the end of the test |
 
   The command makes these changes for `vi.useFakeTimers()` with
@@ -957,7 +965,7 @@ Things to check by hand:
   `beforeAll` hook lasts for the tests of its group. A TODO stays
   for each other place, for a file that has the name `clock`, and
   for a call that does not do the same work: a time of 0, text
-  as the time of `vi.setSystemTime`, `runOnlyPendingTimers`, and
+  as the time of `vi.setSystemTime`, and
   `advanceTimersToNextTimer`.
 
   The command deletes `vi.useRealTimers()` in a hook, and as the
@@ -985,11 +993,14 @@ Things to check by hand:
   starts at 0, and code that subtracts from `Date.now()` then gets
   a value below 0.
 - **`vi.clearAllMocks()`, `vi.resetAllMocks()`, `mockReset()`.**
-  `ubq convert` changes the statement `s.mockClear()` to
+  `ubq convert` changes `vi.clearAllMocks()` to `spy.clear()`,
+  which forgets the calls of each spy of the file. It changes the
+  statement `s.mockClear()` to
   `s.calls.length = 0`. It changes `s.mockReset()` to that and
   `s.impl = undefined`, for a spy that the file makes with no
   implementation: `const s = vi.fn()`. For the others, it writes
-  a TODO.
+  a TODO. `spy.clear()` does not change `impl` or `next`: after
+  `vi.resetAllMocks()`, set them for each spy that a test changed.
   A spy that a test makes is new in each test: delete the call. A
   spy at the top level of the file keeps its calls from test to
   test: make it in the test or in a `beforeEach` hook. To forget the

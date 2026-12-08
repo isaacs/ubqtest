@@ -366,9 +366,9 @@ const TODO = {
   done: 'ubq has no done callback. Make the test function async, and await a promise.',
   mock: "Use mockImport: const { f } = await mockImport(() => import('<the module under test>'), [[() => import('<the dependency>'), { fn: spy(impl) }]]). The mock gives only the exports to replace: each other export is the real one. For a mock that each test needs, call it one time at the top level of the file, with the mock object in a const: spyOn(mock, 'fn', impl) then changes it for one test. The paths are from this test file. The mock replaces the dependency in each project module of the new instance, not in a package of node_modules: if only a package imports the dependency, see \"A dependency of a dependency\" in ubq guide mock.",
   spyImpl:
-    'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). To change it later: s.impl = () => value. For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }.',
+    'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). To change it later: s.impl = () => value. For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }. For one call only: s.next.push(() => value).',
   spyClear:
-    'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call.',
+    'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call. For each spy of the file: spy.clear().',
   timers:
     'Use fakeClock: const clock = fakeClock(), then clock.tickSync(ms), or await clock.tick(ms), which also runs promise callbacks. The clock ends when its test ends.',
   each: 'Use a for loop around test(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object: %s of an object is [object Object].',
@@ -389,7 +389,7 @@ const TODO = {
   parameterProperty:
     'Node runs TypeScript with the types removed, and it cannot run a parameter property. Declare the field in the class, and assign it in the constructor.',
   tickCallback:
-    'This call is in a callback that is not async. tick() and runAll() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+    'This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
   testValue:
     "ubq has no test.skip and no test.only. For a function that skips a test: (name: string, fn: () => void) => test(name, { skip: 'the reason' }, fn).",
 } as const
@@ -427,6 +427,9 @@ const TICK_SYNC = `Use clock.tickSync(ms), with the clock of fakeClock(). It run
 const RUN_ALL = 'Use await clock.runAll(), with the clock of fakeClock().'
 const RUN_ALL_SYNC =
   'Use clock.runAllSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runAll().'
+const RUN_PENDING = 'Use await clock.runPending(), with the clock of fakeClock().'
+const RUN_PENDING_SYNC =
+  'Use clock.runPendingSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runPending().'
 
 /** The TODO text for a function that a file imports from the old test tool. */
 const LEFT: Record<string, string> = {
@@ -450,6 +453,8 @@ const CLOCK: Record<string, string> = {
   advanceTimersByTimeAsync: 'clock.tick',
   runAllTimers: 'clock.runAllSync',
   runAllTimersAsync: 'clock.runAll',
+  runOnlyPendingTimers: 'clock.runPendingSync',
+  runOnlyPendingTimersAsync: 'clock.runPending',
   setSystemTime: 'clock.set',
   useRealTimers: 'clock.restore',
   getTimerCount: 'clock.timers(',
@@ -470,7 +475,8 @@ const clockArgs = (method: string, args: Node[]): boolean => {
 /** The TODO text for a function of `vi` or `jest`. */
 const VI: Record<string, string> = {
   clearAllMocks: TODO.spyClear,
-  resetAllMocks: TODO.spyClear,
+  resetAllMocks:
+    'spy.clear() forgets the calls of each spy of the file. It does not change impl: set s.impl again for each spy that a test changed. To forget the functions of next: s.next.length = 0.',
   useFakeTimers:
     'Use fakeClock: const clock = fakeClock(). It replaces the timers and Date until the test ends. Make it in the test that uses it, or in a beforeEach hook.',
   setSystemTime:
@@ -479,8 +485,8 @@ const VI: Record<string, string> = {
   advanceTimersByTimeAsync: TICK,
   runAllTimers: RUN_ALL_SYNC,
   runAllTimersAsync: RUN_ALL,
-  runOnlyPendingTimers: RUN_ALL_SYNC,
-  runOnlyPendingTimersAsync: RUN_ALL,
+  runOnlyPendingTimers: RUN_PENDING_SYNC,
+  runOnlyPendingTimersAsync: RUN_PENDING,
   useRealTimers:
     'Delete this call. The clock of fakeClock() ends when its test ends. To end it before that: clock.restore().',
   stubGlobal: "Use stub(globalThis, 'name', value). It puts the old value back when the test ends.",
@@ -1607,11 +1613,32 @@ export const convertSource = (
         mockResolvedValue: ['async () => ', ''],
         mockRejectedValue: ['async () => { throw ', ' }'],
       } as Record<string, [string, string]>
-    )[method]
+    )[method.replace(/Once$/, '')]
     if (!wrap || !value || (node.arguments as Node[]).length !== 1) return undefined
     // `() => {}` with an object in it is a block, also for `{} as T`.
-    return method !== 'mockImplementation' && source[value.start] === '{' && !wrap[1] ? [wrap[0] + '(', ')'] : wrap
+    return !method.startsWith('mockImplementation') && source[value.start] === '{' && !wrap[1]
+      ? [wrap[0] + '(', ')']
+      : wrap
   }
+  /**
+   * `s.mockReturnValueOnce(a).mockReturnValue(b)` as a statement:
+   * the calls from the first one, with the spy. `Once` calls add to
+   * `next` of the spy, and each other call sets `impl`.
+   */
+  const implChain = (node: Node): { root: Node; links: Node[] } | undefined => {
+    const links: Node[] = []
+    let root = node
+    for (;;) {
+      const callee = root.callee as Node | undefined
+      const method =
+        callee?.type === 'MemberExpression' && !callee.computed ? nameOf(callee.property as Node) : undefined
+      if (root.type !== 'CallExpression' || !method || !implOf(root, method)) break
+      links.unshift(root)
+      root = callee!.object as Node
+    }
+    return links.length ? { root, links } : undefined
+  }
+  const methodOf = (call: Node): string => nameOf((call.callee as Node).property as Node)!
   /**
    * The names that the file declares one time, as a spy with no
    * implementation: `const s = vi.fn()`.
@@ -1665,7 +1692,7 @@ export const convertSource = (
   const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
     const value = (node.arguments as Node[])[0]!
     const wrap = implOf(node, method)
-    if (!wrap || made.type !== 'CallExpression') return undefined
+    if (!wrap || made.type !== 'CallExpression' || method.endsWith('Once')) return undefined
     const callee = made.callee as Node
     const inner = made.arguments as Node[]
     const name = makes(made)
@@ -2443,6 +2470,10 @@ export const convertSource = (
         changes++
       } else if (mockCalls.has(node)) {
         return mockCalls.get(node)
+      } else if (method === 'clearAllMocks' && !args.length && !declares('spy')) {
+        replace(node.start, node.end, 'spy.clear()')
+        used.add('spy')
+        changes++
       } else if (method === 'waitUntil' && untilTruthy(node, path)) {
         replace(callee.start, callee.end, 'assert.eventually')
         replace(args[0]!.end, node.end, ', value => !!value)')
@@ -2532,32 +2563,64 @@ export const convertSource = (
       // `s.mockClear()` and `s.mockReturnValue(v)` as a statement,
       // on a name or on a key.
       // `vi.mocked(s)` and `(s as Mock)`, for a spy of a mock object.
-      const inner =
-        object.type === 'TSAsExpression'
-          ? (object.expression as Node)
-          : object.type === 'CallExpression' && nameOf((object.callee as Node).property as Node) === 'mocked'
-            ? (object.arguments as Node[])[0]
-            : undefined
-      const spied = inner && mockSpy(inner) ? inner : object
-      let base = spied
-      while (base.type === 'MemberExpression' && !base.computed) base = base.object as Node
-      if (base.type === 'Identifier' && path.at(-2)?.type === 'ExpressionStatement' && !realImport(spied)) {
-        const wrap = implOf(node, method)
+      const uncast = (object: Node): Node => {
+        const inner =
+          object.type === 'TSAsExpression'
+            ? (object.expression as Node)
+            : object.type === 'CallExpression' && nameOf((object.callee as Node).property as Node) === 'mocked'
+              ? (object.arguments as Node[])[0]
+              : undefined
+        return inner && mockSpy(inner) ? inner : object
+      }
+      const named = (spied: Node): boolean => {
+        let base = spied
+        while (base.type === 'MemberExpression' && !base.computed) base = base.object as Node
+        return base.type === 'Identifier' && !realImport(spied)
+      }
+      if (path.at(-2)?.type === 'ExpressionStatement') {
+        const spied = uncast(object)
         const clear = method === 'mockClear' && !args.length
         // `s.mockReset()` of a spy with no implementation.
         const reset = method === 'mockReset' && !args.length && plainSpies().has(nameOf(spied)!)
-        if (clear || reset || wrap) {
+        if ((clear || reset) && named(spied)) {
           // From the start of the call: a cast has a `(` before it.
           if (spied !== object) replace(node.start, spied.start, '')
-          if (reset)
-            replace(spied.end, node.end, `.calls.length = 0\n${indentAt(node.start)}${nameOf(spied)!}.impl = undefined`)
-          else if (clear) replace(spied.end, node.end, '.calls.length = 0')
-          else {
-            replace(spied.end, args[0]!.start, `.impl = ${wrap![0]}`)
-            replace(args[0]!.end, node.end, wrap![1])
-          }
+          const more = (property: string): string => `\n${indentAt(node.start)}${nameOf(spied)!}.${property}`
+          replace(
+            spied.end,
+            node.end,
+            '.calls.length = 0' +
+              (reset ? more('impl = undefined') + (/Once\(/.test(source) ? more('next.length = 0') : '') : ''),
+          )
           changes++
-          return clear || reset ? [spied] : [spied, args[0]!]
+          return [spied]
+        }
+        // The chain of calls that give an implementation. The spy
+        // is a name, or for `Once` calls only, a new `spyOn` spy.
+        const chain = implChain(node)
+        const root = chain && uncast(chain.root)
+        const once = !!chain?.links.every(link => methodOf(link).endsWith('Once'))
+        const made = root?.type === 'CallExpression' && makes(root) === 'spyOn' && !namespaceSpy(root)
+        if (chain && root && (named(root) || (once && made))) {
+          if (root !== chain.root) replace(node.start, root.start, '')
+          let from = root.end
+          let close = ''
+          chain.links.forEach((link, i) => {
+            const value = (link.arguments as Node[])[0]!
+            const [before, after] = implOf(link, methodOf(link))!
+            const push = methodOf(link).endsWith('Once')
+            const start = once
+              ? i
+                ? ', '
+                : '.next.push('
+              : `${i ? `\n${indentAt(node.start)}${text(root)}` : ''}${push ? '.next.push(' : '.impl = '}`
+            replace(from, value.start, close + start + before)
+            from = value.end
+            close = after + (push && !once ? ')' : '')
+          })
+          replace(from, node.end, close + (once ? ')' : ''))
+          changes++
+          return [root, ...chain.links.map(link => (link.arguments as Node[])[0]!)]
         }
       }
       if (method !== 'mockRestore') {

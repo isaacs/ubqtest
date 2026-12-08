@@ -33,7 +33,7 @@ the order of the alphabet.
   - [`isMatchOnly`](#ismatchonly)
   - [`mockImport`](#mockimport)
   - [`spy`](#spy)
-    - [`spy()`](#spy-1), [`spy.results`](#spy-results)
+    - [`spy()`](#spy-1), [`spy.clear`](#spy-clear), [`spy.results`](#spy-results)
   - [`spyOn`](#spyon)
   - [`stub`](#stub)
   - [`test`](#test)
@@ -49,7 +49,7 @@ the order of the alphabet.
 - [Types](#types)
   - [`Assert`](#assert-2)
   - [`FakeClock`](#fakeclock-1)
-    - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
+    - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.runPending`](#fakeclock-runpending), [`FakeClock.runPendingSync`](#fakeclock-runpendingsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
   - [`FakeClockOptions`](#fakeclockoptions)
     - [`FakeClockOptions.now`](#fakeclockoptions-now)
   - [`Files`](#files)
@@ -637,6 +637,19 @@ For a result that changes, set `impl`: `s.impl = () => 2`.
 spy<F extends AnyFn = AnyFn>(impl?: F): Spy<F>;
 ```
 
+#### `spy.clear`
+
+Forgets the calls of each spy of the test file. `impl` and
+`next` of each spy stay. For one spy: `s.calls.length = 0`.
+
+```ts
+beforeEach(() => spy.clear())
+```
+
+```ts
+spy.clear(): void;
+```
+
 #### `spy.results`
 
 A spy with a list of results: call 1 gives the first one, call
@@ -885,6 +898,24 @@ As `runAll`, with no wait: no promise callback runs before the call returns.
 runAllSync(): void;
 ```
 
+#### `FakeClock.runPending`
+
+Moves the clock to the time of the last timer that waits now. A
+timer that starts in this call runs only if it is due by that
+time. So a timer that starts itself again runs one time.
+
+```ts
+runPending(): Promise<void>;
+```
+
+#### `FakeClock.runPendingSync`
+
+As `runPending`, with no wait: no promise callback runs before the call returns.
+
+```ts
+runPendingSync(): void;
+```
+
 #### `FakeClock.set`
 
 Sets the time of `Date`, forward or back, and runs no timer.
@@ -985,12 +1016,16 @@ type SameType<Actual, Expected> = Equal<Actual, Expected> extends true ? unknown
 A function that records each call in `calls`, and then calls
 `impl`. It has the type of the function that it replaces. To
 change what the spy does, set `impl`: `s.impl = () => 2`. The
-change stays until the code sets `impl` again.
+change stays until the code sets `impl` again. For a change of
+one call only, add a function to `next`: `s.next.push(() => 3)`.
+Each call takes the first function of `next`, if there is one,
+and not `impl`.
 
 ```ts
 type Spy<F extends AnyFn = AnyFn> = F & {
     calls: SpyCall<F>[];
     impl: Impl<F> | undefined;
+    next: Impl<F>[];
 };
 ```
 

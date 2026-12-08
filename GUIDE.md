@@ -237,7 +237,7 @@ testdir({ 'a.txt': 'hi', sub: { 'b.json': '{}' } })  // a new folder, returns it
 env({ NAME: 'value', OTHER: undefined })             // set or delete, until the test ends
 stub(globalThis, 'navigator', value)                 // set a property, until the test ends. undefined fits each key
 cleanup(() => server.close())                        // runs when the test ends
-const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), clock.tickSync(ms), clock.set(time)
+const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), clock.tickSync(ms), clock.set(time)
 ```
 
 - `expected` of `throws` and `rejects` is a `RegExp` for the
@@ -284,12 +284,15 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   read a property of it.
 - To change what a spy does after it is made, set `impl`:
   `s.impl = () => 2`. The change stays until the code sets `impl`
-  again. For a different result in each
+  again. For one call only: `s.next.push(() => 3)`. Each call
+  takes the first function of `next`, if there is one, and not
+  `impl`. For a different result in each
   call: `spy.results(a, b)` gives `a`, then `b`. A result that is
   an Error instance is thrown, and a call after the last result
   throws. For an async function:
   `spy.results(Promise.resolve(a), Promise.reject(error))`. To
-  forget the calls: `s.calls.length = 0`.
+  forget the calls: `s.calls.length = 0`. For each spy of the
+  file: `spy.clear()`.
 - The test function gets `{ signal }`. The signal aborts at the
   time limit. Pass it to `fetch` and to child processes.
 - `skip` is the reason, as text: `{ skip: 'needs a GPU' }`. A

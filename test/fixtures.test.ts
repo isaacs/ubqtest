@@ -176,6 +176,16 @@ test('a spy records its calls', () => {
   assert.equal(none.impl, undefined)
   none.impl = () => 1
   assert.deepEqual([none(), none.calls.length], [1, 1])
+  // Functions of `next` are for one call each, in their order.
+  none.next.push(
+    () => 2,
+    () => 3,
+  )
+  assert.deepEqual([none(), none(), none()], [2, 3, 1])
+  // spy.clear() forgets the calls of each spy. `impl` stays.
+  spy.clear()
+  assert.deepEqual([none.calls.length, count.calls.length, read.calls.length], [0, 0, 0])
+  assert.equal(none(), 1)
   assert.throws(() => spyOn(object, 'name' as 'greet'), /name is not a function of the object/)
 })
 

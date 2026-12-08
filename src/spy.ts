@@ -33,9 +33,12 @@ type Impl<F> = F extends { calls: unknown[] } & AnyFn ? (...args: Parameters<F>)
  * A function that records each call in `calls`, and then calls
  * `impl`. It has the type of the function that it replaces. To
  * change what the spy does, set `impl`: `s.impl = () => 2`. The
- * change stays until the code sets `impl` again.
+ * change stays until the code sets `impl` again. For a change of
+ * one call only, add a function to `next`: `s.next.push(() => 3)`.
+ * Each call takes the first function of `next`, if there is one,
+ * and not `impl`.
  */
-export type Spy<F extends AnyFn = AnyFn> = F & { calls: SpyCall<F>[]; impl: Impl<F> | undefined }
+export type Spy<F extends AnyFn = AnyFn> = F & { calls: SpyCall<F>[]; impl: Impl<F> | undefined; next: Impl<F>[] }
 
 /** The `spy` function, and `spy.results`. */
 export interface SpyFunction {
@@ -75,6 +78,26 @@ export interface SpyFunction {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   results<R>(...results: (R | Error)[]): Spy<(...args: any[]) => R>
+  /**
+   * Forgets the calls of each spy of the test file. `impl` and
+   * `next` of each spy stay. For one spy: `s.calls.length = 0`.
+   *
+   * ```ts
+   * beforeEach(() => spy.clear())
+   * ```
+   */
+  clear(): void
+}
+
+/** Each spy of the process that is in use. */
+const spies = new Set<WeakRef<{ calls: unknown[] }>>()
+const clear = (): void => {
+  for (const ref of spies) {
+    const made = ref.deref()
+    if (made) made.calls.length = 0
+    // ubq: not measured: only after the engine collects a spy
+    else spies.delete(ref)
+  }
 }
 
 const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
@@ -84,7 +107,8 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
     const call: SpyCall<F> = Object.defineProperty({ args }, 'this', { value: this })
     calls.push(call)
     try {
-      return (call.result = made.impl?.apply(this, args) as ReturnType<F>)
+      const impl = made.next.length ? made.next.shift() : made.impl
+      return (call.result = impl?.apply(this, args) as ReturnType<F>)
     } catch (error) {
       call.error = error
       throw error
@@ -96,7 +120,8 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
       length: { value: impl.length, configurable: true },
       name: { value: impl.name, configurable: true },
     })
-  const made = Object.assign(fn as unknown as F, { calls, impl: impl as Impl<F> | undefined })
+  const made = Object.assign(fn as unknown as F, { calls, impl: impl as Impl<F> | undefined, next: [] as Impl<F>[] })
+  spies.add(new WeakRef(made))
   return made
 }
 
@@ -116,7 +141,7 @@ const results = <R>(...list: (R | Error)[]): Spy<() => R> => {
   })
 }
 
-export const spy: SpyFunction = Object.assign(make, { results })
+export const spy: SpyFunction = Object.assign(make, { results, clear })
 
 /** The keys of `T` whose values are functions. */
 type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof T]

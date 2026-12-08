@@ -40,6 +40,31 @@ test('tick runs the timers that are due, in the order of their times', async () 
   assert.deepEqual([log.at(-1), clock.now, clock.timers], ['c', 1030, 0])
 })
 
+test('runPending moves the clock to the last timer that waits', async () => {
+  const clock = fakeClock({ now: 0 })
+  const log: string[] = []
+  // With no timer, the clock does not move.
+  clock.runPendingSync()
+  assert.equal(clock.now, 0)
+  const again = (): void => {
+    log.push('again')
+    setTimeout(again, 100)
+  }
+  setTimeout(again, 100)
+  setTimeout(() => {
+    log.push('a')
+    // Due by the time of the last timer: it runs in the same call.
+    setTimeout(() => log.push('soon'), 10)
+    void Promise.resolve().then(() => log.push('promise'))
+  }, 50)
+  clock.runPendingSync()
+  assert.deepEqual([log.join(' '), clock.now, clock.timers], ['a soon again', 100, 1])
+  await clock.runPending()
+  assert.deepEqual([log.join(' '), clock.now, clock.timers], ['a soon again promise again', 200, 1])
+  clock.restore()
+  assert.throws(() => clock.runPendingSync(), /the fake clock was restored/)
+})
+
 test('tickSync and runAllSync run the timers with no wait', async () => {
   const clock = fakeClock({ now: 1000 })
   const log: string[] = []

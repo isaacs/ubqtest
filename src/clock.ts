@@ -38,6 +38,14 @@ export interface FakeClock {
   runAll(): Promise<void>
   /** As `runAll`, with no wait: no promise callback runs before the call returns. */
   runAllSync(): void
+  /**
+   * Moves the clock to the time of the last timer that waits now. A
+   * timer that starts in this call runs only if it is due by that
+   * time. So a timer that starts itself again runs one time.
+   */
+  runPending(): Promise<void>
+  /** As `runPending`, with no wait: no promise callback runs before the call returns. */
+  runPendingSync(): void
   /** Puts the real timers and clocks back. The end of the test does this too. */
   restore(): void
   /** The same as `restore()`, for `using clock = fakeClock()`. */
@@ -276,6 +284,8 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       yield timer
     }
   }
+  /** The milliseconds from now to the last timer that waits. */
+  const last = (): number => Math.max(now, ...[...timers.values()].map(timer => timer.at)) - now
   const clock: FakeClock = {
     get now() {
       return now + offset
@@ -312,6 +322,12 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     },
     runAllSync() {
       for (const timer of all()) run(timer)
+    },
+    runPending() {
+      return clock.tick(last())
+    },
+    runPendingSync() {
+      clock.tickSync(last())
     },
     restore() {
       if (restored) return

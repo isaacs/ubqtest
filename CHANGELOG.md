@@ -1,5 +1,17 @@
 # Change Log
 
+- A spy has `next`, a list of functions for one call each:
+  `s.next.push(() => 3)`. A call takes the first function of
+  `next`, if there is one, and not `impl`. `ubq convert` changes
+  the `Once` calls of jest and vitest (`s.mockReturnValueOnce(v)`
+  and the others) to it.
+- `spy.clear()` forgets the calls of each spy of the test file.
+  `ubq convert` changes `vi.clearAllMocks()` to it.
+- The clock of `fakeClock()` has `runPending()` and
+  `runPendingSync()`. They move the clock to the time of the last
+  timer that waits now, so a timer that starts itself again runs
+  one time. `ubq convert` changes `vi.runOnlyPendingTimers()` and
+  `vi.runOnlyPendingTimersAsync()` to them.
 - `ubq convert` changes the statement `await vi.waitUntil(fn)` to
   `await assert.eventually(fn, value => !!value)`.
 - `ubq convert` changes `onTestFinished(fn)` of vitest to

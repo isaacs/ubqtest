@@ -908,7 +908,7 @@ describe.runIf(a)('c', () => {})
 `)
   assert(r)
   assert.deepEqual(r.code, [
-    "import { assert, describe, env, isDeepEqual, stub, test } from 'ubqtest'",
+    "import { assert, describe, env, isDeepEqual, spy, stub, test } from 'ubqtest'",
     "import { expect, it, vi } from 'vitest'",
     "test('a', () => {",
     '  assert(s.calls.length > 0)',
@@ -946,11 +946,7 @@ describe.runIf(a)('c', () => {})
     ),
     '  expect.assertions(2)',
     '  s.calls.length = 0',
-    ...todo(
-      'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call.',
-      '  ',
-    ),
-    '  vi.clearAllMocks()',
+    '  spy.clear()',
     ...todo(
       'Delete this call. The clock of fakeClock() ends when its test ends. To end it before that: clock.restore().',
       '  ',
@@ -3228,7 +3224,8 @@ describe('g', () => {
     '    // For a different result in each call: spy.results(a, b), or for an',
     '    // async function spy.results(Promise.resolve(a),',
     '    // Promise.reject(error)). A call after the last result throws. A call',
-    '    // is spy.calls[i]: { args, result, error }.',
+    '    // is spy.calls[i]: { args, result, error }. For one call only:',
+    '    // s.next.push(() => value).',
     '    assert.equal(s.mock.invocationCallOrder[0], 1)',
     ...todo(
       'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.',
@@ -3325,7 +3322,7 @@ it.each([1])('each %s', () => {
     '  assert.deepEqual(s.calls.map(call => call.this), [self])',
     '  run(() => {',
     ...todo(
-      'Use await clock.tick(ms), with the clock of fakeClock(). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1. This call is in a callback that is not async. tick() and runAll() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+      'Use await clock.tick(ms), with the clock of fakeClock(). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1. This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
       '    ',
     ),
     '    vi.advanceTimersByTimeAsync(10)',
@@ -3344,7 +3341,7 @@ it.each([1])('each %s', () => {
     '  })',
     "  emitter.on('x', () => {",
     ...todo(
-      'Use await clock.runAll(), with the clock of fakeClock(). This call is in a callback that is not async. tick() and runAll() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+      'Use await clock.runPending(), with the clock of fakeClock(). This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
       '    ',
     ),
     '    vi.runOnlyPendingTimersAsync()',
@@ -4032,7 +4029,7 @@ it('no clock', () => {
       "  test('not the same work', () => {",
       '    vi.advanceTimersByTime(0)',
       "    vi.setSystemTime('2020-01-01')",
-      '    vi.runOnlyPendingTimers()',
+      '    clock.runPendingSync()',
       '    assert.equal(1, 1)',
       '  })',
       '})',
@@ -4059,7 +4056,7 @@ it('no clock', () => {
       '})',
     ],
   )
-  assert.equal(r?.todos.length, 6)
+  assert.equal(r?.todos.length, 5)
   // A file with the name clock, and a file with no types.
   const own = convert(`import { expect, it, vi } from 'vitest'
 const clock = 1
@@ -4256,22 +4253,45 @@ beforeEach(() => {
   s.mockRejectedValue(new Error('x'))
   s.mockImplementation(() => 1)
   s.mockReturnValueOnce(1)
+  s.mockReturnValueOnce({ a: 1 }).mockResolvedValueOnce(2)
+  s.mockImplementationOnce(() => 2).mockReturnValue(3)
+  vi.spyOn(o.a, 'b').mockReturnValueOnce(5).mockRejectedValueOnce(6)
+  vi.spyOn(o.a, 'b').mockReturnValueOnce(5).mockReturnValue(6)
+  make().mockReturnValueOnce(1)
   s.mockResolvedValue()
   const same = s.mockReturnValue(1)
+  s.mockReset()
 })
 it('a', () => {
   expect(s).not.toHaveBeenCalled()
 })
 `)
-  assert.deepEqual(r?.code.slice(4, 8), [
+  assert.deepEqual(r?.code.slice(4, 16), [
     '  s.impl = () => ({ a: 1 })',
     '  o.a.b.impl = async () => 2',
     "  s.impl = async () => { throw new Error('x') }",
     '  s.impl = () => 1',
+    // A `Once` call adds a function to `next` of the spy.
+    '  s.next.push(() => 1)',
+    '  s.next.push(() => ({ a: 1 }), async () => 2)',
+    '  s.next.push(() => 2)',
+    '  s.impl = () => 3',
+    "  spyOn(o.a, 'b').next.push(() => 5, async () => { throw 6 })",
+    // A new spy with a `Once` call and one more: not certain.
+    '  // TODO(ubq): A spy gets its implementation as an argument: spy(impl),',
+    '  // spyOn(object, key, impl). To change it later: s.impl = () => value.',
+    '  // For a different result in each call: spy.results(a, b), or for an',
   ])
-  for (const kept of ['  s.mockReturnValueOnce(1)', '  s.mockResolvedValue()', '  const same = s.mockReturnValue(1)'])
+  for (const kept of [
+    "  spyOn(o.a, 'b').mockReturnValueOnce(5).mockReturnValue(6)",
+    '  make().mockReturnValueOnce(1)',
+    '  s.mockResolvedValue()',
+    '  const same = s.mockReturnValue(1)',
+    // The reset of a spy in a file with `Once` calls.
+    '  s.next.length = 0',
+  ])
     assert(r?.code.includes(kept), kept)
-  assert.equal(r?.todos.length, 3)
+  assert.equal(r?.todos.length, 4)
 })
 
 test('vitest: vi.mock with a factory becomes a mock object of mockImport', () => {
