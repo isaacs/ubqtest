@@ -5492,3 +5492,51 @@ it('a', () => {
     ],
   )
 })
+
+test('a comparison with an import that has a matcher in a file of the run becomes a pattern comparison', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'old'))
+  writeFileSync(
+    join(p.dir, 'old/expected.ts'),
+    `import { expect } from 'vitest'
+export const ADDRESS = expect.stringMatching(/^::1$/)
+export function span(name: string) {
+  return expect.objectContaining({ name, id: expect.any(String) })
+}
+export const PLAIN = { a: 1 }
+`,
+  )
+  // A file that does not parse: the conversion of the file reports it.
+  writeFileSync(
+    join(p.dir, 'old/broken.ts'),
+    "import { expect } from 'vitest'\nimport { n } from './lib.js'\nexport const X = expect.any(\n",
+  )
+  writeFileSync(
+    join(p.dir, 'old/a.test.ts'),
+    `import { expect, it } from 'vitest'
+import { ADDRESS as IP, PLAIN, span } from './expected.js'
+import type { Kind } from './expected.js'
+import * as all from './expected.js'
+it('a', () => {
+  expect(read()).toEqual({ ip: IP })
+  expect(spans).toContainEqual(span('x'))
+  expect(read()).toEqual(PLAIN)
+  expect(read()).toEqual(all.ADDRESS)
+})
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'old/b.test.ts'),
+    "import { it } from 'vitest'\nimport { n } from './lib.js'\nit('a', () => {})\n",
+  )
+  p.ubq('convert', 'old')
+  assert.deepEqual(readFileSync(join(p.dir, 'old/a.test.ts'), 'utf8').split('\n').slice(4, 10), [
+    "test('a', () => {",
+    '  assert.matchOnly(read(), { ip: IP })',
+    "  assert(spans.some((item: unknown) => isMatchOnly(item, span('x'))))",
+    '  assert.deepEqual(read(), PLAIN)',
+    '  assert.deepEqual(read(), all.ADDRESS)',
+    '})',
+  ])
+})

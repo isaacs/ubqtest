@@ -762,6 +762,12 @@ Things to check by hand:
   `toHaveBeenCalledWith`, or `toHaveBeenLastCalledWith`. Each
   other use must be outside an `expect()` call, and each matcher
   of a function must be in a value that it returns.
+  An import of such a constant or function is a pattern too, if
+  the file that exports it is in the same run of `ubq convert`:
+  `expect(a).toEqual({ ip: ADDRESS })` becomes
+  `assert.matchOnly(a, { ip: ADDRESS })`. This is for a named
+  import from a relative path. Convert the helper files and the
+  test files in one run.
   A matcher outside an `expect()` call is a value for code that
   the command does not see: the argument of a helper
   (`runner.expect({ id: expect.any(String) })`), or a constant

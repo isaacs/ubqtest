@@ -314,3 +314,64 @@ export const restorePlan = (
   }
   return drop
 }
+
+/**
+ * For each file of the run: the names that it imports from a file
+ * of the run whose export with that name has a matcher of `expect`
+ * in its value, or in its function. Such a value is a pattern after
+ * the conversion.
+ */
+export const patternImports = (
+  sources: Map<string, string>,
+  parse: Parse,
+  children: Children,
+): Map<string, Set<string>> => {
+  const result = new Map<string, Set<string>>()
+  const matcher = (node: Node): boolean =>
+    (node.type === 'CallExpression' &&
+      (node.callee as Node).type === 'MemberExpression' &&
+      nameOf((node.callee as Node).object as Node) === 'expect') ||
+    children(node).some(matcher)
+  /** The exports with a matcher, for each file that has one. */
+  const exported = new Map<string, Set<string>>()
+  for (const [file, source] of sources) {
+    if (!/\bexport\b/.test(source) || !/\bexpect\./.test(source)) continue
+    let program: Node
+    try {
+      program = parse(source, file)
+    } catch {
+      // The conversion of the file reports the error.
+      continue
+    }
+    const names = new Set<string>()
+    for (const statement of program.body as unknown as Node[]) {
+      const declaration = statement.type === 'ExportNamedDeclaration' ? (statement.declaration as Node | null) : null
+      const found =
+        declaration?.type === 'FunctionDeclaration'
+          ? [declaration]
+          : declaration?.type === 'VariableDeclaration'
+            ? (declaration.declarations as Node[])
+            : []
+      for (const one of found) if (nameOf(one.id as Node) && matcher(one)) names.add(nameOf(one.id as Node)!)
+    }
+    if (names.size) exported.set(file, names)
+  }
+  if (!exported.size) return result
+  for (const [file, source] of sources) {
+    if (!/\bfrom\s+['"]\./.test(source)) continue
+    let program: Node
+    try {
+      program = parse(source, file)
+    } catch {
+      continue
+    }
+    for (const statement of program.body as unknown as Node[]) {
+      if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue
+      const names = exported.get(resolveImport(file, (statement.source as Node).value, sources) ?? '')
+      for (const one of names ? (statement.specifiers as Node[]) : [])
+        if (one.type === 'ImportSpecifier' && names!.has(nameOf(one.imported as Node)!))
+          result.set(file, (result.get(file) ?? new Set()).add(nameOf(one.local as Node)!))
+    }
+  }
+  return result
+}

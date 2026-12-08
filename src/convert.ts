@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
-import { restorePlan } from './convert-restore.ts'
+import { patternImports, restorePlan } from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
 import { gitIgnored } from './git.ts'
@@ -604,6 +604,8 @@ export const convertSource = (
   drop: Set<number> = new Set(),
   /** The tool of a file that imports no test tool, if the project or the command shows it. */
   globals?: GlobalsTool,
+  /** The imports of the file whose value is a pattern after the conversion: see patternImports. */
+  patterned: Set<string> = new Set(),
 ): Converted | undefined => {
   const program = parse(source, file)
   const text = (n: Node): string => source.slice(n.start, n.end)
@@ -1840,6 +1842,7 @@ export const convertSource = (
       findPatterns(child, within, node.type === 'VariableDeclaration' && node.kind === 'const')
   }
   findPatterns(program, program)
+  for (const name of patterned) constants.set(name, [program])
   // A row of a table of `each` with a matcher: the name of its place
   // is a pattern in the function, if each use of the name is in an
   // argument of a call that becomes a pattern.
@@ -4997,6 +5000,7 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
   const sources = new Map(files.map(path => [path, readFileSync(path, 'utf8')]))
   const before = tapBefore(root)
   const drop = restorePlan(sources, parse, children)
+  const patterned = patternImports(sources, parse, children)
   let changed = 0
   let todos = 0
   /** The count of `toEqual` calls that became `assert.deepEqual`. */
@@ -5054,6 +5058,7 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
           migrations.get(path),
           drop.get(path),
           found.length === 1 ? found[0] : undefined,
+          patterned.get(path),
         )
         if (result?.guess) {
           guessed.push(`${file} (${result.framework})`)

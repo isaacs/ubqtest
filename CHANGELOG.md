@@ -7,7 +7,9 @@
   has a failure.
 - `ubq convert` gives a matcher of `expect` outside an `expect()`
   call its form in a pattern, with a note: the argument of a
-  helper, or a constant that a helper gets.
+  helper, or a constant that a helper gets. A function that
+  returns a value with a matcher gives a pattern, also through
+  an import from a file of the same run.
 - `ubq convert` writes the ubq form for more vitest calls: a key
   with dots in `toHaveProperty`, more matchers, more `it.each`
   tables, a `Once` call on the line that makes a spy,
