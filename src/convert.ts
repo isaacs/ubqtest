@@ -1539,6 +1539,26 @@ export const convertSource = (
     if (node.type === 'UnaryExpression') return (node.argument as Node).type === 'Literal'
     return node.type === 'TemplateLiteral' || (node.type === 'Literal' && !node.regex) || nameOf(node) === 'undefined'
   }
+  /** `new RegExp(...)`. */
+  const newRegExp = (node: Node): boolean =>
+    node.type === 'NewExpression' && nameOf(node.callee as Node) === 'RegExp' && !declares('RegExp')
+  /**
+   * The value of a name, if the file has one declaration of the
+   * name, and it is a `const`. If not, the node.
+   */
+  const constantOf = (node: Node): Node => {
+    const name = nameOf(node)
+    if (!name || !/^\w+$/.test(name)) return node
+    if (source.match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length !== 1) return node
+    let found: Node | undefined
+    const find = (n: Node, constant: boolean): void => {
+      if (n.type === 'VariableDeclarator' && nameOf(n.id as Node) === name && constant) found = n.init as Node
+      else if (!found)
+        for (const child of children(n)) find(child, n.type === 'VariableDeclaration' && n.kind === 'const')
+    }
+    find(program, false)
+    return found ?? node
+  }
   /** True if the node has the name of `expect` in it. */
   const usesExpect = (node: Node): boolean => roleOf(node) === 'expect' || children(node).some(usesExpect)
   /**
@@ -2910,14 +2930,15 @@ export const convertSource = (
     }
     if (method === 'toMatch' && args[0] && promise !== 'rejects') {
       // A value can be text or a RegExp, and the two have different forms.
-      if (args[0].type !== 'Literal' && args[0].type !== 'TemplateLiteral') {
+      const value = constantOf(args[0])
+      if (value.type !== 'Literal' && value.type !== 'TemplateLiteral' && !newRegExp(value)) {
         todo(
           path,
           'toMatch takes text or a RegExp. For a RegExp: assert.match(value, pattern). For text: assert.contains(value, text).',
         )
         return undefined
       }
-      const regex = args[0].type === 'Literal' && (args[0] as { regex?: unknown }).regex
+      const regex = newRegExp(value) || (value.type === 'Literal' && (value as { regex?: unknown }).regex)
       // The arguments of a rule keep their order, so not `re.test(a)`.
       const rule = regex
         ? not

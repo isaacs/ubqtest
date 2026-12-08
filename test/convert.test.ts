@@ -4873,3 +4873,33 @@ it('a', async () => {
   assert.equal(r?.code.at(-2), '  await expect(p).rejects.toMatch(/b/)')
   assert.equal(r?.todos.length, 1)
 })
+
+test('vitest: toMatch with the name of a constant of the file', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+import { OTHER } from './other'
+const TEXT = 'b'
+let later = /b/
+it('a', () => {
+  const re = /b/i
+  const made = new RegExp('b')
+  expect(v).toMatch(re)
+  expect(v).not.toMatch(made)
+  expect(v).toMatch(TEXT)
+  expect(v).toMatch(new RegExp(TEXT))
+  expect(v).toMatch(OTHER)
+  expect(v).toMatch(later)
+})
+`)
+  const code = r?.code ?? []
+  assert.deepEqual(
+    code.slice(code.indexOf("  const made = new RegExp('b')") + 1, -1).filter(l => !l.includes('//')),
+    [
+      '  assert.match(v, re)',
+      '  assert(!v.match(made))',
+      '  assert.contains(v, TEXT)',
+      '  assert.match(v, new RegExp(TEXT))',
+      '  expect(v).toMatch(OTHER)',
+      '  expect(v).toMatch(later)',
+    ],
+  )
+})

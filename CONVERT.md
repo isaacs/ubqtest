@@ -802,6 +802,12 @@ Things to check by hand:
   them. A test with no assertion fails. If an assertion is in a
   callback, make the test wait for the callback: wrap it in a
   promise, await it, then assert on the values.
+- **`toMatch(name)`.** `toMatch` takes text or a RegExp, and the
+  two have different forms in ubq. For a name, the command reads
+  the value of a `const` of the file with that name: a RegExp
+  becomes `assert.match(a, name)`, and text becomes
+  `assert.contains(a, name)`. For an imported name or a `let`, a
+  TODO stays.
 - **`not.toThrow()`.** In a test with a different assertion,
   `ubq convert` makes `expect(() => f(x)).not.toThrow()` the call
   `f(x)`, and `expect(f).not.toThrow()` the call `f()`: the test
