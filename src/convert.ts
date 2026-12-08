@@ -3515,7 +3515,10 @@ export const convertSource = (
         }
       }
       const module = path.value
-      const namespace = [...namespaces].find(([, of]) => of === module)?.[0]
+      // `import type * as dep` is not a value: it stays.
+      const namespace = imports
+        .filter(n => n.importKind !== 'type' && moduleOf(n) === module && whole(n))
+        .map(n => local(specifiers(n).find(one => one.type === 'ImportNamespaceSpecifier')!))[0]
       const base = module
         .replace(/\.[cm]?[jt]sx?$/, '')
         .split(/[/:]/)

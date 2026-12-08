@@ -4756,6 +4756,17 @@ it('a', () => {
 `)
   assert.contains(typed?.code ?? [], 'const core = { ...coreReal, send: spy() }')
   assert.contains(typed?.code ?? [], '  assert.equal(run({} as typeof coreReal), core.send)')
+  // A namespace import of only the types is not the mock object.
+  const types = convert(`import { expect, it, vi } from 'vitest'
+import type * as Core from 'core'
+import { run } from '../src/run'
+vi.mock('core', async () => ({ ...(await vi.importActual<typeof Core>('core')), send: vi.fn() }))
+it('a', () => {
+  expect(run({} as typeof Core)).toBe(1)
+})
+`)
+  assert.contains(types?.code ?? [], "import type * as Core from 'core'")
+  assert.contains(types?.code ?? [], 'const coreMock = { send: spy() }')
   // A factory with only the real module.
   assert.contains(convert(source('', '{ ...actual }'))?.code ?? [], 'const core = { ...coreReal }')
   // A file that has the name of the real module, and a factory
