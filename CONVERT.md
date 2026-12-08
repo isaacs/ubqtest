@@ -815,7 +815,10 @@ Things to check by hand:
   command writes a TODO. Look at the value to see which one it
   has: `assert('a.b' in x)` for one key with a dot in its name,
   `assert('b' in x.a)` for a path. A key with no dot becomes
-  `assert(Reflect.has(Object(x), 'k'))`.
+  `assert(Reflect.has(Object(x), 'k'))`. With a value,
+  `toHaveProperty('k', value)` becomes
+  `assert.deepEqual(Object(x)['k'], value)`, and with `not`,
+  `assert(!isDeepEqual(Object(x)['k'], value))`.
 - **`toMatchInlineSnapshot(text)`.** ubq has no inline snapshot.
   For a string, `assert.equal(value, text)`. For another value,
   `assert.snapshot(value)`, then `ubq --update <file>`: check that

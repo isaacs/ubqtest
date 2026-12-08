@@ -316,7 +316,7 @@ describe('group', () => {
     '    assert.lessThanOrEqual(staff, 5)',
     '    assert(!(staff <= 5))',
     '    assert(!(Math.abs(staff - 5) < 0.005))',
-    "    assert(!(Reflect.has(Object(o), 'k')))",
+    "    assert(!Reflect.has(Object(o), 'k'))",
     ...todo(
       "toHaveProperty('a.b') passes for one key with the name 'a.b', and for the key b of the object at the key a. Look at the value to see which one it has. For one key with a dot in its name: assert('a.b' in x). For a path of keys: assert('b' in x.a). Use assert(!(...)) for not.",
       '    ',
@@ -4836,4 +4836,22 @@ it('a', () => {
   // A second value with the name.
   const twice = convert(source('const ID = 1'))?.code ?? []
   assert.contains(twice, 'const ID = expect.any(String)')
+})
+
+test('vitest: toHaveProperty with a value compares the value at the key', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(o).toHaveProperty('a', 1)
+  expect(o).not.toHaveProperty('a', { b: 1 })
+  expect(o).toHaveProperty('a')
+})
+`)
+  assert.deepEqual(r?.code.slice(1, 6), [
+    "test('a', () => {",
+    "  assert.deepEqual(Object(o)['a'], 1)",
+    "  assert(!isDeepEqual(Object(o)['a'], { b: 1 }))",
+    "  assert(Reflect.has(Object(o), 'a'))",
+    '})',
+  ])
+  assert.equal(r?.todos.length, 0)
 })

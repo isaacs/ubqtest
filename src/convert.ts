@@ -159,7 +159,8 @@ const MATCHERS: Record<string, Rule> = {
   toBeCloseTo: { 2: 'assert.close($0, $1)', 3: 'assert.close($0, $1, $2)' },
   // The same as `key in object`. The arguments keep their order.
   // `Object()`: the value can be undefined, and expect() took that.
-  toHaveProperty: { 2: 'assert(Reflect.has(Object($0), $1))' },
+  // With a value: the value at the key is deeply equal to it.
+  toHaveProperty: { 2: 'assert(Reflect.has(Object($0), $1))', 3: 'assert.deepEqual(Object($0)[$1], $2)' },
   toContainEqual: 'assert(<$0>.some(ITEM => isDeepEqual(ITEM, $1)))',
   toBeTypeOf: 'assert.equal(typeof <$0>, $1)',
   // jest-dom. An element that a query did not find is null.
@@ -192,6 +193,7 @@ const NOT_MATCHERS: Record<string, Rule> = {
   toBeFalsy: 'assert($0)',
   toHaveBeenCalled: 'assert.equal(<$0>.calls.length, 0)',
   toBeTypeOf: 'assert.notEqual(typeof <$0>, $1)',
+  toHaveProperty: { 2: 'assert(!Reflect.has(Object($0), $1))', 3: 'assert(!isDeepEqual(Object($0)[$1], $2))' },
   // Not `assert(!(a instanceof B))`: for a value of the type B, it
   // narrows the value to `never`.
   toBeInstanceOf: 'assert.equal(<$0> instanceof $1, false)',
