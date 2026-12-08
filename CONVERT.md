@@ -731,7 +731,8 @@ Things to check by hand:
   `expect.any(Object)` took `null`. An element of `any.arrayWith`
   matches as a pattern, so an object in it is partial: the
   command writes it only for elements that are plain values and
-  matchers. In a file with its own value `any`, the matchers
+  matchers. An element `expect.objectContaining(x)` becomes
+  `any.objectWith(x)`. In a file with its own value `any`, the matchers
   stay, with a TODO.
   In an exact comparison (`toEqual`, `toHaveBeenCalledWith`,
   `toHaveBeenLastCalledWith`, `toHaveBeenNthCalledWith`) with a
@@ -790,8 +791,6 @@ Things to check by hand:
   check: `expect.not`,
   and `arrayContaining` with an object that is not in
   `objectContaining`. Assert on that part by itself.
-  `arrayContaining([objectContaining(x)])` becomes
-  `any.arrayWith(any.objectWith(x))` for each `x`.
   `expect.stringMatching(/re/)` becomes the RegExp,
   `expect.stringMatching(value)` becomes `new RegExp(value)`, and
   `expect.fail('text')` becomes `assert.fail('text')`.
@@ -804,7 +803,8 @@ Things to check by hand:
   `isDeepEqual` gives true or false by the rules of
   `assert.deepEqual`. With a matcher in `b`, the command writes
   `isMatch`, or `isMatchOnly` for an object that is not in
-  `objectContaining`.
+  `objectContaining`, and for a constant or a function that gives
+  a pattern.
 - **`expect.arrayContaining` of literals.** The command writes
   `assert.contains(list, x)` for each literal, when `list` is a
   name or a path of names (`res.names`).
@@ -826,9 +826,10 @@ Things to check by hand:
   the table: `as [number, string][]`. A parameter with no type
   that the test does not read is `unknown` there. A row can have
   a matcher (`expect.any(URL)`): the name of its place is then a
-  pattern, if each use of the name in the test is the expected
-  value of `toEqual`, `toStrictEqual`, `toMatchObject`, or a
-  check of the arguments of a spy. With no types, a table of
+  pattern, if the test uses the name in the expected value of
+  `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`,
+  or a check of the arguments of a spy, and in no other place of
+  an `expect()` call. With no types, a table of
   plain values gets `as const`, and a table of rows with other
   values gets `satisfies [unknown, unknown][]`: each name of the
   loop then has the type of its place in the row. For each other form, the

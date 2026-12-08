@@ -85,8 +85,10 @@ difference from those tools removes a second way to do one thing:
 - `beforeEach` and `afterEach` are part of the test. They have its
   time limit, a fixture in them lasts until the test ends, and a
   failure in them fails the test. So fixtures need no new rule.
-- A hook takes one argument, and a second one throws. A `beforeAll`
-  hook has the `timeout` of its group, not a time limit of its own.
+- A hook takes a function, and an argument after it throws. A
+  `beforeAll` or an `afterAll` hook has the `timeout` of its group,
+  or its own limit as an option before the function: `beforeAll({
+  timeout: ms }, fn)`. That is the place of the options of `test`.
 - The function that a hook returns does not run. `cleanup(fn)` does
   that work.
 - An assertion in a hook does not count for the rule that a test
