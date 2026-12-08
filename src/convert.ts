@@ -3571,6 +3571,8 @@ export const convertSource = (
     const valueUse = new Set<string>()
     /** The places in a type where a spied namespace is the real module. */
     const realUses: Node[] = []
+    /** The spied namespaces that the file uses in an other way. */
+    const entire = new Set<string>()
     // False for a use of a namespace that a mock object cannot serve.
     const fits = (node: Node, parent?: Node): boolean => {
       if (node.type === 'ImportDeclaration') return true
@@ -3595,8 +3597,11 @@ export const convertSource = (
         const inType =
           (parent?.type === 'TSTypeQuery' && parent.exprName === node) ||
           (parent?.type === 'TSQualifiedName' && parent.left === node)
-        if (!inType || replaced.has(namespaces.get(name!)!)) return false
-        realUses.push(node)
+        if (replaced.has(namespaces.get(name!)!)) return false
+        if (inType) realUses.push(node)
+        // An other use of a spied namespace: the mock object has
+        // each real export too.
+        else entire.add(name!)
       }
       return children(node).every(child => fits(child, node))
     }
@@ -3680,12 +3685,16 @@ export const convertSource = (
 
     // --- The edits ---
     const lines: string[] = []
+    // A `;` after the new lines, if the code after `at` starts with
+    // `(` or `[`: with no `;`, that code is a call of the line.
+    const end = (at: number): string => (/^(\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*[([`]/.test(source.slice(at)) ? ';' : '')
     for (const [name, set] of spied) {
       mockObjects.add(name)
       const of = imports.find(n => specifiers(n).some(one => local(one) === name))!
       const one = specifiers(of).find(one => local(one) === name)!
       replace((one.local as Node).start, (one.local as Node).end, `${name}Real`)
-      lines.push(`const ${name} = { ${[...set].map(key => `${key}: spy(${name}Real.${key})`).join(', ')} }`)
+      const real = entire.has(name) ? `...${name}Real, ` : ''
+      lines.push(`const ${name} = { ${real}${[...set].map(key => `${key}: spy(${name}Real.${key})`).join(', ')} }`)
     }
     for (const [n, to] of changed) {
       if (to === undefined) removeLine(n)
@@ -3735,18 +3744,18 @@ export const convertSource = (
       mockCalls.set(call, properties)
       replace(statement.start, object.start, `const ${name} = `)
       const names = given.get(factory)
-      const tail = factory === lastFactory && lines.length ? `\n\n${lines.join('\n')}` : ''
+      const tail = factory === lastFactory && lines.length ? `\n\n${lines.join('\n')}${end(statement.end)}` : ''
       replace(object.end, statement.end, (names ? `\n${names}` : '') + tail)
     }
     for (const subject of subjects) {
       const kept = types(subject)
       if (subject === lastImport && !lastFactory)
-        replace(subject.start, subject.end, [...(kept ? [kept] : []), ...lines].join('\n'))
+        replace(subject.start, subject.end, [...(kept ? [kept] : []), ...lines].join('\n') + end(subject.end))
       else if (kept) replace(subject.start, subject.end, kept)
       else removeLine(subject)
     }
     if (!lastFactory && !subjects.includes(lastImport) && lines.length)
-      edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${lines.join('\n')}` })
+      edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${lines.join('\n')}${end(lastImport.end)}` })
     used.add('mockImport')
     if (spied.length) used.add('spy')
   }

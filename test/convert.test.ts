@@ -4193,13 +4193,29 @@ it('a', () => {
     "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
   ])
   assert(lastTyped?.code.includes('  assert.equal(read({} as Kind, {} as typeof depReal), 1)'))
+  // A key with no spy, and a different use of the namespace: the
+  // mock object has each real export too.
+  for (const use of ['read(dep.save)', 'read(dep)']) {
+    const entire = convert(`import { expect, it, vi } from 'vitest'
+import { read } from '../src/a'
+import * as dep from '../src/dep'
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(${use}).toBe(1)
+})
+`)
+    assert.deepEqual(entire?.code.slice(1, 5), [
+      "import * as depReal from '../src/dep'",
+      '',
+      'const dep = { ...depReal, load: spy(depReal.load) }',
+      "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
+    ])
+  }
   // The spy stays, with a TODO: a name of a project module that is
-  // a type, a key with no spy, a different use of the namespace, a
-  // second import of the mocked module, and no module under test.
+  // a type, a second import of the mocked module, and no module
+  // under test.
   for (const [imports, use] of [
     ["import { read, Kind } from '../src/a'", 'read(Kind, {} as Kind)'],
-    ["import { read } from '../src/a'", 'read(dep.save)'],
-    ["import { read } from '../src/a'", 'read(dep)'],
     ["import { read } from '../src/a'\nimport { save } from '../src/dep'", 'read(save)'],
     ["import { read } from 'a'", 'read()'],
     ["import a, * as all from '../src/a'", 'a(all.b)'],
@@ -4627,6 +4643,52 @@ it('a', async () => {
   kept("vi.mock('pkg', () => ({ a: vi.fn() }))\nconst x = await import(name)")
   // An import at the top level before the mock objects.
   kept("const x = await import('../src/x')\nvi.mock('pkg', () => ({ a: vi.fn() }))")
+  // A key that the factory does not have, of a replaced namespace.
+  kept("import * as pkg from 'pkg'\nvi.mock('pkg', () => ({ a: vi.fn() }))\nconst x = pkg.other")
   // A file with a require call.
   kept("vi.mock('pkg', () => ({ a: vi.fn() }))\nconst x = require('../src/x')")
+})
+
+test('vitest: the mockImport line ends with a semicolon before code that starts with a parenthesis', () => {
+  const lines = (source: string): string[] => convert(source)?.code ?? []
+  const spied = lines(`import { expect, it, vi } from 'vitest'
+import * as dep from '../src/dep'
+import { read } from '../src/a'
+
+// The next statement starts with a parenthesis.
+(globalThis as { x?: number }).x = 1
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(read()).toBe(1)
+})
+`)
+  assert.contains(
+    spied,
+    "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]]);",
+  )
+  const factory = lines(`import { expect, it, vi } from 'vitest'
+import { read } from '../src/a'
+vi.mock('../src/dep', () => ({ load: vi.fn() }));
+[1].forEach(n => n)
+it('a', () => {
+  expect(read()).toBe(1)
+})
+`)
+  assert.contains(
+    factory,
+    "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), depMock]]);",
+  )
+  const last = lines(`import { expect, it, vi } from 'vitest'
+import { read } from '../src/a';
+import * as dep from '../src/dep';
+(globalThis as { x?: number }).x = 1
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(read()).toBe(1)
+})
+`)
+  assert.contains(
+    last,
+    "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]]);",
+  )
 })

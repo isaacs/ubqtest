@@ -1,5 +1,8 @@
 # Change Log
 
+- `ubq convert` makes the mock object of a spied namespace also
+  when the file uses other exports of the namespace. The object
+  then has each real export: `{ ...depReal, load: spy(...) }`.
 - `ubq convert` changes a dynamic import of a project module, in a
   file with `vi.mock` factories or spies on a namespace, to a call
   of `mockImport` with the mock objects. In a `vi.mock` factory,
