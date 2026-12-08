@@ -1785,6 +1785,41 @@ export const convertSource = (
       !/useFakeTimers/.test(source)
     )
   }
+  /**
+   * `await vi.waitFor(() => expect(a).toHaveLength(1))`, with the
+   * limits of `untilTruthy`: the value that the function of
+   * `assert.eventually` gives, as the text after the subject, and
+   * the pattern. Undefined for each other check.
+   */
+  const untilCheck = (node: Node, path: Node[]): { subject: Node; value: string; pattern: string } | undefined => {
+    if (!untilTruthy(node, path)) return undefined
+    const fn = (node.arguments as Node[])[0]!
+    let check = fn.body as Node
+    if (check.type === 'BlockStatement') {
+      const lines = check.body as Node[]
+      if (lines.length !== 1 || lines[0]!.type !== 'ExpressionStatement') return undefined
+      check = lines[0]!.expression as Node
+    }
+    const callee = check.type === 'CallExpression' ? (check.callee as Node) : undefined
+    const base = callee?.type === 'MemberExpression' && !callee.computed ? (callee.object as Node) : undefined
+    if (base?.type !== 'CallExpression' || roleOf(base.callee as Node) !== 'expect') return undefined
+    const [subject, more] = base.arguments as Node[]
+    const [target, extra] = check.arguments as Node[]
+    if (!subject || more || extra || !SIMPLE.has(subject.type) || realImport(subject)) return undefined
+    // A number, text, or a path of names: the pattern has no call.
+    const plain = !!target && ((target.type === 'Literal' && !target.regex) || plainPath(target))
+    const method = nameOf(callee!.property as Node)
+    // The parameter of a function in a pattern has the type unknown,
+    // so a comparison is in the value, and the pattern is true.
+    if (method === 'toHaveBeenCalled' && !target) return { subject, value: '.calls.length > 0', pattern: 'true' }
+    if (!plain) return undefined
+    const pattern = text(target)
+    if (method === 'toHaveLength') return { subject, value: '.length', pattern }
+    if (method === 'toHaveBeenCalledTimes') return { subject, value: '.calls.length', pattern }
+    if (method === 'toBe' && target.type === 'Literal') return { subject, value: '', pattern }
+    if (method === 'toBeGreaterThan') return { subject, value: ` > ${pattern}`, pattern: 'true' }
+    return undefined
+  }
   const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
     const value = (node.arguments as Node[])[0]!
     const wrap = implOf(node, method)
@@ -2578,6 +2613,13 @@ export const convertSource = (
         replace(node.start, node.end, 'spy.clear()')
         used.add('spy')
         changes++
+      } else if (method === 'waitFor' && untilCheck(node, path)) {
+        const { subject, value, pattern } = untilCheck(node, path)!
+        replace(node.start, subject.start, 'assert.eventually(() => ')
+        replace(subject.end, node.end, `${value}, ${pattern})`)
+        used.add('assert')
+        changes++
+        return [subject]
       } else if (method === 'waitUntil' && untilTruthy(node, path)) {
         replace(callee.start, callee.end, 'assert.eventually')
         replace(args[0]!.end, node.end, ', value => !!value)')

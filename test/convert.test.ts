@@ -5064,3 +5064,53 @@ it('a', () => {
     ],
   )
 })
+
+test('vitest: waitFor with one check of a value becomes assert.eventually', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', async () => {
+  const s = vi.fn()
+  await vi.waitFor(() => expect(sent.length).toBeGreaterThan(count))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  await vi.waitFor(() => {
+    expect(s).toHaveBeenCalledTimes(2)
+  })
+  await vi.waitFor(() => expect(s).toHaveBeenCalled(), { timeout: 500 })
+  await vi.waitFor(() => expect(state.done).toBe(true))
+  await vi.waitFor(() => expect(a).toEqual({ a: 1 }))
+  await vi.waitFor(() => expect(f()).toHaveLength(1))
+  await vi.waitFor(() => expect(a).toEqual(1))
+  await vi.waitFor(() => expect(a + b).toBe(1))
+  await vi.waitFor(() => expect(sent).toHaveLength(1), 5000)
+  await vi.waitFor(() => expect(sent).toHaveLength(f()))
+  await vi.waitFor(() => {
+    expect(sent).toHaveLength(1)
+    expect(sent).toHaveLength(1)
+  })
+  await vi.waitFor(() => sent)
+})
+`)
+  assert.deepEqual(
+    r?.code.slice(4, -1).filter(line => !line.includes('//')),
+    [
+      '  await assert.eventually(() => sent.length > count, true)',
+      '  await assert.eventually(() => sent.length, 1)',
+      '  await assert.eventually(() => s.calls.length, 2)',
+      '  await assert.eventually(() => s.calls.length > 0, true)',
+      '  await assert.eventually(() => state.done, true)',
+      // A different check, a subject that is not one value, a long
+      // time limit, a value with a call, and two checks: the call
+      // stays.
+      '  await vi.waitFor(() => assert.deepEqual(a, { a: 1 }))',
+      '  await assert.eventually(() => f().length, 1)',
+      '  await vi.waitFor(() => assert.deepEqual(a, 1))',
+      '  await vi.waitFor(() => assert.equal(a + b, 1))',
+      '  await vi.waitFor(() => assert.equal(sent.length, 1), 5000)',
+      '  await vi.waitFor(() => assert.equal(sent.length, f()))',
+      '  await vi.waitFor(() => {',
+      '    assert.equal(sent.length, 1)',
+      '    assert.equal(sent.length, 1)',
+      '  })',
+      '  await vi.waitFor(() => sent)',
+    ],
+  )
+})

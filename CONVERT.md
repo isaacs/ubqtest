@@ -1088,7 +1088,13 @@ Things to check by hand:
   the statement `await vi.waitUntil(fn)` to `await
   assert.eventually(fn, value => !!value)`, in a file with no fake
   timers, if the time limit is 2000 ms at most: that is the limit
-  of `assert.eventually`. For the other forms, it writes a TODO.
+  of `assert.eventually`. With the same limits, it changes
+  `await vi.waitFor(fn)` if the function has one check of a value:
+  `toHaveLength(n)`, `toHaveBeenCalledTimes(n)`,
+  `toHaveBeenCalled()`, `toBe(literal)`, or `toBeGreaterThan(n)`.
+  `await vi.waitFor(() => expect(list).toHaveLength(1))` becomes
+  `await assert.eventually(() => list.length, 1)`. For the other
+  forms, it writes a TODO.
 - **`vi.resetModules()` with a dynamic import.** `await
   mockImport(() => import('../src/a.ts'), [])` gives a new
   instance of the module. A module that it imports is new too
