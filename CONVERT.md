@@ -1073,7 +1073,8 @@ Things to check by hand:
   statement `s.mockClear()` to
   `s.calls.length = 0`. It changes `s.mockReset()` to that and
   `s.impl = undefined`, for a spy that the file makes with no
-  implementation: `const s = vi.fn()`. For the others, it writes
+  implementation: `const s = vi.fn()`, as the only declaration of
+  the name or in a block around the call. For the others, it writes
   a TODO. `spy.clear()` does not change `impl` or `next`: after
   `vi.resetAllMocks()`, set them for each spy that a test changed.
   A spy that a test makes is new in each test: delete the call. A

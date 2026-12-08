@@ -5180,3 +5180,27 @@ it.each([['x', f, 1]])('b %s', (name, run: () => number, n: number) => {
     '})',
   ])
 })
+
+test('vitest: mockReset of a spy that more than one test declares', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', () => {
+  const s = vi.fn()
+  s()
+  s.mockReset()
+  expect(s).not.toHaveBeenCalled()
+})
+it('b', () => {
+  const s = vi.fn(() => 1)
+  s.mockReset()
+  expect(s).not.toHaveBeenCalled()
+})
+it('c', () => {
+  let s = vi.fn()
+  s.mockReset()
+  expect(s).not.toHaveBeenCalled()
+})
+`)
+  assert.deepEqual(r?.code.slice(2, 6), ['  const s = spy()', '  s()', '  s.calls.length = 0', '  s.impl = undefined'])
+  // A spy with an implementation, or a name that can change, stays.
+  assert.equal(r?.code.filter(line => line === '  s.mockReset()').length, 2)
+})

@@ -1793,6 +1793,29 @@ export const convertSource = (
     return (plain = new Set([...count].filter(([, is]) => is).map(([name]) => name)))
   }
   /**
+   * True if the name is a spy with no implementation: the only
+   * declaration of the name in the file, or a `const` of a block
+   * around the code.
+   */
+  const plainSpy = (name: string | undefined, path: Node[]): boolean => {
+    if (name === undefined) return false
+    const near = path
+      .toReversed()
+      .flatMap(block => (Array.isArray(block.body) ? (block.body as Node[]) : []))
+      .filter(line => line.type === 'VariableDeclaration')
+      .find(line => (line.declarations as Node[]).some(one => nameOf(one.id as Node) === name))
+    const init = (near?.declarations as Node[] | undefined)?.find(one => nameOf(one.id as Node) === name)?.init as
+      | Node
+      | undefined
+    return (
+      plainSpies().has(name) ||
+      (near?.kind === 'const' &&
+        init?.type === 'CallExpression' &&
+        makes(init) === 'spy' &&
+        !(init.arguments as Node[]).length)
+    )
+  }
+  /**
    * True for `await vi.waitUntil(fn)` as a statement, with a time
    * limit of 2000 ms at most, in a file with no fake timers:
    * `assert.eventually` then waits for the same thing. With fake
@@ -2792,7 +2815,7 @@ export const convertSource = (
         const spied = uncast(object)
         const clear = method === 'mockClear' && !args.length
         // `s.mockReset()` of a spy with no implementation.
-        const reset = method === 'mockReset' && !args.length && plainSpies().has(nameOf(spied)!)
+        const reset = method === 'mockReset' && !args.length && plainSpy(nameOf(spied), path)
         if ((clear || reset) && named(spied)) {
           // From the start of the call: a cast has a `(` before it.
           if (spied !== object) replace(node.start, spied.start, '')
