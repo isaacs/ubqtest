@@ -1,5 +1,7 @@
 # Change Log
 
+- `ubq convert` changes `s.mockReset()` of a spy with no
+  implementation to `s.calls.length = 0` and `s.impl = undefined`.
 - `ubq convert` changes an `it.each` table to a `for` loop also
   when a value that the name uses is not a literal. The index of
   the row is in the name in place of that value.

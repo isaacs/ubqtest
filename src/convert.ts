@@ -1593,6 +1593,30 @@ export const convertSource = (
     // `() => {}` with an object in it is a block, also for `{} as T`.
     return method !== 'mockImplementation' && source[value.start] === '{' && !wrap[1] ? [wrap[0] + '(', ')'] : wrap
   }
+  /**
+   * The names that the file declares one time, as a spy with no
+   * implementation: `const s = vi.fn()`.
+   */
+  let plain: Set<string> | undefined
+  const plainSpies = (): Set<string> => {
+    if (plain) return plain
+    const count = new Map<string, boolean>()
+    const find = (node: Node): void => {
+      const name = node.type === 'VariableDeclarator' ? nameOf(node.id as Node) : undefined
+      const init = node.init as Node | undefined
+      if (name !== undefined)
+        count.set(
+          name,
+          !count.has(name) &&
+            init?.type === 'CallExpression' &&
+            makes(init) === 'spy' &&
+            !(init.arguments as Node[]).length,
+        )
+      children(node).forEach(find)
+    }
+    find(program)
+    return (plain = new Set([...count].filter(([, is]) => is).map(([name]) => name)))
+  }
   const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
     const value = (node.arguments as Node[])[0]!
     const wrap = implOf(node, method)
@@ -2454,16 +2478,20 @@ export const convertSource = (
       if (base.type === 'Identifier' && path.at(-2)?.type === 'ExpressionStatement' && !realImport(spied)) {
         const wrap = implOf(node, method)
         const clear = method === 'mockClear' && !args.length
-        if (clear || wrap) {
+        // `s.mockReset()` of a spy with no implementation.
+        const reset = method === 'mockReset' && !args.length && plainSpies().has(nameOf(spied)!)
+        if (clear || reset || wrap) {
           // From the start of the call: a cast has a `(` before it.
           if (spied !== object) replace(node.start, spied.start, '')
-          if (clear) replace(spied.end, node.end, '.calls.length = 0')
+          if (reset)
+            replace(spied.end, node.end, `.calls.length = 0\n${indentAt(node.start)}${nameOf(spied)!}.impl = undefined`)
+          else if (clear) replace(spied.end, node.end, '.calls.length = 0')
           else {
             replace(spied.end, args[0]!.start, `.impl = ${wrap![0]}`)
             replace(args[0]!.end, node.end, wrap![1])
           }
           changes++
-          return clear ? [spied] : [spied, args[0]!]
+          return clear || reset ? [spied] : [spied, args[0]!]
         }
       }
       if (method !== 'mockRestore') {

@@ -979,7 +979,10 @@ Things to check by hand:
   a value below 0.
 - **`vi.clearAllMocks()`, `vi.resetAllMocks()`, `mockReset()`.**
   `ubq convert` changes the statement `s.mockClear()` to
-  `s.calls.length = 0`. For the others, it writes a TODO.
+  `s.calls.length = 0`. It changes `s.mockReset()` to that and
+  `s.impl = undefined`, for a spy that the file makes with no
+  implementation: `const s = vi.fn()`. For the others, it writes
+  a TODO.
   A spy that a test makes is new in each test: delete the call. A
   spy at the top level of the file keeps its calls from test to
   test: make it in the test or in a `beforeEach` hook. To forget the

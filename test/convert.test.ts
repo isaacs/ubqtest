@@ -4224,19 +4224,26 @@ it('a', () => {
 test('vitest: mockClear as a statement forgets the calls', () => {
   const r = convert(`import { beforeEach, expect, it, vi } from 'vitest'
 const o = { a: { b: vi.fn() } }
+const s = vi.fn()
+const made = vi.fn(() => 1)
 beforeEach(() => {
   o.a.b.mockClear()
   o.a.b.mockReset()
   const same = o.a.b.mockClear()
+  s.mockReset()
+  made.mockReset()
 })
 it('a', () => {
   expect(o.a.b).not.toHaveBeenCalled()
 })
 `)
-  assert.deepEqual(r?.code.slice(3, 4), ['  o.a.b.calls.length = 0'])
+  assert.deepEqual(r?.code.slice(5, 6), ['  o.a.b.calls.length = 0'])
+  // A spy with no implementation has none after the reset.
+  assert(r?.code.join('\n').includes('  s.calls.length = 0\n  s.impl = undefined\n'))
+  assert(r?.code.includes('  made.mockReset()'))
   assert(r?.code.includes('  o.a.b.mockReset()'))
   assert(r?.code.includes('  const same = o.a.b.mockClear()'))
-  assert.equal(r?.todos.length, 2)
+  assert.equal(r?.todos.length, 3)
 })
 
 test('vitest: an implementation on a later line becomes an assignment to impl', () => {
