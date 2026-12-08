@@ -778,9 +778,8 @@ expect(fn).toHaveBeenCalledWith('a')
     "test('b', () => {",
     "  assert(fn.calls.some(call => isDeepEqual(call.args, ['a'])))",
     '})',
-    // Not in the arguments of a matcher.
-    ...todoComment('', MATCHER).trimEnd().split('\n'),
-    "const part = expect.stringContaining('x')",
+    // Outside an expect() call, with no use that the file shows.
+    'const part = /x/',
     // Code that is in no function: the checks of the whole file count.
     "assert(fn.calls.some(call => isDeepEqual(call.args, ['a'])))",
   ])
@@ -1374,6 +1373,39 @@ it.skip('b', () => {})
       'note: other than toEqual, this command makes only the changes that are correct in each case. A TODO can be easy to do by hand: the command leaves it if the change is not safe for each program that has that form.',
     ],
   )
+})
+
+test('the report counts the matchers outside an expect() call that got the form of a pattern', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'old'))
+  for (const name of ['a', 'b', 'c', 'd', 'e', 'f'])
+    writeFileSync(
+      join(p.dir, `old/${name}.test.ts`),
+      `import { expect, it } from 'vitest'
+import { check } from './check.ts'
+it('a', () => {
+  check({ id: expect.any(String), at: expect.anything() })
+  expect(1).toEqual(1)
+})
+it.skip('b', () => {})
+`,
+    )
+  assert.deepEqual(
+    p
+      .ubq('convert', '--dry', 'old')
+      .out.split('\n')
+      .filter(line => line.startsWith('note:'))
+      .map(line => line.replace(/^(note: 6 toEqual calls) .*/, '$1')),
+    [
+      'note: 6 toEqual calls',
+      'note: 12 matchers of expect outside an expect() call got the form of a pattern, in old/a.test.ts, old/b.test.ts, old/c.test.ts, old/d.test.ts, old/e.test.ts, and 1 more. A pattern is correct in assert.match and in assert.matchOnly: the code that gets the value must compare with one of them. assert.deepEqual fails for a pattern, with a hint. For a typed parameter that gets the value, use the type Pattern<T> of ubqtest.',
+      'note: other than toEqual and the matchers outside expect(), this command makes only the changes that are correct in each case. A TODO can be easy to do by hand: the command leaves it if the change is not safe for each program that has that form.',
+    ],
+  )
+  // Five files at most: each name is in the note.
+  rmSync(join(p.dir, 'old/f.test.ts'))
+  assert.contains(p.ubq('convert', '--dry', 'old').out, 'old/d.test.ts, old/e.test.ts. A pattern is correct')
 })
 
 test('the report names the files that still name the old tool, and the command of the formatter', () => {
@@ -5310,4 +5342,57 @@ it('a', () => {
     '  assert.equal(1, 1)',
     '})',
   ])
+})
+
+test('vitest: a matcher outside an expect() call gets its form in a pattern', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+import { check, run } from './helper'
+export const ADDRESS = expect.stringMatching(/^::1$/)
+const EXPECTED = {
+  frames: expect.arrayContaining([expect.objectContaining({ fn: 'one', n: expect.any(Number) })]),
+}
+const SEEN = { id: expect.any(String) }
+it('a', async () => {
+  await run().expect({
+    event: {
+      id: expect.any(String),
+      at: expect.anything(),
+      trace: expect.objectContaining({ key: 'k', text: expect.stringContaining('a.b') }),
+      name: expect.stringMatching(name),
+      list: expect.arrayContaining(list),
+    },
+  })
+  check(EXPECTED, ADDRESS)
+  expect(read().id).toBe(SEEN.id)
+})
+`)
+  assert.deepEqual(r?.code.slice(0, 7), [
+    "import { any, assert, test } from 'ubqtest'",
+    "import { expect } from 'vitest'",
+    "import { check, run } from './helper'",
+    'export const ADDRESS = /^::1$/',
+    'const EXPECTED = {',
+    "  frames: any.arrayWith(any.objectWith({ fn: 'one', n: any.number })),",
+    '}',
+  ])
+  // The file shows the comparison of SEEN, and it is not a pattern.
+  assert.contains(r?.code, 'const SEEN = { id: expect.any(String) }')
+  assert.deepEqual(r?.code.slice(-12), [
+    '  await run().expect({',
+    '    event: {',
+    '      id: any.string,',
+    '      at: any.defined,',
+    "      trace: any.objectWith({ key: 'k', text: /a\\.b/ }),",
+    '      name: new RegExp(name),',
+    // No rule: the list is not an array literal.
+    '      list: expect.arrayContaining(list),',
+    '    },',
+    '  })',
+    '  check(EXPECTED, ADDRESS)',
+    '  assert.equal(read().id, SEEN.id)',
+    '})',
+  ])
+  assert.equal(r?.matchers, 9)
+  // One TODO, for the matcher with no rule and for SEEN.
+  assert.equal(r?.todos.length, 2)
 })

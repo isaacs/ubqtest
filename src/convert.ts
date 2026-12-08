@@ -45,6 +45,11 @@ export interface Converted {
   todos: { line: number; text: string }[]
   /** The count of `toEqual` calls that became `assert.deepEqual`. */
   toEqual: number
+  /**
+   * The count of matchers of `expect` outside an `expect()` call that
+   * became their form in a pattern.
+   */
+  matchers: number
   /** True if the tool is a guess from the text of a file that imports no test tool. */
   guess?: boolean
   /**
@@ -613,6 +618,7 @@ export const convertSource = (
   const todos = new Map<number, Set<string>>()
   let changes = 0
   let toEqual = 0
+  let matchers = 0
   let framework: string | undefined
   /** True if the tool is only what the text of the file suggests. */
   let guess = false
@@ -1687,6 +1693,40 @@ export const convertSource = (
     if (found === 'matchOnly') onlyPatterns.add(node)
     return found
   }
+  /** True for a call on `expect(value)`: `expect(value).toBe(1)`. */
+  const expectCall = (node: Node): boolean => {
+    let callee = node.callee as Node
+    let calls = 0
+    while (callee.type === 'MemberExpression' || callee.type === 'CallExpression') {
+      if (callee.type === 'CallExpression') calls++
+      callee = (callee.type === 'MemberExpression' ? callee.object : callee.callee) as Node
+    }
+    return calls > 0 && roleOf(callee) === 'expect'
+  }
+  /** The names with a use in an `expect()` call, or in a call on one. */
+  let checked: Set<string> | undefined
+  /**
+   * True if the file shows the comparison that gets the value of a
+   * matcher: the matcher is in an `expect()` call or in a table of
+   * `each`, or its declaration has a name that such a call uses.
+   */
+  const seenUse = (path: Node[]): boolean => {
+    if (!checked) {
+      checked = new Set()
+      const find = (node: Node, inExpect: boolean): void => {
+        if (inExpect && node.type === 'Identifier') checked!.add(nameOf(node)!)
+        for (const child of children(node))
+          find(child, inExpect || (node.type === 'CallExpression' && expectCall(node)))
+      }
+      find(program, false)
+    }
+    return path.some(
+      n =>
+        (n.type === 'CallExpression' &&
+          (expectCall(n) || nameOf(((n.callee as Node).property ?? n.callee) as Node) === 'each')) ||
+        (n.type === 'VariableDeclarator' && checked!.has(nameOf(n.id as Node)!)),
+    )
+  }
   /** The function that gives true or false for a kind of pattern. */
   const IS = { match: 'isMatch', matchOnly: 'isMatchOnly' } as const
 
@@ -2637,15 +2677,21 @@ export const convertSource = (
     if (owner === 'expect') {
       // expect.any(Number), expect.stringContaining('text')
       const first = args[0]
+      // A matcher outside an expect() call is a value for a pattern
+      // of code that the command does not see. It gets the form
+      // that is correct in assert.match and in assert.matchOnly.
+      const free = !inPattern(path) && !seenUse(path)
+      const pattern = free || inPattern(path)
       if (method === 'fail' && args.length < 2) {
         used.add('assert')
         return rewrite(node, args.length ? 'assert.fail($0)' : "assert.fail('fail')", args)
       }
       // A RegExp does the work of stringMatching with a RegExp.
-      if (method === 'stringMatching' && args.length === 1 && first!.regex && !negated && inPattern(path)) {
+      if (method === 'stringMatching' && args.length === 1 && first!.regex && !negated && pattern) {
         replace(node.start, first!.start, '')
         replace(first!.end, node.end, '')
         changes++
+        if (free) matchers++
         return []
       }
       if (
@@ -2654,19 +2700,21 @@ export const convertSource = (
         first?.type === 'Literal' &&
         typeof first.value === 'string' &&
         !negated &&
-        inPattern(path)
+        pattern
       ) {
         replace(node.start, first.start, '')
         messageRegExp(first)
         replace(first.end, node.end, '')
         changes++
+        if (free) matchers++
         return []
       }
       // `new RegExp(value)` is the RegExp of stringMatching for text
       // and for a RegExp.
-      if (method === 'stringMatching' && args.length === 1 && !negated && exactPattern(node) && inPattern(path)) {
+      if (method === 'stringMatching' && args.length === 1 && !negated && exactPattern(node) && pattern) {
         replace(node.start, first!.start, 'new RegExp(')
         changes++
+        if (free) matchers++
         return [first!]
       }
       // In a pattern with no other keys, any.objectWith permits them.
@@ -2676,18 +2724,20 @@ export const convertSource = (
         first &&
         first.type !== 'SpreadElement' &&
         args.length === 1 &&
-        onlyPatterns.has(path.findLast(n => patterns.has(n))!) &&
-        // An element of any.arrayWith is partial.
-        !path
-          .slice(
-            path.findLastIndex(n => patterns.has(n)),
-            -1,
-          )
-          .some(n => matcherOf(n)?.name === 'arrayContaining')
+        ((free && !ownAny) ||
+          (onlyPatterns.has(path.findLast(n => patterns.has(n))!) &&
+            // An element of any.arrayWith is partial.
+            !path
+              .slice(
+                path.findLastIndex(n => patterns.has(n)),
+                -1,
+              )
+              .some(n => matcherOf(n)?.name === 'arrayContaining')))
       ) {
         replace(node.start, first.start, 'any.objectWith(')
         used.add('any')
         changes++
+        if (free) matchers++
         return [first]
       }
       // A partial object does the work of objectContaining.
@@ -2710,7 +2760,16 @@ export const convertSource = (
                 ? 'any.array'
                 : `any.instanceOf(${kind})`
       // expect.arrayContaining([a, b]) is any.arrayWith(a, b).
-      if (method === 'arrayContaining' && !negated && !ownAny && exactPattern(node) && inPattern(path)) {
+      if (
+        method === 'arrayContaining' &&
+        !negated &&
+        !ownAny &&
+        first?.type === 'ArrayExpression' &&
+        (free
+          ? !(first.elements as (Node | null)[]).some(e => !e || e.type === 'SpreadElement')
+          : exactPattern(node)) &&
+        pattern
+      ) {
         const elements = first!.elements as Node[]
         if (elements.length) {
           replace(node.start, elements[0]!.start, 'any.arrayWith(')
@@ -2718,6 +2777,7 @@ export const convertSource = (
         } else replace(node.start, node.end, 'any.array')
         used.add('any')
         changes++
+        if (free) matchers++
         return elements
       }
       // The expected value of assert.throws is not a pattern at
@@ -2726,12 +2786,12 @@ export const convertSource = (
         check &&
         !ownAny &&
         !negated &&
-        (path.at(-2)!.type !== 'CallExpression' || patterns.has(path.at(-2)!)) &&
-        inPattern(path)
+        (free || ((path.at(-2)!.type !== 'CallExpression' || patterns.has(path.at(-2)!)) && inPattern(path)))
       ) {
         replace(node.start, node.end, check)
         used.add('any')
         changes++
+        if (free) matchers++
         return []
       }
       todo(path, method === 'assertions' || method === 'hasAssertions' ? TODO.assertions : TODO.matcher)
@@ -4635,6 +4695,7 @@ export const convertSource = (
     changes: changes + removed.length,
     todos: found,
     toEqual,
+    matchers,
     ...(dom && { dom }),
     ...(guess && { guess }),
   }
@@ -4871,6 +4932,9 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
   let todos = 0
   /** The count of `toEqual` calls that became `assert.deepEqual`. */
   let toEqual = 0
+  /** The files with a matcher outside an `expect()` call that became a pattern, and the count of such matchers. */
+  const free: string[] = []
+  let matchers = 0
   /** Files that use no test tool that this command knows. */
   const unknown: string[] = []
   /** The text of each hint of the report, in the order of its first place. */
@@ -4907,6 +4971,7 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
         changes: 0,
         todos: [{ line: 1, text: TODO.before }],
         toEqual: 0,
+        matchers: 0,
       }
     } else
       try {
@@ -4944,6 +5009,8 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
     changed++
     todos += result.todos.length
     toEqual += result.toEqual
+    matchers += result.matchers
+    if (result.matchers) free.push(file)
     written.push(file)
     if (!dry) writeFileSync(path, result.code)
     // A file with no tests is a helper. Its name is not a problem.
@@ -5151,10 +5218,14 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
     out(
       counted`note: ${toEqual} toEqual call|calls became assert.deepEqual. assert.deepEqual fails for a key with the value undefined that the expected value does not have, and toEqual passes. The failure has a hint.`,
     )
+  if (matchers)
+    out(
+      counted`note: ${matchers} matcher|matchers of expect outside an expect() call got the form of a pattern, in ${free.slice(0, 5).join(', ')}${free.length > 5 ? `, and ${free.length - 5} more` : ''}. A pattern is correct in assert.match and in assert.matchOnly: the code that gets the value must compare with one of them. assert.deepEqual fails for a pattern, with a hint. For a typed parameter that gets the value, use the type Pattern<T> of ubqtest.`,
+    )
   // A TODO can look easy. The reader must know why it is there.
   if (todos)
     out(
-      `note: ${toEqual ? 'other than toEqual, this' : 'this'} command makes only the changes that are correct in each case. A TODO can be easy to do by hand: the command leaves it if the change is not safe for each program that has that form.`,
+      `note: ${toEqual || matchers ? `other than ${[toEqual && 'toEqual', matchers && 'the matchers outside expect()'].filter(Boolean).join(' and ')}, this` : 'this'} command makes only the changes that are correct in each case. A TODO can be easy to do by hand: the command leaves it if the change is not safe for each program that has that form.`,
     )
   if (changed) out('next: read `ubq guide convert`, do each TODO(ubq), then run: ubq')
   return 0

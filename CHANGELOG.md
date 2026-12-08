@@ -5,6 +5,9 @@
   `beforeAll(fn, ms)`.
 - `onTestFailed(fn)`: `fn` runs when the test ends, if the test
   has a failure.
+- `ubq convert` gives a matcher of `expect` outside an `expect()`
+  call its form in a pattern, with a note: the argument of a
+  helper, or a constant that a helper gets.
 - `ubq convert` writes the ubq form for more vitest calls: a key
   with dots in `toHaveProperty`, more matchers, more `it.each`
   tables, a `Once` call on the line that makes a spy,

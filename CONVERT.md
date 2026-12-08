@@ -758,10 +758,24 @@ Things to check by hand:
   the expected value of `toEqual`, `toStrictEqual`,
   `toMatchObject`, `toHaveBeenCalledWith`, or
   `toHaveBeenLastCalledWith`.
+  A matcher outside an `expect()` call is a value for code that
+  the command does not see: the argument of a helper
+  (`runner.expect({ id: expect.any(String) })`), or a constant
+  that the file gives to a helper or exports. It gets the form
+  that is correct in `assert.match` and in `assert.matchOnly`:
+  `expect.objectContaining(x)` becomes `any.objectWith(x)`, and
+  `expect.arrayContaining([a, b])` becomes `any.arrayWith(a, b)`.
+  The command gives a note with the count and the files. The
+  code that gets the value must compare with `assert.match` or
+  `assert.matchOnly`: `assert.deepEqual` fails for a pattern, with
+  a hint. For a typed parameter that gets the value, use
+  `Pattern<T>` of `ubqtest`: `(expected: Pattern<Event>)`. This is
+  not for a constant that an `expect()` call of the file uses,
+  and not for a table of `each`: the file then shows the
+  comparison, and the rules above apply.
   A matcher stays, with a TODO, where no pattern does the same
   check: `objectContaining` of a value that is not an object
-  literal in `toMatchObject`, a matcher as the argument of a
-  function, `expect.not`,
+  literal in `toMatchObject`, `expect.not`,
   and `arrayContaining` with an object that is not in
   `objectContaining`. Assert on that part by itself.
   `expect.stringMatching(/re/)` becomes the RegExp,
