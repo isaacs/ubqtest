@@ -822,9 +822,12 @@ Things to check by hand:
   changed, or on the calls of a spy.
 - **`toHaveProperty('a.b')`** passes for one key with the name
   `a.b`, and for the key `b` of the object at the key `a`. The
-  command writes a TODO. Look at the value to see which one it
-  has: `assert('a.b' in x)` for one key with a dot in its name,
-  `assert('b' in x.a)` for a path. A key with no dot becomes
+  command writes a check of the two: `assert(Reflect.has(Object(x),
+  'a.b') || Reflect.has(Object(Object(x).a), 'b'))`. If you know
+  which one the value has, keep that half. A TODO stays for a
+  subject that is not a path of names (it would run two times),
+  for a key that is not text, for a key with `[0]`, and for a key
+  with dots and a value. A key with no dot becomes
   `assert(Reflect.has(Object(x), 'k'))`. With a value,
   `toHaveProperty('k', value)` becomes
   `assert.deepEqual(Object(x)['k'], value)`, and with `not`,

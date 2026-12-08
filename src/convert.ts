@@ -886,6 +886,13 @@ export const convertSource = (
     node?.type === 'Identifier' ? roles.get((node as unknown as { name: string }).name) : undefined
   const nameOf = (node: Node | undefined): string | undefined =>
     node?.type === 'Identifier' ? (node as unknown as { name: string }).name : undefined
+  /** A path of names, also with `?.` and `!`: code that can run two times. */
+  const purePath = (node: Node): boolean =>
+    node.type === 'ChainExpression' || node.type === 'TSNonNullExpression'
+      ? purePath(node.expression as Node)
+      : node.type === 'MemberExpression'
+        ? !node.computed && purePath(node.object as Node)
+        : node.type === 'Identifier' || node.type === 'ThisExpression'
   /** A name, or a path of names such as `a.b.c`. */
   const plainPath = (node: Node): boolean =>
     node.type === 'Identifier' ||
@@ -3034,7 +3041,24 @@ export const convertSource = (
       todo(path, TODO.rejects)
       return undefined
     }
-    // A name with a path ('a.b') is not one key.
+    // toHaveProperty('a.b') passes for one key with the name 'a.b',
+    // and for the key b of the object at the key a. The subject is
+    // in the code two times, so it must be a path of names.
+    const dotted =
+      method === 'toHaveProperty' && args.length === 1 && !promise && args[0]!.type === 'Literal'
+        ? /^[\w-]+(\.[\w-]+)+$/.exec(String(args[0]!.value))?.[0].split('.')
+        : undefined
+    if (dotted && purePath(subject)) {
+      const object = `Object(${text(subject)})`
+      const member = (key: string, i: number): string =>
+        /^[A-Za-z_]\w*$/.test(key) ? `${i ? '?.' : '.'}${key}` : `${i ? '?.' : ''}['${key}']`
+      const parent = object + dotted.slice(0, -1).map(member).join('')
+      const has = `Reflect.has(${object}, '${dotted.join('.')}') || Reflect.has(Object(${parent}), '${dotted.at(-1)}')`
+      replace(node.start, node.end, not ? `assert(!(${has}))` : `assert(${has})`)
+      used.add('assert')
+      changes++
+      return []
+    }
     if (method === 'toHaveProperty' && !/^(['"])[\w$-]+\1$/.test(args[0] ? text(args[0]) : '')) return fail()
     let rule = pick((not ? NOT_MATCHERS[method] : undefined) ?? MATCHERS[method] ?? '$9', all.length)
     if (!rule || rule === '$9') return fail()

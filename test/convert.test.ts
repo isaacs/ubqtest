@@ -276,7 +276,7 @@ describe('group', () => {
     expect(staff).not.toBeLessThanOrEqual(5)
     expect(staff).not.toBeCloseTo(5)
     expect(o).not.toHaveProperty('k')
-    expect(o).toHaveProperty('a.b')
+    expect(f()).toHaveProperty('a.b')
     vi.restoreAllMocks()
     expect(g.mock.calls.length).toBe(0)
     f.mockRestore()
@@ -321,7 +321,7 @@ describe('group', () => {
       "toHaveProperty('a.b') passes for one key with the name 'a.b', and for the key b of the object at the key a. Look at the value to see which one it has. For one key with a dot in its name: assert('a.b' in x). For a path of keys: assert('b' in x.a). Use assert(!(...)) for not.",
       '    ',
     ),
-    "    expect(o).toHaveProperty('a.b')",
+    "    expect(f()).toHaveProperty('a.b')",
     ...restored('    '),
     '    assert.equal(g.calls.length, 0)',
     '  })',
@@ -4937,4 +4937,39 @@ it('a', () => {
 })
 `)
   assert.contains(own?.code ?? [], '  assert.deepEqual(s, { a: expect.objectContaining(metric), any })')
+})
+
+test('vitest: toHaveProperty with dots in the key checks the one key and the path', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(span.attributes).not.toHaveProperty('sentry.replay_id')
+  expect(a?.b!.c).toHaveProperty("http.header.x-for")
+  expect(call).toHaveProperty('message.parameter.0')
+  expect(f(x).attributes).not.toHaveProperty('a.b')
+  expect(o).toHaveProperty('a.b', 1)
+  expect(o).toHaveProperty('a[0].b')
+})
+`)
+  assert.deepEqual(
+    r?.code.slice(3).filter(line => !line.includes('//')),
+    [
+      "  assert(!(Reflect.has(Object(span.attributes), 'sentry.replay_id') || Reflect.has(Object(Object(span.attributes).sentry), 'replay_id')))",
+      "  assert(Reflect.has(Object(a?.b!.c), 'http.header.x-for') || Reflect.has(Object(Object(a?.b!.c).http?.header), 'x-for'))",
+      "  assert(Reflect.has(Object(call), 'message.parameter.0') || Reflect.has(Object(Object(call).message?.parameter), '0'))",
+      // The subject would run two times, a value, and an index.
+      "  expect(f(x).attributes).not.toHaveProperty('a.b')",
+      "  expect(o).toHaveProperty('a.b', 1)",
+      "  expect(o).toHaveProperty('a[0].b')",
+      '})',
+    ],
+  )
+})
+
+test('the converted check of a key with dots passes for one key and for a path', () => {
+  const has = (x: unknown): boolean => Reflect.has(Object(x), 'a.b') || Reflect.has(Object(Object(x).a), 'b')
+  assert(has({ 'a.b': 1 }))
+  assert(has({ a: { b: undefined } }))
+  assert(!has({ a: {} }))
+  assert(!has({ b: 1 }))
+  assert(!has(undefined))
 })
