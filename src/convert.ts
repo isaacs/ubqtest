@@ -3610,14 +3610,18 @@ export const convertSource = (
     const isType = (one: Node): boolean =>
       one.importKind === 'type' || (typeUse.has(local(one)) && !valueUse.has(local(one)))
     const typeText = (one: Node): string => (one.importKind === 'type' ? text(one) : `type ${text(one)}`)
-    // A name that is a type and a value, and a type of a namespace
-    // of a module under test: a const cannot be the two.
+    /** True for a name that the file uses as a type and as a value, such as a class. */
+    const dual = (one: Node): boolean =>
+      one.type !== 'ImportNamespaceSpecifier' && typeUse.has(local(one)) && valueUse.has(local(one))
+    // A type of a namespace of a module under test: a const is not
+    // a type. A name that is a type and a value gets a type with
+    // the name, from an import of the type with an other name.
     if (
       own.some(n =>
         specifiers(n).some(one =>
-          one.type === 'ImportSpecifier'
-            ? typeUse.has(local(one)) && valueUse.has(local(one))
-            : typeUse.has(local(one)) && !keys.has(local(one)),
+          one.type === 'ImportNamespaceSpecifier'
+            ? typeUse.has(local(one)) && !keys.has(local(one))
+            : dual(one) && (declares(`${local(one)}Type`) || replaced.has(moduleOf(n))),
         ),
       )
     )
@@ -3710,8 +3714,13 @@ export const convertSource = (
       whole(n) ? local(specifiers(n)[0]!) : pattern(specifiers(n).filter(one => !isType(one)))
     /** The import of the types of a module under test. */
     const types = (n: Node): string | undefined => {
-      const list = specifiers(n).filter(isType)
-      return list.length ? `import { ${list.map(typeText).join(', ')} } from ${text(n.source as Node)}` : undefined
+      const list = [
+        ...specifiers(n).filter(isType).map(typeText),
+        ...specifiers(n)
+          .filter(dual)
+          .map(one => `type ${from(one)} as ${local(one)}Type`),
+      ]
+      return list.length ? `import { ${list.join(', ')} } from ${text(n.source as Node)}` : undefined
     }
     // The walk changes these: it does not reach one in code that a
     // rule removes.
@@ -3727,6 +3736,8 @@ export const convertSource = (
           ? `const ${one(first)} = await mockImport(${loader(first)}, [${mocks}])`
           : `const [${subjects.map(one).join(', ')}] = await mockImport([${subjects.map(loader).join(', ')}], [${mocks}])`,
       )
+    for (const one of subjects.flatMap(n => specifiers(n).filter(dual)))
+      lines.push(`type ${local(one)} = ${local(one)}Type`)
     // Each import in a test gives a new instance with the mocks.
     for (const [node] of dynamic) {
       edits.push({ start: node.start, end: node.start, text: 'mockImport(() => ' })

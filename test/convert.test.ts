@@ -4211,11 +4211,29 @@ it('a', () => {
       "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
     ])
   }
-  // The spy stays, with a TODO: a name of a project module that is
-  // a type, a second import of the mocked module, and no module
-  // under test.
+  // A name that is a type and a value: the type has the name, from
+  // an import of the type with an other name.
+  const dual = convert(`import { expect, it, vi } from 'vitest'
+import Base, { read, Kind } from '../src/a'
+import * as dep from '../src/dep'
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  expect(read(Kind, {} as Kind, Base, {} as Base)).toBe(1)
+})
+`)
+  assert.deepEqual(dual?.code.slice(1, 8), [
+    "import { type default as BaseType, type Kind as KindType } from '../src/a'",
+    "import * as depReal from '../src/dep'",
+    '',
+    'const dep = { load: spy(depReal.load) }',
+    "const { default: Base, read, Kind } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
+    'type Base = BaseType',
+    'type Kind = KindType',
+  ])
+  // The spy stays, with a TODO: a name of a type that the file has,
+  // a second import of the mocked module, and no module under test.
   for (const [imports, use] of [
-    ["import { read, Kind } from '../src/a'", 'read(Kind, {} as Kind)'],
+    ["import { read, Kind } from '../src/a'\ntype KindType = 1", 'read(Kind, {} as Kind)'],
     ["import { read } from '../src/a'\nimport { save } from '../src/dep'", 'read(save)'],
     ["import { read } from 'a'", 'read()'],
     ["import a, * as all from '../src/a'", 'a(all.b)'],

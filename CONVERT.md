@@ -696,9 +696,22 @@ Things to check by hand:
   becomes the real module: `typeof moduleReal.name`. The command
   does not do this in a file with a `vi.mock` call that stays,
   with a `require` call,
-  with a second import of the module of the namespace, or with a
-  name of a project module that is a type and a value. There, the
-  command leaves the call with a TODO.
+  or with a second import of the module of the namespace. There,
+  the command leaves the call with a TODO.
+
+  A name of a module under test that is a type and a value, such
+  as a class, gets the two: the `const` of `mockImport` is the
+  value, and a type with the same name comes from an import of
+  the type with an other name.
+
+  ```ts
+  import { type Client as ClientType } from '../src/client'
+  const { Client } = await mockImport(() => import('../src/client'), [...])
+  type Client = ClientType
+  ```
+
+  For a type with type parameters, add them by hand: `type
+  Box<T> = BoxType<T>`. The type check shows each such place.
   Use `mockImport` (see `vi.mock` below), with only that export
   in the mock: `{ name: spy(impl) }`. The other exports are the
   real ones. A converted assertion
