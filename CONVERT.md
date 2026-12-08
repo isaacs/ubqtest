@@ -841,7 +841,10 @@ Things to check by hand:
   in a type, the import stays as `paymentReal`, and the object
   has each real export: `const payment = { ...paymentReal,
   charge: spy() }`. This needs a factory with a spread of the
-  real module. On a spy of the
+  real module. A value of the factory that reads the real module,
+  such as `vi.fn(actual.charge)`, reads it from an import: `import
+  * as paymentReal from '../src/payment'`, then
+  `spy(paymentReal.charge)`. On a spy of the
   mock object, `vi.mocked(charge)` and `(charge as Mock)` become
   `charge`, and `charge.mockReturnValue(v)` becomes `charge.impl
   = () => v`.

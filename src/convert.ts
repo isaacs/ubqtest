@@ -3461,6 +3461,9 @@ export const convertSource = (
       keys: Set<string>
       name: string
       spread: boolean
+      /** The uses of the real module in the values of the object, and the name for it. */
+      refs: Node[]
+      real: string
     }
     const factories: Factory[] = []
     const ACTUAL = /\b(importOriginal|importActual|requireActual)\b/
@@ -3503,8 +3506,22 @@ export const convertSource = (
       object = bare(object)
       if (object.type !== 'ObjectExpression') return
       const keys = new Set<string>()
+      const refs: Node[] = []
+      const findRefs = (n: Node): void => {
+        if (n.type === 'Identifier' && actual.has(nameOf(n)!)) refs.push(n)
+        for (const child of children(n))
+          if (
+            !(
+              (n.type === 'Property' || n.type === 'MemberExpression') &&
+              !n.computed &&
+              child === (n.key ?? n.property)
+            )
+          )
+            findRefs(child)
+      }
       let spreads = 0
       for (const one of object.properties as Node[]) {
+        if (one.type !== 'SpreadElement') findRefs(one.value as Node)
         if (one.type === 'SpreadElement') {
           const spread = bare(one.argument as Node)
           if (spreads++ || (!actual.has(nameOf(spread)!) && !ACTUAL.test(text(spread)))) return
@@ -3525,13 +3542,15 @@ export const convertSource = (
         .at(-1)!
         .replace(/[^\w$]+(\w?)/g, (_, next: string) => next.toUpperCase())
       const name = namespace ?? `${base}Mock`
+      const real = `${namespace ?? base}Real`
       if (
         !/^[A-Za-z_$][\w$]*$/.test(name) ||
         (!namespace && declares(name)) ||
+        (refs.length && declares(real)) ||
         factories.some(f => f.name === name || f.module === module)
       )
         return
-      factories.push({ statement, call: call!, object, module, keys, name, spread: spreads > 0 })
+      factories.push({ statement, call: call!, object, module, keys, name, spread: spreads > 0, refs, real })
     }
     // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
     // that stays.
@@ -3677,7 +3696,7 @@ export const convertSource = (
         if (specifiers(n).length > 1) return
         const [one] = specifiers(n) as [Node]
         // The real module stays, with an other name.
-        if (entire.has(local(one)) || realUses.some(use => nameOf(use) === local(one)))
+        if (factory.refs.length || entire.has(local(one)) || realUses.some(use => nameOf(use) === local(one)))
           realNames.set(factory, one.local as Node)
         else changed.push([n, undefined])
         continue
@@ -3781,7 +3800,11 @@ export const convertSource = (
             else removeProperty(property)
           }
       mockCalls.set(call, properties)
-      replace(statement.start, object.start, `const ${name} = `)
+      // A value of the object reads the real module.
+      for (const ref of factory.refs) replace(ref.start, ref.end, factory.real)
+      const lead =
+        factory.refs.length && !kept ? `import * as ${factory.real} from ${text((call.arguments as Node[])[0]!)}\n` : ''
+      replace(statement.start, object.start, `${lead}const ${name} = `)
       const names = given.get(factory)
       const tail = factory === lastFactory && lines.length ? `\n\n${lines.join('\n')}${end(statement.end)}` : ''
       replace(object.end, statement.end, (names ? `\n${names}` : '') + tail)

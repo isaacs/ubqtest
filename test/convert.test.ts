@@ -4774,3 +4774,28 @@ it('a', () => {
   assert.contains(convert(source('const coreReal = 1'))?.code ?? [], "vi.mock('core', async () => {")
   assert.contains(convert(source('', '{ send: vi.fn() }'))?.code ?? [], "vi.mock('core', async () => {")
 })
+
+test('vitest: a factory value that reads the real module gets an import of it', () => {
+  const source = (imports: string, more = ''): string => `import { expect, it, vi } from 'vitest'
+import { run } from '../src/run'
+${imports}
+${more}
+vi.mock('../src/utils', async importOriginal => {
+  const actual = await importOriginal()
+  return { ...actual, format: vi.fn(actual.format), actual: 1 }
+})
+it('a', () => {
+  expect(run()).toBe(utils.format)
+})
+`
+  const named = convert(source("import { format as utils } from '../src/utils'").replace('utils.format', 'utils'))
+  assert.contains(named?.code ?? [], "import * as utilsReal from '../src/utils'")
+  assert.contains(named?.code ?? [], 'const utilsMock = { format: spy(utilsReal.format), actual: 1 }')
+  // The namespace import of the module is the real module.
+  const whole = convert(source("import * as utils from '../src/utils'"))
+  assert.contains(whole?.code ?? [], "import * as utilsReal from '../src/utils'")
+  assert.contains(whole?.code ?? [], 'const utils = { ...utilsReal, format: spy(utilsReal.format), actual: 1 }')
+  // A file that has the name of the real module keeps the call.
+  const kept = convert(source("import * as utils from '../src/utils'", 'const utilsReal = 1'))
+  assert.contains(kept?.code ?? [], "vi.mock('../src/utils', async importOriginal => {")
+})
