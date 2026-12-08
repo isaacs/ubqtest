@@ -988,8 +988,7 @@ const run = it.skipIf(a)
   assert(r)
   assert.deepEqual(r.code.slice(2), [
     "test('b', { skip: (a > 1) ? false : 'not a > 1' }, () => {})",
-    ...todo("Use an option of test(): { skip: condition && 'the reason' }."),
-    "it.skipIf(a === 'x')('c', () => {})",
+    "test('c', { skip: (a === 'x') ? 'a === \\'x\\'' : false }, () => {})",
     ...todo("Use an option of test(): { skip: !condition && 'the reason' }."),
     "it.runIf(a)('d', { timeout: 1 }, () => {})",
     ...todo("Use an option of test(): { skip: condition && 'the reason' }."),

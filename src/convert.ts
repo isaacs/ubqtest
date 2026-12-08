@@ -1147,12 +1147,12 @@ export const convertSource = (
       !title ||
       !fn ||
       more.length ||
-      !FUNCTION.has(fn.type) ||
-      /['\\\n]/.test(words)
+      !FUNCTION.has(fn.type)
     )
       return false
     const test = /^[\w.$]+$/.test(words) ? words : `(${words})`
-    const skip = method === 'runIf' ? `${test} ? false : 'not ${words}'` : `${test} ? '${words}' : false`
+    const reason = words.replace(/\s+/g, ' ').replace(/[\\']/g, '\\$&')
+    const skip = method === 'runIf' ? `${test} ? false : 'not ${reason}'` : `${test} ? '${reason}' : false`
     replace(node.start, node.end, base)
     edits.push({ start: title.end, end: title.end, text: `, { skip: ${skip} }` })
     return true
