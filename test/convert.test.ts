@@ -4929,4 +4929,12 @@ it('a', () => {
       '})',
     ],
   )
+  // A file with its own value `any` keeps the matcher.
+  const own = convert(`import { expect, it } from 'vitest'
+const any = 1
+it('a', () => {
+  expect(s).toEqual({ a: expect.objectContaining(metric), any })
+})
+`)
+  assert.contains(own?.code ?? [], '  assert.deepEqual(s, { a: expect.objectContaining(metric), any })')
 })
