@@ -152,6 +152,13 @@ test('a spy records its calls', () => {
   const greet = spyOn(object, 'greet')
   assert.equal(object.greet('hello'), 'hello x')
   assert.deepEqual(greet.calls[0]?.args, ['hello'])
+  // The spy has the type of the method.
+  const text: string | undefined = greet.calls[0]?.result
+  // @ts-expect-error: the result is a string
+  const wrong: number | undefined = greet.calls[0]?.result
+  assert.equal<unknown>(text, wrong)
+  // @ts-expect-error: the argument is a string
+  assert.equal(greet.call(object, 1), '1 x')
   // A method of a class is on the prototype.
   class Counter {
     n = 0

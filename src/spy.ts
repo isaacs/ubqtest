@@ -161,14 +161,14 @@ export const spyOn = <T extends object, K extends MethodKeys<T>>(
   object: T,
   key: K,
   impl?: Impl<T[K]>,
-): Spy<T[K] & AnyFn> => {
+): Spy<Extract<T[K], AnyFn>> => {
   // The console of a test file: the spy is on the global
   // console, which the code under test calls.
   const owner = object === (globalThis as Record<symbol, unknown>)[TEST_CONSOLE] ? (globalThis.console as T) : object
   const original = owner[key]
   if (typeof original !== 'function') throw new TypeError(`spyOn: ${String(key)} is not a function of the object`)
   const own = Object.getOwnPropertyDescriptor(owner, key)
-  const replacement = spy((impl ?? original) as T[K] & AnyFn)
+  const replacement = spy((impl ?? original) as Extract<T[K], AnyFn>)
   cleanup(() => {
     if (own) Object.defineProperty(owner, key, own)
     else delete owner[key]

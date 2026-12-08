@@ -690,7 +690,7 @@ assert.deepEqual(log.calls[0]?.args, ['hello, ann'])
 ```
 
 ```ts
-const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]>) => Spy<T[K] & AnyFn>;
+const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]>) => Spy<Extract<T[K], AnyFn>>;
 ```
 
 ### `stub`
