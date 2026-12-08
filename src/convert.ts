@@ -2900,7 +2900,15 @@ export const convertSource = (
     // A getBy query gives an element or throws: it has no null.
     if (method === 'toBeInTheDocument' && !args.length && !promise && /\b(get|getAll)By\w+\(/.test(text(subject)))
       return rewrite(node, not ? 'assert(!<$0>.isConnected)' : 'assert(<$0>.isConnected)', all)
-    if (method === 'toMatch' && args[0]) {
+    /** The rule for the value of the promise of `resolves`. */
+    const awaitValue = (rule: string): string => {
+      asyncFunction(path)
+      // `await expect(p).resolves.toBe(1)`: the new call gives no promise.
+      const outer = path.at(-2)
+      if (outer?.type === 'AwaitExpression') replace(outer.start, node.start, '')
+      return rule.replace(/<\$0>|\$0/, m => (m === '$0' ? 'await $0' : '(await $0)'))
+    }
+    if (method === 'toMatch' && args[0] && promise !== 'rejects') {
       // A value can be text or a RegExp, and the two have different forms.
       if (args[0].type !== 'Literal' && args[0].type !== 'TemplateLiteral') {
         todo(
@@ -2911,15 +2919,12 @@ export const convertSource = (
       }
       const regex = args[0].type === 'Literal' && (args[0] as { regex?: unknown }).regex
       // The arguments of a rule keep their order, so not `re.test(a)`.
-      return rewrite(
-        node,
-        regex
-          ? not
-            ? 'assert(!<$0>.match($1))'
-            : 'assert.match($0, $1)'
-          : `assert.${not ? 'notContains' : 'contains'}($0, $1)`,
-        all,
-      )
+      const rule = regex
+        ? not
+          ? 'assert(!<$0>.match($1))'
+          : 'assert.match($0, $1)'
+        : `assert.${not ? 'notContains' : 'contains'}($0, $1)`
+      return rewrite(node, promise ? awaitValue(rule) : rule, all)
     }
     if (/^toHaveBeen|^toBeCalled/.test(method)) {
       const real = realImport(subject)
@@ -3011,13 +3016,7 @@ export const convertSource = (
       if (!m || rule.startsWith('assert(!')) return fail()
       rule = `assert(!(${m[1]}))`
     }
-    if (promise) {
-      rule = rule.replace(/<\$0>|\$0/, m => (m === '$0' ? 'await $0' : '(await $0)'))
-      asyncFunction(path)
-      // `await expect(p).resolves.toBe(1)`: the new call gives no promise.
-      const outer = path.at(-2)
-      if (outer?.type === 'AwaitExpression') replace(outer.start, node.start, '')
-    }
+    if (promise) rule = awaitValue(rule)
     if (/^toThrow(Error)?$/.test(method)) {
       expectedError(args[0], path)
     }

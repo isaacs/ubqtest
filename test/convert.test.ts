@@ -4855,3 +4855,21 @@ it('a', () => {
   ])
   assert.equal(r?.todos.length, 0)
 })
+
+test('vitest: resolves.toMatch checks the value of the promise', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', async () => {
+  await expect(p).resolves.toMatch(/b/)
+  await expect(p).resolves.toMatch('b')
+  await expect(p).resolves.not.toMatch(/b/)
+  await expect(p).rejects.toMatch(/b/)
+})
+`)
+  assert.deepEqual(r?.code.slice(3, 6), [
+    '  assert.match(await p, /b/)',
+    "  assert.contains(await p, 'b')",
+    '  assert(!(await p).match(/b/))',
+  ])
+  assert.equal(r?.code.at(-2), '  await expect(p).rejects.toMatch(/b/)')
+  assert.equal(r?.todos.length, 1)
+})
