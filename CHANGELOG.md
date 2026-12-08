@@ -15,14 +15,35 @@
 
 ## 1.1
 
-- `ubq convert --undefined-keys` adds the keys with the value
-  `undefined` that a converted `toEqual` call needs.
-- `any.objectWith(pattern)` permits other keys in one object of
-  an `assert.matchOnly` pattern.
-- The fake clock has `tickSync(ms)` and `runAllSync()`.
+- `any.objectWith(pattern)`: one object of an `assert.matchOnly`
+  pattern that can have other keys. `ubq convert` writes it for
+  `expect.objectContaining` in an exact comparison.
+- `ubq convert --undefined-keys` adds each key with the value
+  `undefined` that a failure names to the expected value in the
+  source. A converted `toEqual` call can need such keys.
+- The hint for keys with the value `undefined` names each key,
+  also for a comparison call in `assert(value)`.
+- A value in a failure has 40 lines at most.
+- A spy has the `length` and the `name` of its function.
 - `ubq doctor` and `ubq convert <folder>` leave out the files
   that git ignores.
-- Shorter and more exact failure text.
+- `ubq convert <folder>` follows no link to a folder. A loop of
+  links did not end.
+- `ubq review` knows a converted test with a new name, if the
+  two names have the same letters and digits.
+- `clock.tickSync(ms)` and `clock.runAllSync()` of the fake
+  clock run the timers with no wait and no promise callback, as
+  `vi.advanceTimersByTime` and `vi.runAllTimers` do.
+- `ubq doctor` reports syntax that Node cannot run also in a
+  project with code for Bun. The line for Bun code is a FIX only
+  if a test imports such a file.
+- `ubq convert` deletes `vi.useRealTimers()`,
+  `vi.unstubAllGlobals()`, and `vi.unstubAllEnvs()` at the end of
+  a function or in a hook, and makes `expect(() =>
+  f(x)).not.toThrow()` the call `f(x)` in a test with a different
+  assertion.
+- A program with no file, such as `node -e`, that loads ubqtest
+  and has no test writes no run.
 
 ## 1.0
 
