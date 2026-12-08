@@ -745,10 +745,12 @@ Things to check by hand:
   with the value `undefined`.
   With `objectContaining` and no object around it, the command
   writes `assert.match` or `isMatch`, which permit other keys.
-  For `objectContaining` of an object literal in an exact
-  comparison, the command writes `any.objectWith({ ... })`: the
-  object at that place can have other keys, and each object below
-  it and around it can not.
+  For `objectContaining` in an exact comparison, the command
+  writes `any.objectWith({ ... })`, or `any.objectWith(value)`:
+  the object at that place can have other keys, and each object
+  below it and around it can not.
+  A matcher as the value of `toHaveProperty('k', value)` makes
+  the value a pattern: `assert.match(Object(a)['k'], any.string)`.
   A constant at the top level of the file with a matcher in its
   value (`const ATTR = { time: expect.any(Number) }`) becomes a
   pattern, and an exact comparison that uses the name becomes
@@ -758,10 +760,12 @@ Things to check by hand:
   `toHaveBeenLastCalledWith`.
   A matcher stays, with a TODO, where no pattern does the same
   check: `objectContaining` of a value that is not an object
-  literal, a matcher as the argument of a function, `expect.not`,
+  literal in `toMatchObject`, a matcher as the argument of a
+  function, `expect.not`,
   and `arrayContaining` with an object that is not in
   `objectContaining`. Assert on that part by itself.
-  `expect.stringMatching(/re/)` becomes the RegExp, and
+  `expect.stringMatching(/re/)` becomes the RegExp,
+  `expect.stringMatching(value)` becomes `new RegExp(value)`, and
   `expect.fail('text')` becomes `assert.fail('text')`.
   `expect.stringContaining('text')` becomes a RegExp, in a
   pattern (`toMatchObject`, `toThrow`) and in a comparison

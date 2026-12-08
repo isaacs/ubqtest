@@ -1527,7 +1527,7 @@ export const convertSource = (
           first.type === 'ArrayExpression' &&
           (first.elements as (Node | null)[]).every(e => e?.type !== 'SpreadElement' && exactPattern(e))
         )
-      if (matcher.name === 'stringMatching') return !!first.regex
+      if (matcher.name === 'stringMatching') return !!first.regex || (!usesExpect(first) && !declares('RegExp'))
       if (matcher.name === 'stringContaining') return first.type === 'Literal' && typeof first.value === 'string'
       return (
         matcher.name === 'objectContaining' &&
@@ -1566,17 +1566,16 @@ export const convertSource = (
    * expected value of an exact comparison: each matcher in it has
    * a form in a pattern, and is a value of an object literal or an
    * element of an array literal. `objectContaining` of an object
-   * literal is `any.objectWith`.
+   * literal, or of a value with no matcher, is `any.objectWith`.
    */
   const onlyPattern = (node: Node | null): boolean => {
     if (!node) return false
     const matcher = matcherOf(node)
-    if (
-      matcher?.name === 'objectContaining' &&
-      matcher.args.length === 1 &&
-      matcher.args[0]!.type === 'ObjectExpression'
-    )
-      return !ownAny && onlyPattern(matcher.args[0]!)
+    if (matcher?.name === 'objectContaining' && matcher.args.length === 1) {
+      const [value] = matcher.args as [Node]
+      if (ownAny || value.type === 'SpreadElement') return false
+      return value.type === 'ObjectExpression' ? onlyPattern(value) : !usesExpect(value)
+    }
     if (matcher) return matcher.name !== 'objectContaining' && exactPattern(node)
     if (node.type === 'ObjectExpression')
       return (node.properties as Node[]).every(p =>
@@ -2452,11 +2451,19 @@ export const convertSource = (
         changes++
         return []
       }
+      // `new RegExp(value)` is the RegExp of stringMatching for text
+      // and for a RegExp.
+      if (method === 'stringMatching' && args.length === 1 && !negated && exactPattern(node) && inPattern(path)) {
+        replace(node.start, first!.start, 'new RegExp(')
+        changes++
+        return [first!]
+      }
       // In a pattern with no other keys, any.objectWith permits them.
       if (
         method === 'objectContaining' &&
         !negated &&
-        first?.type === 'ObjectExpression' &&
+        first &&
+        first.type !== 'SpreadElement' &&
         args.length === 1 &&
         onlyPatterns.has(path.findLast(n => patterns.has(n))!) &&
         // An element of any.arrayWith is partial.
@@ -3031,6 +3038,9 @@ export const convertSource = (
     if (method === 'toHaveProperty' && !/^(['"])[\w$-]+\1$/.test(args[0] ? text(args[0]) : '')) return fail()
     let rule = pick((not ? NOT_MATCHERS[method] : undefined) ?? MATCHERS[method] ?? '$9', all.length)
     if (!rule || rule === '$9') return fail()
+    // A value of toHaveProperty with a matcher is a pattern.
+    const valueKind = method === 'toHaveProperty' && args.length === 2 ? patternArgs(node, [args[1]!]) : undefined
+    if (valueKind) rule = rule.replace(/isDeepEqual|deepEqual/, m => (m === 'deepEqual' ? valueKind : IS[valueKind]))
     if (not && !NOT_MATCHERS[method]) {
       // assert(x) becomes assert(!(x)). A different form has no opposite.
       const m = /^assert\((.*)\)$/.exec(rule)

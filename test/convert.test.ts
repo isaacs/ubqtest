@@ -4903,3 +4903,30 @@ it('a', () => {
     ],
   )
 })
+
+test('vitest: stringMatching and objectContaining of a value, and a matcher as the value of toHaveProperty', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', () => {
+  const fn = vi.fn()
+  expect(s).toEqual({ id: expect.any(String), at: expect.stringMatching(year), t: expect.stringMatching(/x/) })
+  expect(o).toHaveProperty('at', expect.any(String))
+  expect(o).not.toHaveProperty('at', { a: expect.any(String) })
+  expect(fn).toHaveBeenCalledWith('x', expect.objectContaining(metric))
+  expect(s).toEqual(expect.objectContaining(metric))
+  expect(s).toMatchObject({ a: expect.objectContaining(metric) })
+})
+`)
+  assert.deepEqual(
+    r?.code.slice(4).filter(line => !line.includes('//')),
+    [
+      '  assert.matchOnly(s, { id: any.string, at: new RegExp(year), t: /x/ })',
+      "  assert.match(Object(o)['at'], any.string)",
+      "  assert(!isMatchOnly(Object(o)['at'], { a: any.string }))",
+      "  assert(fn.calls.some(call => isMatchOnly(call.args, ['x', any.objectWith(metric)])))",
+      '  assert.matchOnly(s, any.objectWith(metric))',
+      // A pattern of assert.match is partial at each depth.
+      '  assert.match(s, { a: expect.objectContaining(metric) })',
+      '})',
+    ],
+  )
+})
