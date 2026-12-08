@@ -5457,3 +5457,38 @@ describe('g', () => {
     '})',
   ])
 })
+
+test('vitest: arrayContaining with objectContaining of an object with an object in it', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  const EXPECTED = {
+    items: expect.arrayContaining([
+      expect.objectContaining({ name: 'x', [KEY]: { type: 'string', value: expect.any(String) } }),
+      expect.objectContaining({ a: 1 }),
+      'plain',
+    ]),
+  }
+  expect(got).toMatchObject(EXPECTED)
+  expect(got).toEqual({ items: expect.arrayContaining([expect.objectContaining({ b: { c: 1 } })]) })
+  expect(got).toEqual({ items: expect.arrayContaining([{ b: { c: 1 } }]) })
+})
+`)
+  assert.deepEqual(
+    r?.code.filter(line => !line.includes('//')),
+    [
+      "import { any, assert, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      "test('a', () => {",
+      '  const EXPECTED = {',
+      "    items: any.arrayWith(any.objectWith({ name: 'x', [KEY]: { type: 'string', value: any.string } }),",
+      '      { a: 1 },',
+      "      'plain'),",
+      '  }',
+      '  assert.match(got, EXPECTED)',
+      '  assert.matchOnly(got, { items: any.arrayWith(any.objectWith({ b: { c: 1 } })) })',
+      // An element that is a whole object: no pattern compares it exactly.
+      '  assert.deepEqual(got, { items: expect.arrayContaining([{ b: { c: 1 } }]) })',
+      '})',
+    ],
+  )
+})

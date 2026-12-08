@@ -1668,6 +1668,15 @@ export const convertSource = (
       if (ownAny || value.type === 'SpreadElement') return false
       return value.type === 'ObjectExpression' ? onlyPattern(value) : !usesExpect(value)
     }
+    // An element of any.arrayWith is partial, and any.objectWith in
+    // it compares each value of its keys exactly.
+    if (matcher?.name === 'arrayContaining' && matcher.args.length === 1 && matcher.args[0]!.type === 'ArrayExpression')
+      return (
+        !ownAny &&
+        (matcher.args[0]!.elements as (Node | null)[]).every(
+          e => exactPattern(e) || (matcherOf(e)?.name === 'objectContaining' && onlyPattern(e)),
+        )
+      )
     if (matcher) return matcher.name !== 'objectContaining' && exactPattern(node)
     if (node.type === 'ObjectExpression')
       return (node.properties as Node[]).every(p =>
@@ -2827,9 +2836,7 @@ export const convertSource = (
         !negated &&
         !ownAny &&
         first?.type === 'ArrayExpression' &&
-        (free
-          ? !(first.elements as (Node | null)[]).some(e => !e || e.type === 'SpreadElement')
-          : exactPattern(node)) &&
+        (free ? !(first.elements as (Node | null)[]).some(e => !e || e.type === 'SpreadElement') : onlyPattern(node)) &&
         pattern
       ) {
         const elements = first!.elements as Node[]

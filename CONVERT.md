@@ -784,6 +784,8 @@ Things to check by hand:
   check: `expect.not`,
   and `arrayContaining` with an object that is not in
   `objectContaining`. Assert on that part by itself.
+  `arrayContaining([objectContaining(x)])` becomes
+  `any.arrayWith(any.objectWith(x))` for each `x`.
   `expect.stringMatching(/re/)` becomes the RegExp,
   `expect.stringMatching(value)` becomes `new RegExp(value)`, and
   `expect.fail('text')` becomes `assert.fail('text')`.
