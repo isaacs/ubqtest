@@ -1636,6 +1636,32 @@ export const convertSource = (
     find(program)
     return (plain = new Set([...count].filter(([, is]) => is).map(([name]) => name)))
   }
+  /**
+   * True for `await vi.waitUntil(fn)` as a statement, with a time
+   * limit of 2000 ms at most, in a file with no fake timers:
+   * `assert.eventually` then waits for the same thing. With fake
+   * timers, vitest moves the clock at each call of `fn`.
+   */
+  const untilTruthy = (node: Node, path: Node[]): boolean => {
+    const [fn, options, ...rest] = node.arguments as Node[]
+    // The time limit: a number, or the `timeout` of an object.
+    let ms = options
+    if (options?.type === 'ObjectExpression') {
+      const properties = options.properties as Node[]
+      if (properties.some(p => p.type !== 'Property' || p.computed)) return false
+      ms = properties.find(p => nameOf(p.key as Node) === 'timeout')?.value as Node | undefined
+    }
+    return (
+      !!fn &&
+      !rest.length &&
+      FUNCTION.has(fn.type) &&
+      !(fn.params as Node[]).length &&
+      (!ms || (ms.type === 'Literal' && typeof ms.value === 'number' && ms.value <= 2000)) &&
+      path.at(-2)?.type === 'AwaitExpression' &&
+      path.at(-3)?.type === 'ExpressionStatement' &&
+      !/useFakeTimers/.test(source)
+    )
+  }
   const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
     const value = (node.arguments as Node[])[0]!
     const wrap = implOf(node, method)
@@ -2417,6 +2443,12 @@ export const convertSource = (
         changes++
       } else if (mockCalls.has(node)) {
         return mockCalls.get(node)
+      } else if (method === 'waitUntil' && untilTruthy(node, path)) {
+        replace(callee.start, callee.end, 'assert.eventually')
+        replace(args[0]!.end, node.end, ', value => !!value)')
+        used.add('assert')
+        changes++
+        return [args[0]!]
       } else if (hoistedCalls.has(node)) {
         replace(node.start, args[0]!.start, '(')
         replace(args[0]!.end, node.end, ')()')

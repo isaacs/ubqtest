@@ -1,5 +1,7 @@
 # Change Log
 
+- `ubq convert` changes the statement `await vi.waitUntil(fn)` to
+  `await assert.eventually(fn, value => !!value)`.
 - `ubq convert` changes `onTestFinished(fn)` of vitest to
   `cleanup(fn)`.
 - `ubq convert` changes `s.mockReset()` of a spy with no

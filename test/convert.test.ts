@@ -4525,3 +4525,40 @@ it('a', () => {
 `)
   assert(own?.code.includes('  onTestFinished(() => close())'))
 })
+
+test('vitest: waitUntil as a statement becomes assert.eventually', () => {
+  const lines = [
+    'await vi.waitUntil(() => ready, { timeout: 5000 })',
+    'await vi.waitUntil(() => ready, { ...options })',
+    'await vi.waitUntil(() => ready, limit)',
+    'const value = await vi.waitUntil(() => ready)',
+    'await vi.waitUntil(ready)',
+    'await vi.waitUntil(() => ready, 1, 2)',
+    'await vi.waitUntil(n => ready)',
+    'vi.waitUntil(() => ready)',
+  ]
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', async () => {
+  await vi.waitUntil(() => events.some(e => e.type === 'x'), { timeout: 1000, interval: 20 })
+  await vi.waitUntil(async () => ready)
+  await vi.waitUntil(() => ready, 500)
+  ${lines.join('\n  ')}
+  expect(1).toBe(1)
+})
+`)
+  assert.deepEqual(r?.code.slice(3, 6), [
+    "  await assert.eventually(() => events.some(e => e.type === 'x'), value => !!value)",
+    '  await assert.eventually(async () => ready, value => !!value)',
+    '  await assert.eventually(() => ready, value => !!value)',
+  ])
+  for (const line of lines) assert(r?.code.includes(`  ${line}`), line)
+  // With fake timers, vitest moves the clock in each check.
+  const fake = convert(`import { expect, it, vi } from 'vitest'
+it('a', async () => {
+  vi.useFakeTimers({ now: 1 })
+  await vi.waitUntil(() => ready)
+  expect(1).toBe(1)
+})
+`)
+  assert(fake?.code.includes('  await vi.waitUntil(() => ready)'))
+})
