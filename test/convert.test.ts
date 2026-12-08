@@ -4945,6 +4945,7 @@ it('a', () => {
   expect(span.attributes).not.toHaveProperty('sentry.replay_id')
   expect(a?.b!.c).toHaveProperty("http.header.x-for")
   expect(call).toHaveProperty('message.parameter.0')
+  expect(o).toHaveProperty('x-a.b')
   expect(f(x).attributes).not.toHaveProperty('a.b')
   expect(o).toHaveProperty('a.b', 1)
   expect(o).toHaveProperty('a[0].b')
@@ -4956,6 +4957,7 @@ it('a', () => {
       "  assert(!(Reflect.has(Object(span.attributes), 'sentry.replay_id') || Reflect.has(Object(Object(span.attributes).sentry), 'replay_id')))",
       "  assert(Reflect.has(Object(a?.b!.c), 'http.header.x-for') || Reflect.has(Object(Object(a?.b!.c).http?.header), 'x-for'))",
       "  assert(Reflect.has(Object(call), 'message.parameter.0') || Reflect.has(Object(Object(call).message?.parameter), '0'))",
+      "  assert(Reflect.has(Object(o), 'x-a.b') || Reflect.has(Object(Object(o)['x-a']), 'b'))",
       // The subject would run two times, a value, and an index.
       "  expect(f(x).attributes).not.toHaveProperty('a.b')",
       "  expect(o).toHaveProperty('a.b', 1)",
