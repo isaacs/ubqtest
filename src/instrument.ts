@@ -337,6 +337,8 @@ export interface Mutant {
   from: string
   line: number
   column: number
+  /** The tests that run the code at this position can show the change. */
+  at: number
 }
 
 const SWAPS: Record<string, string> = {
@@ -372,10 +374,10 @@ export const mutants = (source: string, file: string): Mutant[] | undefined => {
     return undefined
   }
   const out: Mutant[] = []
-  const add = (start: number, end: number, text: string): void => {
+  const add = (start: number, end: number, text: string, at = start): void => {
     const before = source.slice(0, start)
     const line = before.split('\n').length
-    out.push({ start, end, text, from: source.slice(start, end), line, column: start - before.lastIndexOf('\n') })
+    out.push({ start, end, text, from: source.slice(start, end), line, column: start - before.lastIndexOf('\n'), at })
   }
   const walk = (node: Node): void => {
     if (node.type.startsWith('TS')) {
@@ -394,7 +396,16 @@ export const mutants = (source: string, file: string): Mutant[] | undefined => {
           .slice(left.end, right.start)
           .replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, text => ' '.repeat(text.length))
         const at = gap.indexOf(operator)
-        if (at >= 0) add(left.end + at, left.end + at + operator.length, SWAPS[operator])
+        // The operator of a logical expression is in the region of
+        // the right operand. A test that stops at the left operand
+        // can show the change too.
+        if (at >= 0)
+          add(
+            left.end + at,
+            left.end + at + operator.length,
+            SWAPS[operator],
+            node.type === 'LogicalExpression' ? left.start : undefined,
+          )
       }
     } else if (node.type === 'Literal' && typeof node.value === 'boolean')
       add(node.start, node.end, String(!node.value))

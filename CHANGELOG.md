@@ -10,6 +10,9 @@
   helper, or a constant that a helper gets. A function that
   returns a value with a matcher gives a pattern, also through
   an import from a file of the same run.
+- `ubq mutate` runs each test that reads the left operand for a
+  change of `||` or `&&`. Before, it ran only the tests that read
+  the right operand, and such a change survived.
 - `ubq convert` writes the ubq form for more vitest calls: a key
   with dots in `toHaveProperty`, more matchers, more `it.each`
   tables, a `Once` call on the line that makes a spy,

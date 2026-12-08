@@ -85,7 +85,7 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
     for (const mutant of all) {
       if (m[2] && mutant.line !== +m[2]) continue
       if (lines && !lines.some(([first, last]) => first <= mutant.line && mutant.line <= last)) continue
-      const c = coversAt(db, file, mutant.start)
+      const c = coversAt(db, file, mutant.at)
       const tests = new Map<string, string[]>()
       let ms = 0
       for (const id of c.tests) {

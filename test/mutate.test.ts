@@ -339,3 +339,25 @@ test('the closest tests of a survivor: the test file of the source, then the tes
     '  tests that run this code (5), the closest first: price.test.ts > own (price.test.ts:4), other.test.ts > more (other.test.ts:14), other.test.ts > narrow (other.test.ts:8). For all of them: ubq covers src/price.ts:2',
   )
 })
+
+test('a change of || or && is killed by a test that stops at the left operand', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'either.ts'),
+    'export const either = (a: boolean, b: boolean) => a || b\nexport const both = (a: boolean, b: boolean) => a && b\n',
+  )
+  // Each test that fails with a change does not run the right operand.
+  writeFileSync(
+    join(p.dir, 'either.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { both, either } from './either.ts'
+test('true on the left', () => assert.equal(either(true, false), true))
+test('both false', () => assert.equal(either(false, false), false))
+test('false on the left', () => assert.equal(both(false, true), false))
+test('both true', () => assert.equal(both(true, true), true))
+`,
+  )
+  assert.equal(p.ubq('either.test.ts').last, 'pass: 4 tests')
+  assert.equal(p.ubq('mutate', 'either.ts').out.trimEnd().split('\n').at(-1), 'mutate: 0 of 2 changes survived')
+})
