@@ -796,7 +796,11 @@ Things to check by hand:
   have goes into it: `({ a, key })`. If two rows give one name, the command
   adds the index: `row x (0)`. The types of the parameters go on
   the table: `as [number, string][]`. A parameter with no type
-  that the test does not read is `unknown` there. With no types, a table of
+  that the test does not read is `unknown` there. A row can have
+  a matcher (`expect.any(URL)`): the name of its place is then a
+  pattern, if each use of the name in the test is the expected
+  value of `toEqual`, `toStrictEqual`, `toMatchObject`, or a
+  check of the arguments of a spy. With no types, a table of
   plain values gets `as const`, and a table of rows with other
   values gets `satisfies [unknown, unknown][]`: each name of the
   loop then has the type of its place in the row. For each other form, the

@@ -1568,13 +1568,17 @@ export const convertSource = (
     return { name: nameOf(callee.property as Node)!, args: node!.arguments as Node[] }
   }
   /**
-   * The names of the constants at the top level of the file whose
-   * value is a pattern with a matcher of `expect` in it.
+   * The names whose value is a pattern with a matcher of `expect`
+   * in it, and the code that reads each one: the file for a
+   * constant at the top level, the function of a test for a name
+   * of a table of `each`.
    */
-  const constants = new Set<string>()
+  const constants = new Map<string, Node[]>()
   /** True if the node has a matcher of `expect` in it, or the name of such a constant. */
   const hasMatcher = (node: Node): boolean =>
-    !!matcherOf(node) || constants.has(nameOf(node)!) || children(node).some(hasMatcher)
+    !!matcherOf(node) ||
+    !!constants.get(nameOf(node)!)?.some(scope => scope.start <= node.start && node.end <= scope.end) ||
+    children(node).some(hasMatcher)
   /**
    * True if a pattern does the same check as this expected value
    * of an exact comparison. A pattern permits keys that it does not
@@ -1695,6 +1699,25 @@ export const convertSource = (
   // becomes a pattern if it has a use, and each use of the name is
   // in an argument of a call that becomes a pattern.
   const USES = /^(toEqual|toStrictEqual|toMatchObject|toHaveBeenCalledWith|toHaveBeenLastCalledWith)$/
+  /** True if `scope` has a use of the name, and each use is in such an argument. */
+  const patternUses = (name: string, scope: Node, declared?: Node): boolean => {
+    let fine: boolean | undefined
+    const find = (node: Node, pattern: boolean): void => {
+      if (node === declared) return
+      if (nameOf(node) === name) fine = fine !== false && pattern
+      const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
+      let base = callee?.type === 'MemberExpression' ? (callee.object as Node) : undefined
+      if (base?.type === 'MemberExpression' && nameOf(base.property as Node) === 'not') base = base.object as Node
+      const call =
+        base?.type === 'CallExpression' &&
+        roleOf(base.callee as Node) === 'expect' &&
+        USES.test(String(nameOf(callee!.property as Node))) &&
+        (node.arguments as Node[]).every(onlyPattern)
+      for (const child of children(node)) find(child, pattern || (call && child !== callee))
+    }
+    find(scope, false)
+    return !!fine
+  }
   for (const statement of program.body as Node[]) {
     if (ownAny || statement.type !== 'VariableDeclaration' || statement.kind !== 'const') continue
     for (const declared of statement.declarations as Node[]) {
@@ -1702,27 +1725,60 @@ export const convertSource = (
       const init = declared.init as Node | null
       if (!name || !init || !/^\w+$/.test(name) || !hasMatcher(init) || !onlyPattern(init)) continue
       if (source.match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length !== 1) continue
-      let fine: boolean | undefined
-      const find = (node: Node, pattern: boolean): void => {
-        if (node === declared.id) return
-        if (nameOf(node) === name) fine = fine !== false && pattern
-        const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
-        let base = callee?.type === 'MemberExpression' ? (callee.object as Node) : undefined
-        if (base?.type === 'MemberExpression' && nameOf(base.property as Node) === 'not') base = base.object as Node
-        const call =
-          base?.type === 'CallExpression' &&
-          roleOf(base.callee as Node) === 'expect' &&
-          USES.test(String(nameOf(callee!.property as Node))) &&
-          (node.arguments as Node[]).every(onlyPattern)
-        for (const child of children(node)) find(child, pattern || (call && child !== callee))
-      }
-      find(program, false)
-      if (!fine) continue
-      constants.add(name)
+      if (!patternUses(name, program, declared.id as Node)) continue
+      constants.set(name, [program])
       patterns.add(declared)
       onlyPatterns.add(declared)
     }
   }
+  // A row of a table of `each` with a matcher: the name of its place
+  // is a pattern in the function, if each use of the name is in an
+  // argument of a call that becomes a pattern.
+  const eachPatterns = (outer: Node): void => {
+    const inner = outer.callee as Node | undefined
+    const callee = inner?.type === 'CallExpression' ? (inner.callee as Node) : undefined
+    const table = (inner?.arguments as Node[] | undefined)?.[0]
+    const fn = (outer.arguments as Node[] | undefined)?.[1]
+    if (
+      outer.type === 'CallExpression' &&
+      callee?.type === 'MemberExpression' &&
+      nameOf(callee.property as Node) === 'each' &&
+      table?.type === 'ArrayExpression' &&
+      fn &&
+      FUNCTION.has(fn.type) &&
+      !ownAny
+    ) {
+      const rows = (table.elements as (Node | null)[]).filter(row => row?.type === 'ArrayExpression') as Node[]
+      const value = (row: Node, at: number): Node | null | undefined => (row.elements as (Node | null)[])[at]
+      const names = (fn.params as Node[]).map(nameOf)
+      const places = names.map((_, at) => rows.some(row => value(row, at) && hasMatcher(value(row, at)!)))
+      if (
+        rows.length === (table.elements as Node[]).length &&
+        places.includes(true) &&
+        // Each matcher of the table is in a place with a name.
+        !rows.some(row => (row.elements as (Node | null)[]).some((v, at) => v && hasMatcher(v) && !places[at])) &&
+        places.every(
+          (is, at) =>
+            !is ||
+            (names[at] !== undefined &&
+              /^\w+$/.test(names[at]) &&
+              rows.every(row => !value(row, at) || onlyPattern(value(row, at)!)) &&
+              !new RegExp(`\\b(const|let|var|function|class)\\s+${names[at]}\\b`).test(text(fn.body as Node)) &&
+              patternUses(names[at], fn.body as Node)),
+        )
+      ) {
+        places.forEach((is, at) => {
+          if (is) constants.set(names[at]!, [...(constants.get(names[at]!) ?? []), fn.body as Node])
+        })
+        for (const row of rows.filter(row => hasMatcher(row))) {
+          patterns.add(row)
+          onlyPatterns.add(row)
+        }
+      }
+    }
+    children(outer).forEach(eachPatterns)
+  }
+  eachPatterns(program)
 
   /**
    * `vi.spyOn(o, 'k').mockImplementation(f)` becomes
@@ -2526,7 +2582,12 @@ export const convertSource = (
       } else if (method === 'todo' && args.length === 1) {
         replace(callee.start, callee.end, base)
         edits.push({ start: args[0]!.end, end: args[0]!.end, text: ", { skip: 'todo' }, () => {}" })
-      } else if ((method === 'each' && eachLoop(node, path, base)) || skipOption(node, path, base, method)) {
+      } else if (method === 'each' && eachLoop(node, path, base)) {
+        used.add(base)
+        changes++
+        // The table can have a matcher of a pattern in it.
+        return args
+      } else if (skipOption(node, path, base, method)) {
         used.add(base)
         changes++
         return []

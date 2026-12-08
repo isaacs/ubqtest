@@ -5204,3 +5204,39 @@ it('c', () => {
   // A spy with an implementation, or a name that can change, stays.
   assert.equal(r?.code.filter(line => line === '  s.mockReset()').length, 2)
 })
+
+test('vitest: a matcher in a table of each makes the name of its place a pattern', () => {
+  const r = convert(
+    `import { expect, it } from 'vitest'
+it.each([
+  ['a', { b: 1 }],
+  ['c', expect.any(URL)],
+])('parses %s', (text, expected) => {
+  expect(parse(text)).toEqual(expected)
+})
+it.each([['a', expect.any(URL)]])('reads %s', (text, expected) => {
+  expect(parse(text)).toEqual(expected)
+  expect(expected).toBeDefined()
+})
+it.each([['a', 1]])('plain %s', (text, expected) => {
+  expect(parse(text)).toEqual(expected)
+})
+`,
+    'a.test.ts',
+  )
+  assert.deepEqual(r?.code.slice(2, 8), [
+    'for (const [text, expected] of [',
+    "  ['a', { b: 1 }],",
+    "  ['c', any.instanceOf(URL)],",
+    '] satisfies [unknown, unknown][]) test(`parses ${text}`, () => {',
+    '  assert.matchOnly(parse(text), expected)',
+    '})',
+  ])
+  // A name with a use that is not in a pattern: the matcher stays.
+  assert(r?.code.some(line => line.startsWith("for (const [text, expected] of [['a', expect.any(URL)]]")))
+  assert.deepEqual(r?.code.slice(-3), [
+    "for (const [text, expected] of [['a', 1]] as const) test(`plain ${text}`, () => {",
+    '  assert.deepEqual(parse(text), expected)',
+    '})',
+  ])
+})
