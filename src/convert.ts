@@ -1137,7 +1137,8 @@ export const convertSource = (
     const given = (node.arguments as Node[])[0]
     const uncast = (n: Node | undefined): Node | undefined =>
       n && /^TS(As|Satisfies)Expression$/.test(n.type) ? uncast(n.expression as Node) : n
-    // The table of a name is the array of its one declaration.
+    // The table of a name is the array of its declaration: the one
+    // of the nearest block around the call, or the only one.
     const declared = (name: string): Node | undefined => {
       const found: Node[] = []
       const find = (n: Node): void => {
@@ -1145,7 +1146,12 @@ export const convertSource = (
         children(n).forEach(find)
       }
       find(program)
-      return found.length === 1 ? uncast(found[0]!.init as Node | undefined) : undefined
+      const near = path
+        .toReversed()
+        .flatMap(block => (Array.isArray(block.body) ? (block.body as Node[]) : []))
+        .flatMap(line => (line.type === 'VariableDeclaration' ? (line.declarations as Node[]) : []))
+        .find(one => found.includes(one))
+      return uncast((near ?? (found.length === 1 ? found[0] : undefined))?.init as Node | undefined)
     }
     const table = given?.type === 'Identifier' ? declared(nameOf(given)!) : uncast(given)
     // The table has its types: a cast, or the declaration of the name.
@@ -1182,7 +1188,7 @@ export const convertSource = (
       ? 'array'
       : rows.every(row => row!.type === 'ObjectExpression')
         ? 'object'
-        : rows.every(row => row!.type !== 'ArrayExpression' && row!.type !== 'ObjectExpression')
+        : rows.every(row => row!.type !== 'ArrayExpression')
           ? 'value'
           : undefined
     if (!mode || (mode !== 'array' && params.length > 1)) return false
@@ -1193,6 +1199,8 @@ export const convertSource = (
     const parts: ((row: Node, index: number) => string | undefined)[] = []
     let index = false
     let arg = 0
+    /** Keys of a row that the name reads, to add to the pattern of the row. */
+    const added = new Set<string>()
     const FORMAT = /%[sdifjp%#]|\$#|\$([A-Za-z_$][\w$]*)(\.\w)?|%[oOc]/g
     let at = 0
     for (const m of words.matchAll(FORMAT)) {
@@ -1223,7 +1231,18 @@ export const convertSource = (
           (param.properties as Node[]).some(p => p.type === 'Property' && p.shorthand && nameOf(p.key as Node) === key)
         )
           name = key
-        else return false
+        else if (
+          param.type === 'ObjectPattern' &&
+          !param.typeAnnotation &&
+          (param.properties as Node[]).length &&
+          (param.properties as Node[]).every(p => p.type === 'Property' && nameOf(p.key as Node) !== key) &&
+          !mentions(fn, key) &&
+          !declares(key)
+        ) {
+          // The name of the test reads a key that the test does not.
+          added.add(key)
+          name = key
+        } else return false
         pieces.push('${' + name + '}')
         parts.push(row =>
           shown(
@@ -1233,10 +1252,16 @@ export const convertSource = (
           ),
         )
       } else {
-        if (mode === 'object' || /%[oOc]/.test(spec)) return false
+        if (/%[oOc]/.test(spec)) return false
         const n = arg++
         const target = mode === 'array' ? params[n] : n === 0 ? param : undefined
-        if (!nameOf(target)) return false
+        // A value with no name in the test: the index is in its place.
+        if (!nameOf(target)) {
+          index = true
+          pieces.push('${i}')
+          parts.push((_, i) => String(i))
+          continue
+        }
         // %p shows a value as JSON shows it, for text and numbers.
         const json = spec === '%j' || spec === '%p'
         pieces.push(json ? '${JSON.stringify(' + nameOf(target) + ')}' : '${' + nameOf(target) + '}')
@@ -1311,7 +1336,10 @@ export const convertSource = (
       return false
     const bare = (p: (typeof params)[0]): string =>
       source.slice(p.start, p.typeAnnotation ? p.typeAnnotation.start : p.end).replace(/\??\s*$/, '')
-    const binding = mode === 'array' ? `[${params.map(bare).join(', ')}]` : bare(param)
+    const binding =
+      mode === 'array'
+        ? `[${params.map(bare).join(', ')}]`
+        : bare(param).replace(/,?\s*\}$/, end => (added.size ? `, ${[...added].join(', ')} }` : end))
     // The table cannot read a name of the loop: `for (const a of [a])`
     // throws. The index must not hide a name of the test.
     const read = new Set<string>()
@@ -1326,7 +1354,7 @@ export const convertSource = (
     find(given!)
     const bound = binding.match(/[A-Za-z_$][\w$]*/g)!
     if (bound.some(name => read.has(name)) || (index && mentions(fn, 'i'))) return false
-    const wrap = (cast || given!.type !== table.type) && index
+    const wrap = (cast || (given!.type !== table.type && given!.type !== 'Identifier')) && index
     replace(node.start, given!.start, `for (const ${index ? `[i, ${binding}]` : binding} of ${wrap ? '(' : ''}`)
     replace(given!.end, title.end, `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\``)
     const span = paramSpan(fn)!

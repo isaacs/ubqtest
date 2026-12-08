@@ -1948,12 +1948,11 @@ it.each([{ 'k': 1 }])('$k', row => {})
     '})',
     ...todo(each),
     "it.each([[x]])('%s', x => {})",
-    ...todo(each),
-    "it.each([[1]])('%s %s', a => {})",
+    // A value with no name in the test: the index is in its place.
+    'for (const [i, [a]] of ([[1]] as const).entries()) test(`${a} ${i}`, () => {})',
     // A value that is not a literal: the index is in its place.
     'for (const [i, [a, b]] of ([[1, {}]] satisfies [unknown, unknown][]).entries()) test(`${a} ${i}`, () => {})',
-    ...todo(each),
-    "it.each([{ a: 1 }])('%s', row => {})",
+    'for (const [i, row] of [{ a: 1 }].entries()) test(`${i}`, () => {})',
     ...todo(each),
     "it.each([{ a: { b: 1 } }])('$a.b', row => {})",
     ...todo(each),
@@ -1977,8 +1976,7 @@ it.each([{ 'k': 1 }])('$k', row => {})
     "${1}`('$a', ({ a }) => {})",
     ...todo(each),
     "it.each([1])('x', a => {}, 1000)",
-    ...todo(each),
-    "it.each([1])('%s %s', a => {})",
+    'for (const [i, a] of [1].entries()) test(`${a} ${i}`, () => {})',
     ...todo(each),
     "it.each([1])('x', (a = 1) => {})",
     'tag`x`',
@@ -4974,4 +4972,64 @@ test('the converted check of a key with dots passes for one key and for a path',
   assert(!has({ a: {} }))
   assert(!has({ b: 1 }))
   assert(!has(undefined))
+})
+
+test('vitest: more tables of each: a name with two declarations, mixed values, and a key that the test does not read', () => {
+  const r = convert(`import { describe, expect, it, test } from 'vitest'
+describe('a', () => {
+  const cases: Case[] = [['x', 1], ['y', 2]]
+  test.each(cases)('%s', (_, n) => {
+    expect(n).toBe(1)
+  })
+})
+describe('b', () => {
+  const cases: Case[] = [['z', 3]]
+  test.each(cases)('%s', (_, n) => {
+    expect(n).toBe(3)
+  })
+  it.each([1, null, Symbol('s'), { foo: 'bar' }])('value %s', value => {
+    expect(f(value)).toBe(1)
+  })
+  it.each([{ off: true }, { on: true }] as const)('no warning for %j', options => {
+    expect(f(options)).toBe(1)
+  })
+  it.each([
+    { kind: 'empty', content: '' },
+    { kind: 'bad', content: 'x' },
+  ])('sets no age for $kind', ({ content }) => {
+    expect(f(content)).toBe(1)
+  })
+  const pairs: [string, string][] = [['a', 'b'], ['c', 'd']]
+  it.each(pairs)('filters %s (matches "%s")', name => {
+    expect(f(name)).toBe(1)
+  })
+})
+`)
+  const code = (r?.code ?? []).filter(line => /\beach\b|^ *for \(|^ *\]\) test/.test(line))
+  assert.deepEqual(code, [
+    '  for (const [_, n] of cases) test(`${_}`, () => {',
+    '  for (const [_, n] of cases) test(`${_}`, () => {',
+    "  for (const [i, value] of [1, null, Symbol('s'), { foo: 'bar' }].entries()) test(`value ${i}`, () => {",
+    '  for (const [i, options] of ([{ off: true }, { on: true }] as const).entries()) test(`no warning for ${i}`, () => {',
+    '  for (const { content, kind } of [',
+    '  ]) test(`sets no age for ${kind}`, () => {',
+    '  for (const [i, [name]] of pairs.entries()) test(`filters ${name} (matches "${i}")`, () => {',
+  ])
+  // A key with the name of a value of the file is not added.
+  const own = convert(`import { expect, it } from 'vitest'
+const kind = 1
+it.each([{ kind: 'empty', content: '' }])('the test has its own $kind', ({ content }) => {
+  expect(f(content)).toBe(kind)
+})
+`)
+  assert.contains(
+    own?.code ?? [],
+    "it.each([{ kind: 'empty', content: '' }])('the test has its own $kind', ({ content }) => {",
+  )
+  // The one declaration of the table, in an export.
+  const exported = convert(`import { it } from 'vitest'
+export const rows = [[1], [2]]
+it.each(rows)('%s', a => {})
+`)
+  assert.contains(exported?.code ?? [], 'for (const [a] of rows) test(`${a}`, () => {})')
 })
