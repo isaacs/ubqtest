@@ -1,5 +1,11 @@
 # Change Log
 
+- `ubq convert` writes the ubq form for more vitest calls: a key
+  with dots in `toHaveProperty`, more matchers, more `it.each`
+  tables, a `Once` call on the line that makes a spy,
+  `vi.waitFor` with one check, and `runIf` and `skipIf`. See
+  `CONVERT.md`.
+
 ## 1.2
 
 - `ubq convert` does more of the work for vitest and jest tests:

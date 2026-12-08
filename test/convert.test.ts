@@ -909,7 +909,7 @@ describe.runIf(a)('c', () => {})
   assert(r)
   assert.deepEqual(r.code, [
     "import { assert, describe, env, isDeepEqual, spy, stub, test } from 'ubqtest'",
-    "import { expect, it, vi } from 'vitest'",
+    "import { expect, vi } from 'vitest'",
     "test('a', () => {",
     '  assert(s.calls.length > 0)',
     '  assert.equal(s.calls.length, 2)',
@@ -973,10 +973,27 @@ describe.runIf(a)('c', () => {})
       'Use a for loop around describe(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object.',
     ),
     "describe.each(rows)('h %s', n => {})",
+    "test('b', { skip: a ? 'a' : false }, () => {})",
+    "describe('c', { skip: a ? false : 'not a' }, () => {})",
+  ])
+})
+
+test('vitest: runIf and skipIf with a condition that is not a name, and a form with no rule', () => {
+  const r = convert(`import { it } from 'vitest'
+it.runIf(a > 1)('b', () => {})
+it.skipIf(a === 'x')('c', () => {})
+it.runIf(a)('d', { timeout: 1 }, () => {})
+const run = it.skipIf(a)
+`)
+  assert(r)
+  assert.deepEqual(r.code.slice(2), [
+    "test('b', { skip: (a > 1) ? false : 'not a > 1' }, () => {})",
     ...todo("Use an option of test(): { skip: condition && 'the reason' }."),
-    "it.skipIf(a)('b', () => {})",
-    ...todo("Use an option of describe(): { skip: !condition && 'the reason' }."),
-    "describe.runIf(a)('c', () => {})",
+    "it.skipIf(a === 'x')('c', () => {})",
+    ...todo("Use an option of test(): { skip: !condition && 'the reason' }."),
+    "it.runIf(a)('d', { timeout: 1 }, () => {})",
+    ...todo("Use an option of test(): { skip: condition && 'the reason' }."),
+    'const run = it.skipIf(a)',
   ])
 })
 

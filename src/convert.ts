@@ -1131,6 +1131,32 @@ export const convertSource = (
    * in its place. If two rows give one name, the index goes into the
    * name too.
    */
+  // it.runIf(condition)(name, fn) and it.skipIf(condition)(name, fn)
+  // become the skip option. The reason is the text of the condition.
+  const skipOption = (node: Node, path: Node[], base: string, method: string): boolean => {
+    const outer = path.at(-2)
+    const [condition, ...rest] = node.arguments as Node[]
+    const [title, fn, ...more] = (outer?.arguments ?? []) as Node[]
+    const words = condition && text(condition)
+    if (
+      !/^(run|skip)If$/.test(method) ||
+      outer?.type !== 'CallExpression' ||
+      outer.callee !== node ||
+      !words ||
+      rest.length ||
+      !title ||
+      !fn ||
+      more.length ||
+      !FUNCTION.has(fn.type) ||
+      /['\\\n]/.test(words)
+    )
+      return false
+    const test = /^[\w.$]+$/.test(words) ? words : `(${words})`
+    const skip = method === 'runIf' ? `${test} ? false : 'not ${words}'` : `${test} ? '${words}' : false`
+    replace(node.start, node.end, base)
+    edits.push({ start: title.end, end: title.end, text: `, { skip: ${skip} }` })
+    return true
+  }
   const eachLoop = (node: Node, path: Node[], base: string): boolean => {
     const outer = path.at(-2)
     const statement = path.at(-3)
@@ -2470,7 +2496,7 @@ export const convertSource = (
       } else if (method === 'todo' && args.length === 1) {
         replace(callee.start, callee.end, base)
         edits.push({ start: args[0]!.end, end: args[0]!.end, text: ", { skip: 'todo' }, () => {}" })
-      } else if (method === 'each' && eachLoop(node, path, base)) {
+      } else if ((method === 'each' && eachLoop(node, path, base)) || skipOption(node, path, base, method)) {
         used.add(base)
         changes++
         return []

@@ -804,8 +804,10 @@ Things to check by hand:
   Object]`, and `%j` of `NaN` and of `null` are both `null`: use
   `JSON.stringify(value)`, or the index.
 - **`it.skipIf(condition)`, `it.runIf(condition)`.** An option:
-  `test(name, { skip: condition && 'the reason' }, fn)`. For
-  `runIf`: `!condition`.
+  `test(name, { skip: condition ? 'condition' : false }, fn)`, and
+  for `runIf`: `condition ? false : 'not condition'`. The reason
+  is the text of the condition. The same for `describe`. A call
+  with options, or a condition with a quote in it, gets a TODO.
 - **`expect.assertions(n)`, `expect.hasAssertions()`.** Delete
   them. A test with no assertion fails. If an assertion is in a
   callback, make the test wait for the callback: wrap it in a
