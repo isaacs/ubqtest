@@ -3453,7 +3453,15 @@ export const convertSource = (
 
     // --- vi.mock(module, factory) ---
     /** A module that the file replaces: its statement, the object of its factory, and the name of the mock object. */
-    type Factory = { statement: Node; call: Node; object: Node; module: string; keys: Set<string>; name: string }
+    type Factory = {
+      statement: Node
+      call: Node
+      object: Node
+      module: string
+      keys: Set<string>
+      name: string
+      spread: boolean
+    }
     const factories: Factory[] = []
     const ACTUAL = /\b(importOriginal|importActual|requireActual)\b/
     const bare = (n: Node): Node =>
@@ -3520,7 +3528,7 @@ export const convertSource = (
         factories.some(f => f.name === name || f.module === module)
       )
         return
-      factories.push({ statement, call: call!, object, module, keys, name })
+      factories.push({ statement, call: call!, object, module, keys, name, spread: spreads > 0 })
     }
     // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
     // that stays.
@@ -3559,11 +3567,19 @@ export const convertSource = (
     }
     collect(program)
     const spied = [...keys].filter(([name]) => !replaced.has(namespaces.get(name)!))
+    /** The namespaces whose mock object has each real export too: the file uses them in an other way. */
+    const entire = new Set<string>()
     // The namespace of a replaced module is the mock object: it has
-    // the keys of the factory.
+    // the keys of the factory, and with a spread of the real module,
+    // each other export.
+    const spreads = (name: string): boolean =>
+      !!factories.find(f => f.name === name)?.spread && !declares(`${name}Real`)
     for (const { module, name, keys: has } of factories)
       if (namespaces.get(name) === module) {
-        if ([...(keys.get(name) ?? [])].some(key => !has.has(key))) return
+        if ([...(keys.get(name) ?? [])].some(key => !has.has(key))) {
+          if (!spreads(name)) return
+          entire.add(name)
+        }
         keys.set(name, has)
       }
     /** The names of project modules that the file uses as a type, and as a value. */
@@ -3571,8 +3587,6 @@ export const convertSource = (
     const valueUse = new Set<string>()
     /** The places in a type where a spied namespace is the real module. */
     const realUses: Node[] = []
-    /** The spied namespaces that the file uses in an other way. */
-    const entire = new Set<string>()
     // False for a use of a namespace that a mock object cannot serve.
     const fits = (node: Node, parent?: Node): boolean => {
       if (node.type === 'ImportDeclaration') return true
@@ -3597,10 +3611,10 @@ export const convertSource = (
         const inType =
           (parent?.type === 'TSTypeQuery' && parent.exprName === node) ||
           (parent?.type === 'TSQualifiedName' && parent.left === node)
-        if (replaced.has(namespaces.get(name!)!)) return false
+        if (replaced.has(namespaces.get(name!)!) && !spreads(name!)) return false
         if (inType) realUses.push(node)
-        // An other use of a spied namespace: the mock object has
-        // each real export too.
+        // An other use of the namespace: the mock object has each
+        // real export too.
         else entire.add(name!)
       }
       return children(node).every(child => fits(child, node))
@@ -3650,13 +3664,19 @@ export const convertSource = (
     /** A factory, then the line that gives the names of its spies. */
     const given = new Map<Factory, string>()
     const changed: [Node, string | undefined][] = []
+    /** A factory, then the name of the import of its real module. */
+    const realNames = new Map<Factory, Node>()
     const moved: string[] = []
     for (const n of imports) {
       const factory = n.importKind === 'type' ? undefined : replaced.get(moduleOf(n))
       if (!factory) continue
       if (whole(n)) {
         if (specifiers(n).length > 1) return
-        changed.push([n, undefined])
+        const [one] = specifiers(n) as [Node]
+        // The real module stays, with an other name.
+        if (entire.has(local(one)) || realUses.some(use => nameOf(use) === local(one)))
+          realNames.set(factory, one.local as Node)
+        else changed.push([n, undefined])
         continue
       }
       const mock = specifiers(n).filter(one => !isType(one) && factory.keys.has(from(one)))
@@ -3747,11 +3767,16 @@ export const convertSource = (
       const { statement, call, object, name } = factory
       mockObjects.add(name)
       const properties = (object.properties as Node[]).filter(property => property.type !== 'SpreadElement')
+      const kept = realNames.get(factory)
+      if (kept) replace(kept.start, kept.end, `${name}Real`)
       // With only the real module, the mock is empty: a new instance.
-      if (!properties.length) replace(object.start, object.end, '{}')
+      if (!properties.length && !kept) replace(object.start, object.end, '{}')
       else
         for (const property of object.properties as Node[])
-          if (property.type === 'SpreadElement') removeProperty(property)
+          if (property.type === 'SpreadElement') {
+            if (kept) replace(property.start, property.end, `...${name}Real`)
+            else removeProperty(property)
+          }
       mockCalls.set(call, properties)
       replace(statement.start, object.start, `const ${name} = `)
       const names = given.get(factory)

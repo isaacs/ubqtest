@@ -4710,3 +4710,56 @@ it('a', () => {
     "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]]);",
   )
 })
+
+test('vitest: a replaced namespace with other uses keeps the real module in its mock object', () => {
+  const source = (
+    more: string,
+    body = '{ ...actual, send: vi.fn() }',
+  ): string => `import { expect, it, vi } from 'vitest'
+import * as core from 'core'
+import { run } from '../src/run'
+${more}
+vi.mock('core', async () => {
+  const actual = await vi.importActual('core')
+  return ${body}
+})
+
+it('a', () => {
+  vi.spyOn(core, 'other')
+  const scope: core.Scope = core.getScope()
+  expect(run(scope, {} as typeof core)).toBe(core.send)
+})
+`
+  const r = convert(source(''))
+  assert.deepEqual(r?.code, [
+    "import { assert, mockImport, spy, spyOn, test } from 'ubqtest'",
+    "import * as coreReal from 'core'",
+    '',
+    'const core = { ...coreReal, send: spy() }',
+    '',
+    "const { run } = await mockImport(() => import('../src/run'), [[() => import('core'), core]])",
+    '',
+    "test('a', () => {",
+    "  spyOn(core, 'other')",
+    '  const scope: coreReal.Scope = core.getScope()',
+    '  assert.equal(run(scope, {} as typeof coreReal), core.send)',
+    '})',
+  ])
+  // The namespace only in a type, and for a key of the factory.
+  const typed = convert(`import { expect, it, vi } from 'vitest'
+import * as core from 'core'
+import { run } from '../src/run'
+vi.mock('core', async () => ({ ...(await vi.importActual('core')), send: vi.fn() }))
+it('a', () => {
+  expect(run({} as typeof core)).toBe(core.send)
+})
+`)
+  assert.contains(typed?.code ?? [], 'const core = { ...coreReal, send: spy() }')
+  assert.contains(typed?.code ?? [], '  assert.equal(run({} as typeof coreReal), core.send)')
+  // A factory with only the real module.
+  assert.contains(convert(source('', '{ ...actual }'))?.code ?? [], 'const core = { ...coreReal }')
+  // A file that has the name of the real module, and a factory
+  // with no real module: the call stays.
+  assert.contains(convert(source('const coreReal = 1'))?.code ?? [], "vi.mock('core', async () => {")
+  assert.contains(convert(source('', '{ send: vi.fn() }'))?.code ?? [], "vi.mock('core', async () => {")
+})

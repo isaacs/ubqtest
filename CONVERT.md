@@ -836,7 +836,12 @@ Things to check by hand:
 
   The spread of the real module goes away: the mock gives only
   the exports to replace. An `import * as payment` of the replaced
-  module becomes the name of the mock object. On a spy of the
+  module becomes the name of the mock object. If the file uses
+  the namespace for an export that the factory does not have, or
+  in a type, the import stays as `paymentReal`, and the object
+  has each real export: `const payment = { ...paymentReal,
+  charge: spy() }`. This needs a factory with a spread of the
+  real module. On a spy of the
   mock object, `vi.mocked(charge)` and `(charge as Mock)` become
   `charge`, and `charge.mockReturnValue(v)` becomes `charge.impl
   = () => v`.
