@@ -3759,10 +3759,15 @@ export const convertSource = (
     if (/\brequire\(/.test(source)) return
     /** Each `import(...)` of the file, and true if it is in a function. */
     const dynamic = new Map<Node, boolean>()
-    const findDynamic = (node: Node, inner: boolean): void => {
-      if (node.type === 'ImportExpression') dynamic.set(node, inner)
+    /** The two nodes around each one. */
+    const around = new Map<Node, [Node | undefined, Node | undefined]>()
+    const findDynamic = (node: Node, inner: boolean, up?: Node, top?: Node): void => {
+      if (node.type === 'ImportExpression') {
+        dynamic.set(node, inner)
+        around.set(node, [up, top])
+      }
       for (const child of children(node))
-        findDynamic(child, inner || FUNCTION.has(node.type) || node.type === 'FunctionDeclaration')
+        findDynamic(child, inner || FUNCTION.has(node.type) || node.type === 'FunctionDeclaration', node, up)
     }
     findDynamic(program, false)
 
@@ -3878,10 +3883,37 @@ export const convertSource = (
     const replaced = new Map(factories.map(f => [f.module, f]))
     // `import('../src/a.ts')` in other code loads a module under
     // test. An import of a package stays.
+    /**
+     * `await import('dep')` of a replaced module, its mock object, and
+     * the names that read it.
+     */
+    const reads: [Node, Factory, string[]][] = []
     for (const [node] of dynamic) {
       const module = (node.source as Node).value
-      if (typeof module !== 'string' || replaced.has(module)) return
-      if (!module.startsWith('.')) dynamic.delete(node)
+      if (typeof module !== 'string') return
+      const factory = replaced.get(module)
+      if (factory) {
+        // `const { a } = await import('dep')` reads the mock object,
+        // if the factory has each name.
+        const [awaited, declared] = around.get(node)!
+        const id = declared?.type === 'VariableDeclarator' ? (declared.id as Node) : undefined
+        if (
+          awaited?.type !== 'AwaitExpression' ||
+          declared!.init !== awaited ||
+          id?.type !== 'ObjectPattern' ||
+          !(id.properties as Node[]).every(
+            one =>
+              one.type === 'Property' &&
+              !one.computed &&
+              factory.keys.has(nameOf(one.key as Node)!) &&
+              (one.value as Node).type === 'Identifier' &&
+              !declares(nameOf(one.value as Node)!),
+          )
+        )
+          return
+        reads.push([awaited, factory, (id.properties as Node[]).map(one => nameOf(one.value as Node)!)])
+      }
+      if (factory || !module.startsWith('.')) dynamic.delete(node)
     }
 
     // --- vi.spyOn(namespace, 'key') ---
@@ -4103,6 +4135,10 @@ export const convertSource = (
     for (const [node] of dynamic) {
       edits.push({ start: node.start, end: node.start, text: 'mockImport(() => ' })
       edits.push({ start: node.end, end: node.end, text: `, [${mocks}])` })
+    }
+    for (const [awaited, factory, names] of reads) {
+      replace(awaited.start, awaited.end, factory.name)
+      for (const name of names) mockSpies.add(name)
     }
     for (const factory of factories) {
       const { statement, call, object, name } = factory

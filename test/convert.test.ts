@@ -5240,3 +5240,38 @@ it.each([['a', 1]])('plain %s', (text, expected) => {
     '})',
   ])
 })
+
+test('vitest: a dynamic import of a module with a mock object reads the mock object', () => {
+  const file = (read: string): string => `import { expect, it, vi } from 'vitest'
+import { run } from '../src/run'
+
+vi.mock('../src/dep', () => ({ load: vi.fn(() => 1) }))
+
+it('a', async () => {
+  ${read}
+  vi.mocked(load).mockReturnValue(2)
+  expect(run()).toBe(2)
+})
+`
+  const r = convert(file("const { load } = await import('../src/dep')"))
+  assert.deepEqual(r?.code.slice(2), [
+    'const depMock = { load: spy(() => 1) }',
+    '',
+    "const { run } = await mockImport(() => import('../src/run'), [[() => import('../src/dep'), depMock]])",
+    '',
+    "test('a', async () => {",
+    '  const { load } = depMock',
+    '  load.impl = () => 2',
+    '  assert.equal(run(), 2)',
+    '})',
+  ])
+  // A name that the factory does not have, and a different form.
+  for (const read of [
+    "const { load, other } = await import('../src/dep')",
+    "const load = (await import('../src/dep')).load",
+  ])
+    assert(
+      convert(file(read))?.code.some(line => line.startsWith("vi.mock('../src/dep', ")),
+      read,
+    )
+})

@@ -885,6 +885,10 @@ Things to check by hand:
   `vi.mock(import('../src/payment'), factory)` is the same as
   the call with the text of the path.
 
+  `const { charge } = await import('../src/payment')` in a test
+  reads the mock object: `const { charge } = paymentMock`, if the
+  factory has each name.
+
   In a file with these mock objects, a dynamic import of a project
   module becomes a call of `mockImport` with the mocks:
   `await import('../src/cart')` becomes `await mockImport(() =>
@@ -902,7 +906,8 @@ Things to check by hand:
   or with a key that is not a plain name, a `vi.hoisted` call
   that stays (see below),
   `vi.doMock`, a `require` call, a dynamic import of a replaced
-  module or with a path that is not a literal, a dynamic import at
+  module in a different form than the one above, or with a path
+  that is not a literal, a dynamic import at
   the top level before the last `vi.mock` call, a file that uses an export of
   the replaced project module that the factory does not have, and
   code before the last `vi.mock` call that uses a name of the new
