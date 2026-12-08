@@ -2,7 +2,7 @@
 // report of a failed assertion.
 import { runInNewContext } from 'node:vm'
 import { assert, test } from 'ubqtest'
-import { diffDeep, diffEqual, show, showDiffs } from '../src/format.ts'
+import { diffDeep, diffEqual, equalDeep, show, showDiffs } from '../src/format.ts'
 
 test('show cuts a long text, and gives an error with no stack', () => {
   const long = show(
@@ -98,9 +98,9 @@ test('diffDeep gives the path to each difference', () => {
   assert.deepEqual(diffs({ at: far.at }, { at: { a: 1 } }), [`.at: { a: 1 } / { a: 1 } (${note('Object')})`])
   // In a pattern, a class instance that is not the same class.
   assert.deepEqual(diffDeep(new A(), new B(), true).diffs[0]?.note, 'types differ: A and B')
-  assert.deepEqual(diffs({ at: Object.create(null) }, { at: {} }), [
-    '.at: [Object: null prototype] {} / {} (types differ: null-prototype object and Object)',
-  ])
+  // An object with no prototype equals a plain object.
+  assert.deepEqual(diffs({ at: Object.create(null) }, { at: {} }), [])
+  assert.deepEqual(diffs({ at: Object.assign(Object.create(null), { a: 1 }) }, { at: { a: 2 } }), ['.at.a: 1 / 2'])
   assert.deepEqual(diffs(new Date(0), new Date(1)), [': 1970-01-01T00:00:00.000Z / 1970-01-01T00:00:00.001Z'])
   assert.deepEqual(diffs(new Set([1]), new Set([1])), [])
   // An object that has itself in it is compared one time.
@@ -112,6 +112,29 @@ test('diffDeep gives the path to each difference', () => {
   // A pattern: a RegExp for a string, and extra keys are fine.
   assert.deepEqual(diffs({ name: 'abc', more: 1 }, { name: /^x/ }, true), [".name: 'abc' / /^x/"])
   assert.deepEqual(diffs({ name: 'abc' }, { name: /^a/ }, true), [])
+})
+
+test('an object with no prototype equals a plain object', () => {
+  const bare = (content: object): object => Object.assign(Object.create(null), content)
+  assert(equalDeep(bare({ a: '1' }), { a: '1' }))
+  assert(equalDeep({ list: [bare({ a: bare({}) })] }, { list: [{ a: {} }] }))
+  const loop: { self?: unknown } = bare({})
+  loop.self = loop
+  const plain: { self?: unknown } = {}
+  plain.self = plain
+  assert(equalDeep(loop, plain))
+  // Each other rule stays strict.
+  assert(!equalDeep(bare({ a: 1 }), { a: '1' }))
+  assert(!equalDeep(bare({ a: 1 }), { a: 1, b: undefined }))
+  assert(!equalDeep(bare({}), []))
+  assert(!equalDeep(bare({}), new (class A {})()))
+  const holes: unknown[] = [bare({})]
+  holes[2] = 1
+  assert(!equalDeep(holes, [{}, undefined, 1]))
+  assert(!equalDeep({ [Symbol.for('k')]: bare({}) }, { [Symbol.for('k')]: 1 }))
+  // Not in a Map or a class instance.
+  assert(!equalDeep(new Map([[1, bare({})]]), new Map([[1, {}]])))
+  assert.deepEqual(bare({ a: [bare({})] }), { a: [{}] })
 })
 
 test('a function in a pattern is a predicate for the value at its place', () => {

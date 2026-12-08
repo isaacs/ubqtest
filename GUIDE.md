@@ -201,7 +201,7 @@ beforeAll(fn)    afterAll(fn)      // one time: before the first test and after 
 assert(value, message?)            // truthy. Narrows the type.
 assert.equal(actual, expected)     // Object.is. Does not narrow the type.
 assert.notEqual(actual, expected)
-assert.deepEqual(actual, expected) // strict: same structure, values, prototypes
+assert.deepEqual(actual, expected) // strict: same structure, values, prototypes. An object with no prototype equals a plain object
 assert.match(actual, pattern)      // a partial object. A RegExp tests a string. A function tests a value: { id: any.number }, or your own: { n: (v: unknown) => v !== 0 }
 assert.matchOnly(actual, pattern)  // as match, and the value has no key that the pattern does not have, at each depth. For an exact comparison with a value that changes: { id: 1, time: any.number }
 assert.contains(actual, expected)  // text in text, or an element of an array, Set, or other iterable

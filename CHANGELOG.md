@@ -10,6 +10,8 @@
 - `mockImport` takes a list of modules under test, and gives one
   instance with all of them.
 - The fake clock has `runPending()` and `runPendingSync()`.
+- `assert.deepEqual` and `isDeepEqual` take an object with no
+  prototype as equal to a plain object with the same content.
 - Fixes for workerd, for Bun, for the store, and for a test that
   does not return.
 

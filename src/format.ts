@@ -106,6 +106,43 @@ export const OBJECT_WITH = new WeakMap<object, object>()
 export const MISSING = '(missing)'
 const COUNTER = new RegExp(`${COUNTER_NAME}\\[\\d+\\]\\+\\+[;,]?\\s*`, 'g')
 
+/** True for an object with the prototype of `{}` or with none. */
+const plain = (v: object): boolean => {
+  const p = Object.getPrototypeOf(v)
+  return p === Object.prototype || p === null
+}
+
+/**
+ * A copy of the value in which each object with no prototype, at a
+ * key of a plain object or in an array, is a plain object.
+ */
+const withPrototypes = (value: unknown, copies = new Map<object, object>()): unknown => {
+  if (typeof value !== 'object' || value === null) return value
+  const done = copies.get(value)
+  if (done) return done
+  const list = Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype
+  if (!list && !plain(value)) return value
+  const copy: object = list ? [] : {}
+  if (list) (copy as unknown[]).length = (value as unknown[]).length
+  copies.set(value, copy)
+  for (const k of Reflect.ownKeys(value)) {
+    if (list && k === 'length') continue
+    const d = Object.getOwnPropertyDescriptor(value, k) as PropertyDescriptor
+    if ('value' in d) d.value = withPrototypes(d.value, copies)
+    Object.defineProperty(copy, k, d)
+  }
+  return copy
+}
+
+/**
+ * True if the two values are deeply equal, by the rules of
+ * `assert.deepEqual`: the same structure, values, and prototypes. An
+ * object with no prototype equals a plain object with the same
+ * content.
+ */
+export const equalDeep = (a: unknown, b: unknown): boolean =>
+  isDeepStrictEqual(a, b) || isDeepStrictEqual(withPrototypes(a), withPrototypes(b))
+
 /**
  * The differences that make two values not deeply equal. If `partial`
  * is true, `expected` is a pattern for `assert.match`: extra keys in
@@ -162,7 +199,7 @@ export const diffDeep = (
     }
     if (seen.has(a)) return
     seen.add(a)
-    if (!partial && Object.getPrototypeOf(a) !== Object.getPrototypeOf(e)) {
+    if (!partial && Object.getPrototypeOf(a) !== Object.getPrototypeOf(e) && !(plain(a) && plain(e))) {
       // The content can be equal, and the two then print the same.
       const [an, en] = [typeName(a), typeName(e)]
       return add(
@@ -181,10 +218,6 @@ export const diffDeep = (
       for (let i = n; i < a.length; i++) add(`${path}[${i}]`, show(a[i]), MISSING)
       for (let i = n; i < e.length; i++) add(`${path}[${i}]`, MISSING, show(e[i]))
       return
-    }
-    const plain = (v: object): boolean => {
-      const p = Object.getPrototypeOf(v)
-      return p === Object.prototype || p === null
     }
     if ((partial && plain(e)) || (plain(a) && plain(e))) {
       const ao = a as Record<string, unknown>

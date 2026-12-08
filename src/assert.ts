@@ -1,8 +1,7 @@
 // The assertion functions.
-import { isDeepStrictEqual } from 'node:util'
 import { emit } from './emit.ts'
 import type { Failure } from './events.ts'
-import { type Diff, diffDeep, diffEqual, show, showDiffs } from './format.ts'
+import { type Diff, diffDeep, diffEqual, equalDeep, show, showDiffs } from './format.ts'
 import { type Hint, hint } from './hint.ts'
 import { now, setTimeout } from './real.ts'
 import { checkSnapshot } from './snapshot.ts'
@@ -157,7 +156,9 @@ export interface Assert {
   /**
    * Passes if both have the same structure, values, and prototypes.
    * It is strict: `1` is not `'1'`, and a class instance is not a
-   * plain object. A failure shows each difference with its path.
+   * plain object. One exception: an object with no prototype
+   * (`Object.create(null)`) equals a plain object with the same
+   * content. A failure shows each difference with its path.
    *
    * ```ts
    * assert.deepEqual(parse('a=1'), { a: '1' })
@@ -655,7 +656,7 @@ const methods = {
   },
   deepEqual(actual: unknown, expected: unknown, message?: string): void {
     const state = begin()
-    if (state && !isDeepStrictEqual(actual, expected)) {
+    if (state && !equalDeep(actual, expected)) {
       let diff = diffDeep(actual, expected)
       if (!diff.diffs.length) diff = { diffs: [diffEqual(actual, expected)], more: 0, undefinedKeys: [] }
       fail(state, 'deepEqual', 'expected values to be deeply equal' + undefinedKeys(diff), message, diff, {
@@ -835,14 +836,15 @@ export const assert: Assert = Object.assign(assertFn, methods) as Assert
 
 /**
  * True if the two values are deeply equal, by the rules of
- * `assert.deepEqual`: the same structure, values, and prototypes.
+ * `assert.deepEqual`: the same structure, values, and prototypes. An
+ * object with no prototype equals a plain object.
  * It is not an assertion. Use it for a condition that
  * `assert.deepEqual` cannot state, such as "the list has an element
  * that equals this": `assert(list.some(item => isDeepEqual(item,
  * expected)))`. If that assertion fails, the report shows the values
  * of each call.
  */
-export const isDeepEqual = (a: unknown, b: unknown): boolean => record('isDeepEqual', a, b, isDeepStrictEqual(a, b))
+export const isDeepEqual = (a: unknown, b: unknown): boolean => record('isDeepEqual', a, b, equalDeep(a, b))
 
 /**
  * True if `actual` has the shape of `pattern`, by the rules of

@@ -232,7 +232,9 @@ assert.contains<T>(actual: Iterable<T> | null | undefined, expected: T, message?
 
 Passes if both have the same structure, values, and prototypes.
 It is strict: `1` is not `'1'`, and a class instance is not a
-plain object. A failure shows each difference with its path.
+plain object. One exception: an object with no prototype
+(`Object.create(null)`) equals a plain object with the same
+content. A failure shows each difference with its path.
 
 ```ts
 assert.deepEqual(parse('a=1'), { a: '1' })
@@ -573,7 +575,8 @@ const fakeClock: (options?: FakeClockOptions) => FakeClock;
 ### `isDeepEqual`
 
 True if the two values are deeply equal, by the rules of
-`assert.deepEqual`: the same structure, values, and prototypes.
+`assert.deepEqual`: the same structure, values, and prototypes. An
+object with no prototype equals a plain object.
 It is not an assertion. Use it for a condition that
 `assert.deepEqual` cannot state, such as "the list has an element
 that equals this": `assert(list.some(item => isDeepEqual(item,
