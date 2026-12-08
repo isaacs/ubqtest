@@ -5638,6 +5638,8 @@ it('a', () => {
 test('vitest: a parameter with the name test is the test function that a helper gives', () => {
   const r = convert(`import { describe, expect } from 'vitest'
 import { createTests } from './helper'
+type Run = (kind: string) => Promise<number>
+function plain(n: number) {}
 describe('g', () => {
   createTests((run, test) => {
     test.each(['a', 'b'])('case %s', async kind => {
@@ -5655,6 +5657,8 @@ describe('g', () => {
   assert.deepEqual(r?.code, [
     "import { assert, describe } from 'ubqtest'",
     "import { createTests } from './helper'",
+    'type Run = (kind: string) => Promise<number>',
+    'function plain(n: number) {}',
     "describe('g', () => {",
     '  createTests((run, test) => {',
     "    for (const kind of ['a', 'b']) test(`case ${kind}`, async () => {",

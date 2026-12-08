@@ -881,7 +881,7 @@ export const convertSource = (
     !roles.has('it') &&
     (function given(node: Node): boolean {
       return (
-        (node.type.includes('Function') &&
+        ((FUNCTION.has(node.type) || node.type === 'FunctionDeclaration') &&
           (node.params as Node[]).some(p => p.type === 'Identifier' && p.name === 'test')) ||
         children(node).some(given)
       )
