@@ -3680,6 +3680,7 @@ export const convertSource = (
     type Factory = {
       statement: Node
       call: Node
+      path: Node
       object: Node
       module: string
       keys: Set<string>
@@ -3702,7 +3703,10 @@ export const convertSource = (
         nameOf(callee.property as Node) !== 'mock'
       )
         continue
-      const [path, fn, ...rest] = call!.arguments as Node[]
+      const [first, fn, ...rest] = call!.arguments as Node[]
+      // vi.mock(import('dep'), factory) names the module 'dep'.
+      const path = first?.type === 'ImportExpression' ? (first.source as Node) : first
+      if (path !== first) dynamic.delete(first!)
       if (path?.type !== 'Literal' || typeof path.value !== 'string' || !fn || rest.length || !FUNCTION.has(fn.type))
         return
       const params = fn.params as Node[]
@@ -3774,7 +3778,7 @@ export const convertSource = (
         factories.some(f => f.name === name || f.module === module)
       )
         return
-      factories.push({ statement, call: call!, object, module, keys, name, spread: spreads > 0, refs, real })
+      factories.push({ statement, call: call!, path, object, module, keys, name, spread: spreads > 0, refs, real })
     }
     // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
     // that stays.
@@ -3993,7 +3997,7 @@ export const convertSource = (
     for (const node of realUses) realTypes.add(node)
     const mocks = [
       ...spied.map(([name]) => `[() => import('${namespaces.get(name)!}'), ${name}]`),
-      ...factories.map(f => `[() => import(${text((f.call.arguments as Node[])[0]!)}), ${f.name}]`),
+      ...factories.map(f => `[() => import(${text(f.path)}), ${f.name}]`),
     ].join(', ')
     const [first] = subjects
     if (first)
@@ -4026,8 +4030,7 @@ export const convertSource = (
       mockCalls.set(call, properties)
       // A value of the object reads the real module.
       for (const ref of factory.refs) replace(ref.start, ref.end, factory.real)
-      const lead =
-        factory.refs.length && !kept ? `import * as ${factory.real} from ${text((call.arguments as Node[])[0]!)}\n` : ''
+      const lead = factory.refs.length && !kept ? `import * as ${factory.real} from ${text(factory.path)}\n` : ''
       replace(statement.start, object.start, `${lead}const ${name} = `)
       const names = given.get(factory)
       const tail = factory === lastFactory && lines.length ? `\n\n${lines.join('\n')}${end(statement.end)}` : ''

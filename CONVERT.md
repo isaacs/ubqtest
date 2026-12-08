@@ -877,6 +877,8 @@ Things to check by hand:
   mock object, `vi.mocked(charge)` and `(charge as Mock)` become
   `charge`, and `charge.mockReturnValue(v)` becomes `charge.impl
   = () => v`.
+  `vi.mock(import('../src/payment'), factory)` is the same as
+  the call with the text of the path.
 
   In a file with these mock objects, a dynamic import of a project
   module becomes a call of `mockImport` with the mocks:

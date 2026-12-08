@@ -5131,3 +5131,28 @@ it('a', async () => {
     ],
   )
 })
+
+test("vitest: vi.mock(import('dep'), factory) names the module of the import", () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+import { run } from '../src/run'
+
+vi.mock(import('../src/dep'), () => ({ a: 1 }))
+vi.mock(import('../src/other'), async importOriginal => ({ ...(await importOriginal()), b: vi.fn(() => 2) }))
+
+it('a', () => {
+  expect(run()).toBe(1)
+})
+`)
+  assert.deepEqual(r?.code, [
+    "import { assert, mockImport, spy, test } from 'ubqtest'",
+    '',
+    'const depMock = { a: 1 }',
+    'const otherMock = { b: spy(() => 2) }',
+    '',
+    "const { run } = await mockImport(() => import('../src/run'), [[() => import('../src/dep'), depMock], [() => import('../src/other'), otherMock]])",
+    '',
+    "test('a', () => {",
+    '  assert.equal(run(), 1)',
+    '})',
+  ])
+})
