@@ -4460,3 +4460,39 @@ it('a', () => {
     assert(r?.code.includes(kept.split('\n').at(-1)!), kept)
   }
 })
+
+test('vitest: an each table with a cast, and a table that a name declares', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+const table = [
+  ['a', {}, 1],
+  ['b', {}, 2],
+] as const
+const two = 1
+it.each(table)('%s', (_: string, headers, items) => {
+  expect(headers).toBe(items)
+})
+it.each(['on', 'off'] as const)('binds %s', name => {
+  expect(name).toBe(1)
+})
+it.each([[{}, 1]] as [object, number][])('reads %j', (a, b) => {
+  expect(a).toBe(b)
+})
+it.each(other)('x %s', a => {
+  expect(a).toBe(1)
+})
+it.each(two)('y %s', a => {
+  expect(a).toBe(1)
+})
+`)
+  const code = r?.code.join('\n') ?? ''
+  assert.contains(code, 'for (const [_, headers, items] of table) test(`${_}`, () => {')
+  assert.contains(code, "for (const name of ['on', 'off'] as const) test(`binds ${name}`, () => {")
+  assert.contains(
+    code,
+    'for (const [i, [a, b]] of ([[{}, 1]] as [object, number][]).entries()) test(`reads ${i}`, () => {',
+  )
+  // A name with no declaration in the file, and a name of a value
+  // that is not an array.
+  assert.contains(code, "it.each(other)('x %s', a => {")
+  assert.contains(code, "it.each(two)('y %s', a => {")
+})

@@ -756,7 +756,9 @@ Things to check by hand:
 - **`it.each(table)`.** A `for` loop around `test()`.
   `describe.each(table)` is a `for` loop around `describe()`.
   `ubq convert` makes the loop when the table is an array of
-  arrays, of objects, or of single values. A value that the name
+  arrays, of objects, or of single values. The table can have a
+  cast (`[...] as const`), or be a name that the file declares one
+  time as such an array: the table then keeps its own types. A value that the name
   uses (`%s`, `%d`, `%i`, `%j`, `$key`) is in the name if it is a
   literal in each row. If not, the index of the row is in the name
   in its place: `'%s is %s'` becomes `` `${i} is ${expected}` ``.

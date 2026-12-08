@@ -1116,7 +1116,22 @@ export const convertSource = (
   const eachLoop = (node: Node, path: Node[], base: string): boolean => {
     const outer = path.at(-2)
     const statement = path.at(-3)
-    const table = (node.arguments as Node[])[0]
+    const given = (node.arguments as Node[])[0]
+    const uncast = (n: Node | undefined): Node | undefined =>
+      n && /^TS(As|Satisfies)Expression$/.test(n.type) ? uncast(n.expression as Node) : n
+    // The table of a name is the array of its one declaration.
+    const declared = (name: string): Node | undefined => {
+      const found: Node[] = []
+      const find = (n: Node): void => {
+        if (n.type === 'VariableDeclarator' && nameOf(n.id as Node) === name) found.push(n)
+        children(n).forEach(find)
+      }
+      find(program)
+      return found.length === 1 ? uncast(found[0]!.init as Node | undefined) : undefined
+    }
+    const table = given?.type === 'Identifier' ? declared(nameOf(given)!) : uncast(given)
+    // The table has its types: a cast, or the declaration of the name.
+    const own = table !== given
     if (
       outer?.type !== 'CallExpression' ||
       outer.callee !== node ||
@@ -1233,7 +1248,7 @@ export const convertSource = (
     }
     // The types of the parameters go on the table.
     const typed = params.filter(p => p.typeAnnotation)
-    if (typed.length && typed.length !== params.length) return false
+    if (!own && typed.length && typed.length !== params.length) return false
     const typeText = (p: (typeof params)[0]): string => text(p.typeAnnotation!.typeAnnotation as Node)
     const optional = (p: (typeof params)[0]): boolean => !!p.optional
     // A row of plain values with no types: `as const` keeps the
@@ -1256,19 +1271,21 @@ export const convertSource = (
           (row!.elements as (Node | null)[]).length === width &&
           (row!.elements as (Node | null)[]).every(value => value && value.type !== 'SpreadElement'),
       )
-    const cast = !typed.length
-      ? tuples
-        ? ' as const'
-        : same
-          ? ` satisfies [${Array.from({ length: width! }, () => 'unknown').join(', ')}][]`
-          : ''
-      : ` as ${
-          mode === 'array'
-            ? `[${params.map(p => typeText(p) + (optional(p) ? '?' : '')).join(', ')}]`
-            : optional(param)
-              ? `(${typeText(param)} | undefined)`
-              : typeText(param)
-        }[]`
+    const cast = own
+      ? ''
+      : !typed.length
+        ? tuples
+          ? ' as const'
+          : same
+            ? ` satisfies [${Array.from({ length: width! }, () => 'unknown').join(', ')}][]`
+            : ''
+        : ` as ${
+            mode === 'array'
+              ? `[${params.map(p => typeText(p) + (optional(p) ? '?' : '')).join(', ')}]`
+              : optional(param)
+                ? `(${typeText(param)} | undefined)`
+                : typeText(param)
+          }[]`
     if (
       params.some(p => p.type !== 'Identifier' && p.type !== 'ObjectPattern') ||
       (mode === 'array' && params.some(p => !nameOf(p)))
@@ -1288,12 +1305,12 @@ export const convertSource = (
         )
           find(child)
     }
-    find(table)
+    find(given!)
     const bound = binding.match(/[A-Za-z_$][\w$]*/g)!
     if (bound.some(name => read.has(name)) || (index && mentions(fn, 'i'))) return false
-    const wrap = cast && index
-    replace(node.start, table.start, `for (const ${index ? `[i, ${binding}]` : binding} of ${wrap ? '(' : ''}`)
-    replace(table.end, title.end, `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\``)
+    const wrap = (cast || given!.type !== table.type) && index
+    replace(node.start, given!.start, `for (const ${index ? `[i, ${binding}]` : binding} of ${wrap ? '(' : ''}`)
+    replace(given!.end, title.end, `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\``)
     const span = paramSpan(fn)!
     replace(span[0], span[1], '()')
     return true
