@@ -1,5 +1,7 @@
 # Change Log
 
+## 1.2
+
 - `ubq convert` does more of the work for vitest and jest tests:
   module mocks (`vi.mock`, `vi.hoisted`, a spy on a namespace, a
   dynamic import) become `mockImport`, and fake timers, `it.each`
