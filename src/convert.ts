@@ -286,7 +286,7 @@ const ASSERT: Record<string, Rule> = {
 
 const TODO = {
   hookArgs:
-    'A hook of ubq takes one argument, the function. A beforeEach or an afterEach hook has the time limit of its test. A beforeAll or an afterAll hook has the timeout option of its group, describe(name, { timeout: ms }, fn), or the timeout key of the config. Delete the other argument.',
+    'A hook of ubq takes one argument, the function. A beforeEach or an afterEach hook has the time limit of its test. A beforeAll or an afterAll hook has the timeout option of its group, or its own: beforeAll({ timeout: ms }, fn). Delete the other argument.',
   hookParam:
     'The function of a beforeEach or an afterEach hook of ubq gets the argument of the test function, { signal, skip }, and the function of a beforeAll or an afterAll hook gets none. ubq has no done callback, no context, and no test object: return a promise, and share a value through a variable of the file or of the group.',
   hookReturn:
@@ -436,6 +436,8 @@ const RUN_PENDING_SYNC =
 
 /** The TODO text for a function that a file imports from the old test tool. */
 const LEFT: Record<string, string> = {
+  onTestFailed:
+    'Use onTestFailed(fn) of ubqtest. The function runs when the test ends, if the test has a failure. It gets no argument.',
   onTestFinished:
     'Use cleanup(fn). The function runs when the test ends, after the afterEach hooks. It gets no argument, and the time limit is that of the test.',
   expectTypeOf:
@@ -1487,7 +1489,19 @@ export const convertSource = (
     used.add(to)
     changes++
     const fn = args[0]
-    if (args.length > 1) todo(path, TODO.hookArgs)
+    const limit = args[1]
+    // beforeAll(fn, ms) becomes beforeAll({ timeout: ms }, fn).
+    if (
+      to.endsWith('All') &&
+      fn &&
+      limit &&
+      args.length === 2 &&
+      FUNCTION.has(fn.type) &&
+      /^[\w\s+*.-]+$/.test(text(limit))
+    ) {
+      edits.push({ start: fn.start, end: fn.start, text: `{ timeout: ${text(limit)} }, ` })
+      replace(fn.end, limit.end, '')
+    } else if (args.length > 1) todo(path, TODO.hookArgs)
     if (!fn || !FUNCTION.has(fn.type)) return
     if ((fn.params as Node[]).length) todo(path, TODO.hookParam)
     // `return () => close()`, and `() => () => close()`.
@@ -2303,6 +2317,16 @@ export const convertSource = (
       ) {
         replace(node.start, node.end, 'cleanup')
         used.add('cleanup')
+        changes++
+      } else if (
+        name === 'onTestFailed' &&
+        nameOf(node) === name &&
+        fn &&
+        !rest.length &&
+        !(FUNCTION.has(fn.type) && (fn.params as Node[]).length)
+      ) {
+        // ubq has a function with this name, and it gets no argument.
+        used.add('onTestFailed')
         changes++
       } else todo(path, LEFT[name] ?? `ubq has no ${name}.`)
     }

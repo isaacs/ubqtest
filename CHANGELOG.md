@@ -1,5 +1,10 @@
 # Change Log
 
+- `beforeAll({ timeout: ms }, fn)` and `afterAll({ timeout: ms },
+  fn)`: a time limit for one hook. `ubq convert` writes it for
+  `beforeAll(fn, ms)`.
+- `onTestFailed(fn)`: `fn` runs when the test ends, if the test
+  has a failure.
 - `ubq convert` writes the ubq form for more vitest calls: a key
   with dots in `toHaveProperty`, more matchers, more `it.each`
   tables, a `Once` call on the line that makes a spy,

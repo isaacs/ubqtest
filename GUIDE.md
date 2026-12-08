@@ -197,6 +197,7 @@ describe(name, fn)                 // a name prefix for its tests. fn is sync: a
 describe(name, { skip?, timeout? }, fn)
 beforeEach(fn)   afterEach(fn)     // before and after each test of the file, or of the describe that calls it. fn gets { signal, skip }
 beforeAll(fn)    afterAll(fn)      // one time: before the first test and after the last test of the file, or of the describe
+beforeAll({ timeout: 60_000 }, fn) // a time limit for this hook. The same for afterAll
 
 assert(value, message?)            // truthy. Narrows the type.
 assert.equal(actual, expected)     // Object.is. Does not narrow the type.
@@ -237,6 +238,7 @@ testdir({ 'a.txt': 'hi', sub: { 'b.json': '{}' } })  // a new folder, returns it
 env({ NAME: 'value', OTHER: undefined })             // set or delete, until the test ends
 stub(globalThis, 'navigator', value)                 // set a property, until the test ends. undefined fits each key
 cleanup(() => server.close())                        // runs when the test ends
+onTestFailed(() => console.error(child.output))      // runs when the test ends, if the test has a failure
 const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), clock.tickSync(ms), clock.set(time)
 ```
 
@@ -329,9 +331,17 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
     test of the group is skipped or not selected. A fixture in
     `beforeAll` lasts until the group ends. If `beforeAll` fails,
     each test of the group fails. Their time limit is the
-    `timeout` option of the group, or of the config.
-  - A hook takes one argument, the function. A function that a
-    hook returns does not run: use `cleanup(fn)`.
+    `timeout` option of the group, or of the config. For a
+    different limit for one hook: `beforeAll({ timeout: ms }, fn)`
+    and `afterAll({ timeout: ms }, fn)`.
+  - `beforeEach` and `afterEach` take one argument, the function.
+    A function that a hook returns does not run: use
+    `cleanup(fn)`.
+  - `onTestFailed(fn)` in a test or in a `beforeEach` hook: `fn`
+    runs when the test ends, if the test has a failure at that
+    point. It runs with the `cleanup` functions, in reverse
+    order. Use it for a report that helps only then, such as the
+    output of a child process.
   - An assertion in a hook does not count for the rule that a test
     must run an assertion.
 

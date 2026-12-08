@@ -251,6 +251,16 @@ if (early) {
 
 /** Adds a hook to the group whose function runs now, or to the file. */
 const addHook = <K extends HookKind>(kind: K, fn: Group[K][number], more: unknown[]): void => {
+  // beforeAll({ timeout: ms }, fn): the time limit of this hook.
+  let limit: number | undefined
+  if ((kind === 'beforeAll' || kind === 'afterAll') && typeof fn === 'object' && fn && more.length === 1) {
+    const options = fn as HookOptions
+    const unknown = Object.keys(options).find(key => key !== 'timeout')
+    if (unknown !== undefined || !(typeof options.timeout === 'number' && options.timeout > 0))
+      throw new TypeError(`the options of ${kind}() are { timeout: ms }, with a number above 0`)
+    limit = Math.min(LIMIT, options.timeout)
+    fn = more.pop() as Group[K][number]
+  }
   if (current.getStore() || hook.group)
     throw new Error(
       `${kind}() was called inside a running test or hook. Call it at the top level of the file, or in the function of describe().`,
@@ -262,9 +272,26 @@ const addHook = <K extends HookKind>(kind: K, fn: Group[K][number], more: unknow
   if (typeof fn !== 'function') throw new TypeError(`${kind}() needs a function`)
   if (more.length)
     throw new TypeError(
-      `${kind}() takes one argument, the function. A hook for each test has the time limit of the test. A hook for a group has the timeout option of the group.`,
+      `${kind}() takes one argument, the function. A hook for each test has the time limit of the test. A hook for a group has the timeout option of the group, or its own: beforeAll({ timeout: ms }, fn).`,
     )
+  const hookFn = fn as () => unknown
+  if (limit !== undefined) fn = Object.assign(() => hookFn(), { limit }) as Group[K][number]
   ;((groups.at(-1) ?? root)[kind] as Group[K][number][]).push(fn)
+}
+
+/** The options of `beforeAll` and of `afterAll`. */
+export interface HookOptions {
+  /**
+   * The time limit of the hook in milliseconds. The default is the
+   * `timeout` option of its group, or the `timeout` of the
+   * configuration.
+   */
+  timeout: number
+}
+/** `beforeAll` and `afterAll`: a function, or options and a function. */
+interface GroupHook {
+  (fn: () => unknown): void
+  (options: HookOptions, fn: () => unknown): void
 }
 
 /**
@@ -311,6 +338,8 @@ export const afterEach = (fn: (ctx: TestContext) => unknown, ...more: never[]): 
  * the file. It does not run if no test of the group runs. A
  * fixture in `fn` (`cleanup`, `env`, `testdir`, `spyOn`) lasts until
  * the group ends. If `fn` fails, each test of the group fails.
+ * `fn` has the time limit of its group. For a different limit:
+ * `beforeAll({ timeout: 60_000 }, fn)`.
  *
  * ```ts
  * describe('the server', () => {
@@ -325,19 +354,22 @@ export const afterEach = (fn: (ctx: TestContext) => unknown, ...more: never[]): 
  * })
  * ```
  */
-export const beforeAll = (fn: () => unknown, ...more: never[]): void => addHook('beforeAll', fn, more)
+export const beforeAll: GroupHook = (fn: HookOptions | (() => unknown), ...more: unknown[]): void =>
+  addHook('beforeAll', fn as () => unknown, more)
 
 /**
  * Runs `fn` one time, after the last test of the group that calls
  * it. At the top level of a file: after the last test of the file.
  * It runs only if a test of the group ran. A failure in `fn` is an
- * error of the file.
+ * error of the file. `fn` has the time limit of its group. For a
+ * different limit: `afterAll({ timeout: 60_000 }, fn)`.
  *
  * ```ts
  * afterAll(() => pool.end())
  * ```
  */
-export const afterAll = (fn: () => unknown, ...more: never[]): void => addHook('afterAll', fn, more)
+export const afterAll: GroupHook = (fn: HookOptions | (() => unknown), ...more: unknown[]): void =>
+  addHook('afterAll', fn as () => unknown, more)
 
 // The source is `.ts`, and the bundle is `.js`.
 const WATCHDOG = new URL(import.meta.url.endsWith('.ts') ? './watchdog.ts' : './watchdog.js', import.meta.url)

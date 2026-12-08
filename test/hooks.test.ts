@@ -9,7 +9,7 @@ let started = 0
 beforeEach(() => (started += 1))
 
 const HEAD = `import { appendFileSync } from 'node:fs'
-import { afterAll, afterEach, assert, beforeAll, beforeEach, cleanup, describe, test, testdir } from 'ubqtest'
+import { afterAll, afterEach, assert, beforeAll, beforeEach, cleanup, describe, onTestFailed, test, testdir } from 'ubqtest'
 const log = (text: string) => appendFileSync('log.txt', text + '\\n')
 `
 
@@ -240,4 +240,78 @@ beforeEach(() => {})
   assert.contains(r.out, 'Error: beforeEach() was called after the last test of the file ran.')
   // No test ran: the afterAll hook of the file did not run, and its cleanup did.
   assert.deepEqual(r.log, ['file cleanup'])
+})
+
+test('a beforeAll or an afterAll hook can have its own time limit', () => {
+  const wait = (ms: number) => `await new Promise(done => setTimeout(done, ${ms}))`
+  const run = fixture(`describe('long', { timeout: 50 }, () => {
+  beforeAll({ timeout: 2000 }, async () => {
+    ${wait(200)}
+    log('long beforeAll')
+  })
+  afterAll({ timeout: 2000 }, async () => {
+    ${wait(200)}
+    log('long afterAll')
+  })
+  test('a', () => assert(true))
+})
+describe('short', () => {
+  beforeAll({ timeout: 50 }, async () => {
+    await new Promise(() => {})
+  })
+  test('b', () => assert(true))
+})
+`)
+  const { out, log } = run()
+  assert.deepEqual(log, ['long beforeAll', 'long afterAll'])
+  assert.contains(out, 'FAIL hooks.test.ts > short > b\n  beforeAll of the group short did not end in 50 ms')
+  assert.contains(out, 'fail: 1 failed, 1 passed')
+  const wrong = fixture(`// @ts-expect-error: the option is timeout
+beforeAll({ limit: 1 }, () => {})
+test('a', () => {})
+`)
+  assert.contains(wrong().out, 'TypeError: the options of beforeAll() are { timeout: ms }, with a number above 0')
+  const each = fixture(`// @ts-expect-error: a hook for each test has the limit of the test
+beforeEach({ timeout: 1 }, () => {})
+test('a', () => {})
+`)
+  assert.contains(each().out, 'TypeError: beforeEach() needs a function')
+})
+
+test('onTestFailed runs its function only if the test has a failure', () => {
+  const run = fixture(`beforeEach(() => {
+  onTestFailed(() => log('failed in hook'))
+})
+test('passes', () => {
+  onTestFailed(() => log('never'))
+  assert(true)
+})
+test('fails', async () => {
+  cleanup(() => log('cleanup'))
+  onTestFailed(async () => {
+    await Promise.resolve()
+    log('failed in test')
+  })
+  assert.equal(1, 2)
+})
+test('slow', { timeout: 50 }, async () => {
+  onTestFailed(() => log('timed out'))
+  await new Promise(done => {
+    const timer = setTimeout(done, 2000)
+    cleanup(() => clearTimeout(timer))
+  })
+})
+`)
+  const { out, log } = run('--seed', '0', 'hooks.test.ts')
+  assert.contains(out, 'fail: 2 failed, 1 passed')
+  assert.deepEqual(log.toSorted(), ['cleanup', 'failed in hook', 'failed in hook', 'failed in test', 'timed out'])
+  // In reverse order, with the cleanup functions.
+  assert.lessThan(log.indexOf('failed in test'), log.indexOf('cleanup'))
+  const outside = fixture(`// @ts-expect-error: it needs a function
+test('a', () => onTestFailed())
+onTestFailed(() => {})
+`)
+  const r = outside()
+  assert.contains(r.out, 'TypeError: onTestFailed() needs a function')
+  assert.contains(r.out, 'Error: onTestFailed() was called outside a test. Call it in a test, or in a beforeEach hook.')
 })

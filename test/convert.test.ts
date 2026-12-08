@@ -1336,11 +1336,11 @@ afterEach(() => reset())
     'to convert old/a.test.ts (vitest): 5 changes, 3 TODO',
     '  old/a.test.ts:2  [1] Give the reason:',
     '  old/a.test.ts:4  [2] A hook of ubq takes one argument, the function.',
-    '  old/a.test.ts:10  [1] Give the reason:',
+    '  old/a.test.ts:9  [1] Give the reason:',
     'to convert old/helper.ts (vitest): 2 changes, 0 TODO',
     'hints:',
     "  [1] Give the reason: { skip: 'the reason' }.",
-    '  [2] A hook of ubq takes one argument, the function. A beforeEach or an afterEach hook has the time limit of its test. A beforeAll or an afterAll hook has the timeout option of its group, describe(name, { timeout: ms }, fn), or the timeout key of the config. Delete the other argument.',
+    '  [2] A hook of ubq takes one argument, the function. A beforeEach or an afterEach hook has the time limit of its test. A beforeAll or an afterAll hook has the timeout option of its group, or its own: beforeAll({ timeout: ms }, fn). Delete the other argument.',
     'convert: 2 files to change, 3 TODO comments',
     'note: this command makes only the changes that are correct in each case. A TODO can be easy to do by hand: the command leaves it if the change is not safe for each program that has that form.',
     'next: read `ubq guide convert`, do each TODO(ubq), then run: ubq',
@@ -5273,4 +5273,41 @@ it('a', async () => {
       convert(file(read))?.code.some(line => line.startsWith("vi.mock('../src/dep', ")),
       read,
     )
+})
+
+test('vitest: a time limit of beforeAll or afterAll, and onTestFailed', () => {
+  const r = convert(`import { afterAll, beforeAll, beforeEach, expect, it, onTestFailed } from 'vitest'
+beforeAll(async () => {
+  await start()
+}, 200_000)
+afterAll(() => stop(), DOWN_MS + 1000)
+afterAll(() => stop(), { timeout: 5 })
+beforeEach(() => {}, 100)
+it('a', () => {
+  onTestFailed(() => dump())
+  onTestFailed(({ task }) => dump(task))
+  expect(1).toBe(1)
+})
+`)
+  const hook =
+    'A hook of ubq takes one argument, the function. A beforeEach or an afterEach hook has the time limit of its test. A beforeAll or an afterAll hook has the timeout option of its group, or its own: beforeAll({ timeout: ms }, fn). Delete the other argument.'
+  assert.deepEqual(r?.code, [
+    "import { afterAll, assert, beforeAll, beforeEach, onTestFailed, test } from 'ubqtest'",
+    'beforeAll({ timeout: 200_000 }, async () => {',
+    '  await start()',
+    '})',
+    'afterAll({ timeout: DOWN_MS + 1000 }, () => stop())',
+    ...todo(hook),
+    'afterAll(() => stop(), { timeout: 5 })',
+    ...todo(hook),
+    'beforeEach(() => {}, 100)',
+    "test('a', () => {",
+    '  onTestFailed(() => dump())',
+    ...todo(
+      'Use onTestFailed(fn) of ubqtest. The function runs when the test ends, if the test has a failure. It gets no argument.',
+    ).map(line => `  ${line}`),
+    '  onTestFailed(({ task }) => dump(task))',
+    '  assert.equal(1, 1)',
+    '})',
+  ])
 })

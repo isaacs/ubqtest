@@ -32,6 +32,7 @@ the order of the alphabet.
   - [`isMatch`](#ismatch)
   - [`isMatchOnly`](#ismatchonly)
   - [`mockImport`](#mockimport)
+  - [`onTestFailed`](#ontestfailed)
   - [`spy`](#spy)
     - [`spy()`](#spy-1), [`spy.clear`](#spy-clear), [`spy.results`](#spy-results)
   - [`spyOn`](#spyon)
@@ -53,6 +54,8 @@ the order of the alphabet.
   - [`FakeClockOptions`](#fakeclockoptions)
     - [`FakeClockOptions.now`](#fakeclockoptions-now)
   - [`Files`](#files)
+  - [`HookOptions`](#hookoptions)
+    - [`HookOptions.timeout`](#hookoptions-timeout)
   - [`MockOf`](#mockof)
   - [`Pattern`](#pattern)
   - [`SameType`](#sametype)
@@ -73,6 +76,7 @@ the order of the alphabet.
   - [`Describe`](#describe-1)
   - [`Equal`](#equal)
   - [`ErrorMatch`](#errormatch)
+  - [`GroupHook`](#grouphook)
   - [`Hint`](#hint)
   - [`Impl`](#impl)
   - [`Keyed`](#keyed)
@@ -96,14 +100,16 @@ Import from `'ubqtest'`.
 Runs `fn` one time, after the last test of the group that calls
 it. At the top level of a file: after the last test of the file.
 It runs only if a test of the group ran. A failure in `fn` is an
-error of the file.
+error of the file. `fn` has the time limit of its group. For a
+different limit: `afterAll({ timeout: 60_000 }, fn)`.
 
 ```ts
 afterAll(() => pool.end())
 ```
 
 ```ts
-const afterAll: (fn: () => unknown, ...more: never[]) => void;
+afterAll(fn: () => unknown): void;
+afterAll(options: HookOptions, fn: () => unknown): void;
 ```
 
 ### `afterEach`
@@ -462,6 +468,8 @@ calls it. At the top level of a file: before the first test of
 the file. It does not run if no test of the group runs. A
 fixture in `fn` (`cleanup`, `env`, `testdir`, `spyOn`) lasts until
 the group ends. If `fn` fails, each test of the group fails.
+`fn` has the time limit of its group. For a different limit:
+`beforeAll({ timeout: 60_000 }, fn)`.
 
 ```ts
 describe('the server', () => {
@@ -477,7 +485,8 @@ describe('the server', () => {
 ```
 
 ```ts
-const beforeAll: (fn: () => unknown, ...more: never[]) => void;
+beforeAll(fn: () => unknown): void;
+beforeAll(options: HookOptions, fn: () => unknown): void;
 ```
 
 ### `beforeEach`
@@ -617,6 +626,24 @@ const isMatchOnly: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, patte
 function mockImport<M, const D extends readonly unknown[]>(subject: Loader<M>, mocks: {
     [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>];
 }): Promise<M>;
+```
+
+### `onTestFailed`
+
+Runs `fn` when the test ends, if the test has a failure at that
+point. For a report that helps only then, such as the output of
+a child process. Call it in a test, or in a `beforeEach` hook.
+`fn` runs with the `cleanup` functions of the test, in reverse
+order: it sees what a `cleanup` before it did not close yet.
+
+```ts
+const child = start()
+cleanup(() => child.kill())
+onTestFailed(() => console.error(child.output))
+```
+
+```ts
+const onTestFailed: (fn: () => void | Promise<void>) => void;
 ```
 
 ### `spy`
@@ -979,6 +1006,20 @@ interface Files {
 }
 ```
 
+### `HookOptions`
+
+The options of `beforeAll` and of `afterAll`.
+
+#### `HookOptions.timeout`
+
+The time limit of the hook in milliseconds. The default is the
+`timeout` option of its group, or the `timeout` of the
+configuration.
+
+```ts
+timeout: number;
+```
+
 ### `MockOf`
 
 The exports that replace a module. Each one must have the type of
@@ -1197,6 +1238,10 @@ RegExp for the message, a class, or a `match` pattern.
 ```ts
 type ErrorMatch = RegExp | (abstract new (...args: any[]) => unknown) | Record<string, unknown>;
 ```
+
+### `GroupHook`
+
+The type of [`beforeAll`](#beforeall). Its members are in that part.
 
 ### `Hint`
 

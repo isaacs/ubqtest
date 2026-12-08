@@ -70,6 +70,26 @@ export const cleanup = (fn: CleanupFn): void => {
 }
 
 /**
+ * Runs `fn` when the test ends, if the test has a failure at that
+ * point. For a report that helps only then, such as the output of
+ * a child process. Call it in a test, or in a `beforeEach` hook.
+ * `fn` runs with the `cleanup` functions of the test, in reverse
+ * order: it sees what a `cleanup` before it did not close yet.
+ *
+ * ```ts
+ * const child = start()
+ * cleanup(() => child.kill())
+ * onTestFailed(() => console.error(child.output))
+ * ```
+ */
+export const onTestFailed = (fn: () => void | Promise<void>): void => {
+  if (typeof fn !== 'function') throw new TypeError('onTestFailed() needs a function')
+  const state = owner('onTestFailed')
+  if (!state) throw new Error('onTestFailed() was called outside a test. Call it in a test, or in a beforeEach hook.')
+  state.cleanups.push(() => (state.failure ? fn() : undefined))
+}
+
+/**
  * Sets environment variables, or deletes them with `undefined`.
  * The old values come back when the test ends.
  *

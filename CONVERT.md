@@ -958,6 +958,10 @@ Things to check by hand:
   `afterEach` hooks, and the last one runs first. For a function
   with a parameter, or a call with a time limit, it writes a TODO:
   a cleanup function gets no argument.
+- **`onTestFailed(fn)`.** ubq has a function with this name:
+  `ubq convert` changes the import. The function runs when the
+  test ends, if the test has a failure. For a function with a
+  parameter, or a call with a time limit, it writes a TODO.
 - **`vi.hoisted(fn)`.** ubq has no hoisting. `ubq convert` changes
   `const names = vi.hoisted(fn)` at the top level of a file to a
   call of `fn` in its place: `const names = (fn)()`. It does this
@@ -1298,12 +1302,13 @@ import. `before` and `after` of `node:test` and mocha become
 
 A hook gets a TODO for a form that ubq does not have:
 
-- **A second argument** (`beforeAll(fn, 30000)`). A hook of ubq
-  takes only the function. A `beforeEach` or an `afterEach` hook
-  has the time limit of its test. A `beforeAll` or an `afterAll`
-  hook has the `timeout` option of its group, or of the config.
-  Delete the argument, and give the group the limit if the hook
-  needs more time: `describe(name, { timeout: 30000 }, fn)`.
+- **A second argument** (`beforeEach(fn, 30000)`). A `beforeEach`
+  or an `afterEach` hook of ubq takes only the function, and has
+  the time limit of its test: delete the argument. For
+  `beforeAll(fn, 30000)` and `afterAll(fn, 30000)`, `ubq convert`
+  writes `beforeAll({ timeout: 30000 }, fn)`, if the limit is a
+  number or names with `+`, `-`, and `*`. For an other form of
+  the limit, the TODO stays.
 - **A function with a parameter.** The function of a `beforeEach`
   or an `afterEach` hook of ubq gets the argument of the test
   function: `{ signal, skip }`. A `beforeAll` or an `afterAll`
