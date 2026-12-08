@@ -85,6 +85,15 @@ export const prepareContext = async (context: { addInitScript(script: string): P
   await context.addInitScript(`globalThis.${COUNTER_NAME} = new Proxy({}, { get: () => 0, set: () => true })`)
 }
 
+/** The options of `browser()`. */
+export interface BrowserOptions extends BrowserContextOptions {
+  /**
+   * `'allow'`: an error that the page does not catch does not fail
+   * the test.
+   */
+  pageErrors?: 'allow'
+}
+
 /**
  * Import from `'ubqtest/browser'`. The project needs the
  * `playwright-core` package, and `ubq browser install`.
@@ -92,18 +101,21 @@ export const prepareContext = async (context: { addInitScript(script: string): P
  * A new page of a browser (Chromium), as a `Page` of Playwright. Use
  * the API of Playwright for all work with the page. The page closes
  * when the test ends. An error that the page does not catch fails
- * the test.
+ * the test. With `pageErrors: 'allow'` it does not: for a page that
+ * makes such an error on purpose.
  *
  * `page.goto('/a/page.html')` loads a file of the project, from the
  * project root. If the configuration has `browser.url`, the path is
  * from that URL.
  *
  * `options` are the options of `browser.newContext` of Playwright,
- * such as `viewport` or `locale`.
+ * such as `viewport` or `locale`, and `pageErrors`.
  */
-export const browser = async (options: BrowserContextOptions = {}): Promise<Page> => {
+export const browser = async ({ pageErrors, ...options }: BrowserOptions = {}): Promise<Page> => {
   const state = current.getStore()
   if (!state || state.ended) throw new Error('browser() must run in a test, before the test ends. Await the call.')
+  if (pageErrors !== undefined && pageErrors !== 'allow')
+    throw new TypeError("the pageErrors option of browser() is 'allow', or absent")
   // The cleanup functions of the file close the browser. A test that
   // starts after that gets a new one.
   if (!started || !(await started).isConnected()) started = start()
@@ -131,8 +143,9 @@ export const browser = async (options: BrowserContextOptions = {}): Promise<Page
   state.cleanups.push(async () => {
     if (!page.isClosed()) moreCoverage.push(...pageCoverage(await page.coverage.stopJSCoverage(), url ?? STATIC))
   })
-  page.on('pageerror', error => {
-    if (!state.ended) state.fail({ kind: 'error', message: `an error in the page: ${error.message}` })
-  })
+  if (!pageErrors)
+    page.on('pageerror', error => {
+      if (!state.ended) state.fail({ kind: 'error', message: `an error in the page: ${error.message}` })
+    })
   return page
 }

@@ -1306,6 +1306,14 @@ Things to check by hand:
   number, to `assert.eventually`: `await assert.eventually(fn,
   pattern, { timeout: 5000 })`. A check with an other option has
   a TODO. If the page needs more than 2000 ms, give the limit.
+- **The time limit of a wait.** `page.waitForRequest`,
+  `page.waitForResponse`, and `page.waitForEvent` wait 2000 ms on
+  a page of `browser()`. Playwright Test gives them the time of
+  the test. If a wait ends too early, call
+  `page.setDefaultTimeout(30_000)` after `browser()`.
+- **Errors in the page.** An error that the page does not catch
+  fails the test of ubq. Playwright Test ignores it. If the page
+  makes the error on purpose: `browser({ pageErrors: 'allow' })`.
 - **Hooks.** `test.beforeEach(async ({ page }) => { ... })` has a
   TODO. Make a function that opens the page, and call it in each
   test:
@@ -1325,7 +1333,9 @@ Things to check by hand:
   `browserName`, or a fixture that the project made with
   `test.extend` has a TODO. For `request`, use `fetch`. For a
   fixture of the project, call a function in the test, with
-  `cleanup()` for its end.
+  `cleanup()` for its end. For a project with many test files
+  that use one `test.extend`, see "Many files with one
+  `test.extend`" below.
 - **`playwright.config`.** ubq does not read it. The command
   prints a note with the `"browser"` key for `baseURL` and
   `webServer`: `"ubq": { "browser": { "url": "http://localhost:4173",
@@ -1340,6 +1350,34 @@ Things to check by hand:
   `test.skip(condition, reason)` in a test** have a TODO. A step is
   code of the test with a comment. The time limit and the skip
   are options of `test`.
+- **Many files with one `test.extend`.** Write the result of
+  `test.extend` again by hand, as a function with the same name
+  that calls `test` of ubq. Then the test files do not change.
+  Each fixture becomes a value that the function makes for the
+  test:
+
+  ```ts
+  import { test, type TestContext } from 'ubqtest'
+  import { browser } from 'ubqtest/browser'
+  import type { Page } from 'playwright-core'
+
+  interface Fixtures {
+    page: Page
+    browserName: 'chromium'
+    testUrl: (path: string) => string
+    skip: TestContext['skip']
+  }
+
+  export const myTest = (name: string, fn: (fixtures: Fixtures) => Promise<void>) =>
+    test(name, { timeout: 30_000 }, async ({ skip }) => {
+      const page = await browser()
+      await fn({ page, browserName: 'chromium', testUrl: path => `/pages${path}`, skip })
+    })
+  ```
+
+  A fixture with work after `use()` puts that work in
+  `cleanup()`. A `myTest.skip(condition)` in a test becomes `if
+  (condition) skip('reason')`, with `skip` from the fixtures.
 - **Screenshots, traces, and video.** ubq keeps none. `toHaveScreenshot`
   has no form in ubq: tell the user, and do not remove the test
   with no answer.

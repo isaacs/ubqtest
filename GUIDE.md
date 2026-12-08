@@ -947,14 +947,20 @@ test('the button counts', async () => {
   once, use `await assert.eventually(() => value, pattern)`. Do
   not use a fixed wait.
 - The page closes when the test ends. An error that the page
-  does not catch fails the test.
+  does not catch fails the test. For a page that makes such an
+  error on purpose: `browser({ pageErrors: 'allow' })`.
 - An action waits 2000 ms for its element. Then it fails, and the
-  message names the element.
+  message names the element. A wait for an event has the same
+  limit: `page.waitForRequest`, `page.waitForResponse`,
+  `page.waitForEvent`. For a page that needs more time, call
+  `page.setDefaultTimeout(30_000)`, or give the call its own
+  limit: `page.waitForRequest(url, { timeout: 30_000 })`.
 - The first `browser()` call of a file starts the browser. On a
   slow machine that takes seconds: give such a test a longer
   limit, `{ timeout: 30_000 }`.
 - `browser(options)` takes the options of `browser.newContext`
-  of Playwright, such as `viewport` and `locale`.
+  of Playwright, such as `viewport` and `locale`, and
+  `pageErrors`.
 - A test can start a browser itself, with the Playwright of the
   project: for a server of its own, or for headers that
   `browser()` does not give. Such a page gives no coverage of the

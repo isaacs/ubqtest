@@ -94,9 +94,24 @@ test('no element', { timeout: 30_000 }, async () => {
   await page.goto('/page.html')
   await page.click('#absent')
 })
+test('allowed page error', { timeout: 30_000 }, async () => {
+  const page = await browser({ pageErrors: 'allow' })
+  const seen = page.waitForEvent('pageerror')
+  await page.goto('/page.html')
+  await page.click('button')
+  assert.equal((await seen).message, 'bad click')
+})
+test('wrong option', async () => {
+  // @ts-expect-error: the only value is 'allow'
+  await assert.rejects(browser({ pageErrors: true }), {
+    name: 'TypeError',
+    message: "the pageErrors option of browser() is 'allow', or absent",
+  })
+})
 `,
   )
   const r = p.ubq('page.test.ts')
+  assert.equal(r.last, 'fail: 2 failed, 2 passed')
   assert.match(r.out, /FAIL page\.test\.ts > page error\n  an error in the page: bad click\n/)
   assert.match(r.out, /FAIL page\.test\.ts > no element\n  .*Timeout 2000ms exceeded/)
   assert.match(r.out, /waiting for locator\('#absent'\)/)

@@ -42,6 +42,8 @@ the order of the alphabet.
   - [`testdir`](#testdir)
 - [`ubqtest/browser`](#ubqtest-browser)
   - [`browser`](#browser)
+  - [`BrowserOptions`](#browseroptions)
+    - [`BrowserOptions.pageErrors`](#browseroptions-pageerrors)
   - [`prepareContext`](#preparecontext)
 - [`ubqtest/workers`](#ubqtest-workers)
   - [`executionContext`](#executioncontext)
@@ -72,6 +74,8 @@ the order of the alphabet.
 - [Types of the signatures](#types-of-the-signatures)
   - [`AnyFn`](#anyfn)
   - [`Arr`](#arr)
+  - [`BrowserOptions`](#browseroptions-1)
+    - [`BrowserOptions.pageErrors`](#browseroptions-pageerrors-1)
   - [`Checked`](#checked)
   - [`CheckedError`](#checkederror)
   - [`CleanupFn`](#cleanupfn)
@@ -806,17 +810,31 @@ Import from `'ubqtest/browser'`. The project needs the
 A new page of a browser (Chromium), as a `Page` of Playwright. Use
 the API of Playwright for all work with the page. The page closes
 when the test ends. An error that the page does not catch fails
-the test.
+the test. With `pageErrors: 'allow'` it does not: for a page that
+makes such an error on purpose.
 
 `page.goto('/a/page.html')` loads a file of the project, from the
 project root. If the configuration has `browser.url`, the path is
 from that URL.
 
 `options` are the options of `browser.newContext` of Playwright,
-such as `viewport` or `locale`.
+such as `viewport` or `locale`, and `pageErrors`.
 
 ```ts
-const browser: (options?: BrowserContextOptions) => Promise<Page>;
+const browser: ({ pageErrors, ...options }?: BrowserOptions) => Promise<Page>;
+```
+
+### `BrowserOptions`
+
+The options of `browser()`.
+
+#### `BrowserOptions.pageErrors`
+
+`'allow'`: an error that the page does not catch does not fail
+the test.
+
+```ts
+pageErrors?: 'allow';
 ```
 
 ### `prepareContext`
@@ -1197,6 +1215,19 @@ it, as a JSON type does.
 type Arr<A> = A extends readonly unknown[] ? number extends A['length'] ? PatternList<A[number]> : {
     [K in keyof A]: Pattern<A[K]>;
 } : never;
+```
+
+### `BrowserOptions`
+
+The options of `browser()`.
+
+#### `BrowserOptions.pageErrors`
+
+`'allow'`: an error that the page does not catch does not fail
+the test.
+
+```ts
+pageErrors?: 'allow';
 ```
 
 ### `Checked`
