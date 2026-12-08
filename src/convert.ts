@@ -1752,13 +1752,22 @@ export const convertSource = (
   // `const ATTR = { time: expect.any(Number) }` at the top level
   // becomes a pattern if it has a use, and each use of the name is
   // in an argument of a call that becomes a pattern.
-  const USES = /^(toEqual|toStrictEqual|toMatchObject|toHaveBeenCalledWith|toHaveBeenLastCalledWith)$/
-  /** True if `scope` has a use of the name, and each use is in such an argument. */
-  const patternUses = (name: string, scope: Node, declared?: Node): boolean => {
-    let fine: boolean | undefined
-    const find = (node: Node, pattern: boolean): void => {
+  const USES = /^(toEqual|toStrictEqual|toMatchObject|toContainEqual|toHaveBeenCalledWith|toHaveBeenLastCalledWith)$/
+  /**
+   * True if `scope` has a use of the name in such an argument, and
+   * each use in an `expect()` call is in one. A use outside an
+   * `expect()` call gives the value to code that the command does
+   * not see.
+   */
+  const patternUses = (name: string, scope: Node, declared: Node): boolean => {
+    let fine = true
+    let compared = false
+    const find = (node: Node, pattern: boolean, inExpect: boolean): void => {
       if (node === declared) return
-      if (nameOf(node) === name) fine = fine !== false && pattern
+      if (nameOf(node) === name) {
+        fine &&= pattern || !inExpect
+        compared ||= pattern
+      }
       const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
       let base = callee?.type === 'MemberExpression' ? (callee.object as Node) : undefined
       if (base?.type === 'MemberExpression' && nameOf(base.property as Node) === 'not') base = base.object as Node
@@ -1767,24 +1776,61 @@ export const convertSource = (
         roleOf(base.callee as Node) === 'expect' &&
         USES.test(String(nameOf(callee!.property as Node))) &&
         (node.arguments as Node[]).every(onlyPattern)
-      for (const child of children(node)) find(child, pattern || (call && child !== callee))
+      const within = inExpect || (!!callee && expectCall(node))
+      for (const child of children(node)) find(child, pattern || (call && child !== callee), within)
     }
-    find(scope, false)
-    return !!fine
+    find(scope, false, false)
+    return fine && compared
   }
-  for (const statement of program.body as Node[]) {
-    if (ownAny || statement.type !== 'VariableDeclaration' || statement.kind !== 'const') continue
-    for (const declared of statement.declarations as Node[]) {
-      const name = nameOf(declared.id as Node)
-      const init = declared.init as Node | null
-      if (!name || !init || !/^\w+$/.test(name) || !hasMatcher(init) || !onlyPattern(init)) continue
-      if (source.match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length !== 1) continue
-      if (!patternUses(name, program, declared.id as Node)) continue
-      constants.set(name, [program])
-      patterns.add(declared)
-      onlyPatterns.add(declared)
+  /**
+   * The values that a function returns. Undefined if a matcher of
+   * the function is not in one of them.
+   */
+  const returned = (fn: Node): Node[] | undefined => {
+    const body = fn.body as Node
+    if (body.type !== 'BlockStatement') return [body]
+    const values: Node[] = []
+    let outside = false
+    const find = (node: Node): void => {
+      if (node.type === 'ReturnStatement') {
+        if (node.argument) values.push(node.argument as Node)
+      } else if (FUNCTION.has(node.type) || node.type === 'FunctionDeclaration' || matcherOf(node)) {
+        outside ||= hasMatcher(node)
+      } else children(node).forEach(find)
     }
+    children(body).forEach(find)
+    return outside ? undefined : values
   }
+  // `const ATTR = { time: expect.any(Number) }` and `const span = id
+  // => expect.objectContaining({ id })` become a pattern, and a
+  // function that gives one. The name must have one declaration in
+  // its block, and a use.
+  const findPatterns = (node: Node, scope: Node, constant = false): void => {
+    const within = node.type === 'BlockStatement' ? node : scope
+    const [name, value, at] =
+      node.type === 'VariableDeclarator' && constant
+        ? [nameOf(node.id as Node), node.init as Node | null, node.id as Node]
+        : node.type === 'FunctionDeclaration'
+          ? [nameOf(node.id as Node), node, node.id as Node]
+          : []
+    const values = value && (FUNCTION.has(value.type) || value === node ? returned(value) : [value])
+    if (
+      !ownAny &&
+      name &&
+      /^\w+$/.test(name) &&
+      values?.some(hasMatcher) &&
+      values.every(onlyPattern) &&
+      text(scope).match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length === 1 &&
+      patternUses(name, scope, at!)
+    ) {
+      constants.set(name, [...(constants.get(name) ?? []), scope])
+      patterns.add(node)
+      onlyPatterns.add(node)
+    }
+    for (const child of children(node))
+      findPatterns(child, within, node.type === 'VariableDeclaration' && node.kind === 'const')
+  }
+  findPatterns(program, program)
   // A row of a table of `each` with a matcher: the name of its place
   // is a pattern in the function, if each use of the name is in an
   // argument of a call that becomes a pattern.
@@ -1818,7 +1864,7 @@ export const convertSource = (
               /^\w+$/.test(names[at]) &&
               rows.every(row => !value(row, at) || onlyPattern(value(row, at)!)) &&
               !new RegExp(`\\b(const|let|var|function|class)\\s+${names[at]}\\b`).test(text(fn.body as Node)) &&
-              patternUses(names[at], fn.body as Node)),
+              patternUses(names[at], fn.body as Node, fn)),
         )
       ) {
         places.forEach((is, at) => {
@@ -3223,7 +3269,7 @@ export const convertSource = (
         : undefined
     if (exact) return rewrite(node, not ? `assert(!${IS[exact]}($0, $1))` : `assert.${exact}($0, $1)`, all)
     // isDeepEqual does not know a matcher of expect. A pattern does.
-    if (method === 'toContainEqual' && args.some(arg => /\bexpect\./.test(text(arg)))) {
+    if (method === 'toContainEqual' && args.some(hasMatcher)) {
       const kind = !promise && args.length === 1 ? patternArgs(node, args) : undefined
       if (kind) return rewrite(node, `assert(${not ? '!' : ''}<$0>.some(ITEM => ${IS[kind]}(ITEM, $1)))`, all)
       todo(path, TODO.matcher)

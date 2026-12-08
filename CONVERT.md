@@ -751,13 +751,17 @@ Things to check by hand:
   below it and around it can not.
   A matcher as the value of `toHaveProperty('k', value)` makes
   the value a pattern: `assert.match(Object(a)['k'], any.string)`.
-  A constant at the top level of the file with a matcher in its
-  value (`const ATTR = { time: expect.any(Number) }`) becomes a
-  pattern, and an exact comparison that uses the name becomes
-  `assert.matchOnly`. This is only if each use of the name is in
-  the expected value of `toEqual`, `toStrictEqual`,
-  `toMatchObject`, `toHaveBeenCalledWith`, or
-  `toHaveBeenLastCalledWith`.
+  A constant with a matcher in its value (`const ATTR = { time:
+  expect.any(Number) }`) becomes a pattern, and an exact
+  comparison that uses the name becomes `assert.matchOnly`. The
+  same for a function that returns such a value (`const span = id
+  => expect.objectContaining({ id })`, or a `function`): its
+  result is a pattern. The name must have one declaration in its
+  block, and a use in the expected value of `toEqual`,
+  `toStrictEqual`, `toMatchObject`, `toContainEqual`,
+  `toHaveBeenCalledWith`, or `toHaveBeenLastCalledWith`. Each
+  other use must be outside an `expect()` call, and each matcher
+  of a function must be in a value that it returns.
   A matcher outside an `expect()` call is a value for code that
   the command does not see: the argument of a helper
   (`runner.expect({ id: expect.any(String) })`), or a constant

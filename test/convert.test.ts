@@ -5393,3 +5393,67 @@ it('a', async () => {
   // One TODO, for the matcher with no rule and for SEEN.
   assert.equal(r?.todos.length, 2)
 })
+
+test('vitest: a function that returns a value with a matcher gives a pattern', () => {
+  const r = convert(`import { describe, expect, it } from 'vitest'
+import { send } from './helper'
+describe('g', () => {
+  const span = (op: string): unknown =>
+    expect.objectContaining({ name: op, id: expect.any(String) })
+  function list(n: number) {
+    if (n === 0) return []
+    return [expect.objectContaining({ n })]
+  }
+  const mixed = () => {
+    const part = expect.any(String)
+    return { part }
+  }
+  const read = () => ({ id: expect.any(Number) })
+  it('a', () => {
+    const EXPECTED = { at: expect.any(Number) }
+    expect(spans).toContainEqual(span('insert'))
+    expect(spans).toEqual(list(1))
+    expect(spans).toEqual(ops.map(span))
+    expect(one).toEqual(EXPECTED)
+    send(span('x'))
+    expect(mixed()).toBeDefined()
+    expect(read().id).toBe(1)
+  })
+  it('b', () => {
+    const EXPECTED = { at: expect.any(String) }
+    expect(one).toStrictEqual(EXPECTED)
+  })
+})
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.deepEqual(code.slice(3, 10), [
+    "describe('g', () => {",
+    '  const span = (op: string): unknown =>',
+    '    any.objectWith({ name: op, id: any.string })',
+    '  function list(n: number) {',
+    '    if (n === 0) return []',
+    '    return [any.objectWith({ n })]',
+    '  }',
+  ])
+  // A matcher that is not in a returned value, and a call that is
+  // not an expected value: the matchers stay.
+  assert.contains(code, '    const part = expect.any(String)')
+  assert.contains(code, '  const read = () => ({ id: expect.any(Number) })')
+  assert.deepEqual(code.slice(code.indexOf("  test('a', () => {")), [
+    "  test('a', () => {",
+    '    const EXPECTED = { at: any.number }',
+    "    assert(spans.some((item: unknown) => isMatchOnly(item, span('insert'))))",
+    '    assert.matchOnly(spans, list(1))',
+    '    assert.matchOnly(spans, ops.map(span))',
+    '    assert.matchOnly(one, EXPECTED)',
+    "    send(span('x'))",
+    '    assert(mixed() !== undefined)',
+    '    assert.equal(read().id, 1)',
+    '  })',
+    "  test('b', () => {",
+    '    const EXPECTED = { at: any.string }',
+    '    assert.matchOnly(one, EXPECTED)',
+    '  })',
+    '})',
+  ])
+})
