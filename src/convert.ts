@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
-import { patternImports, restorePlan } from './convert-restore.ts'
+import { importedFiles, patternImports, restorePlan } from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
 import { gitIgnored } from './git.ts'
@@ -593,6 +593,41 @@ const GLOBALS = [
  * uses no test tool that this command knows. Throws if the parser
  * cannot read the file.
  */
+/**
+ * The source of a helper file that is an ES module, with
+ * `import.meta.dirname` in place of `__dirname`, and the same for
+ * `__filename`: Node gives an ES module no such names. Undefined if
+ * nothing changes.
+ */
+export const moduleNames = (source: string, file: string, parse: Parse, children: Children): string | undefined => {
+  const program = parse(source, file)
+  if (commonjs(file) || !(program.body as Node[]).some(n => n.type === 'ImportDeclaration')) return undefined
+  const edits: [number, number, string][] = []
+  const walk = (node: Node, parent?: Node): void => {
+    const name = node.type === 'Identifier' ? (node.name as string) : ''
+    const meta = name === '__dirname' ? 'import.meta.dirname' : name === '__filename' ? 'import.meta.filename' : ''
+    if (meta && !new RegExp(`\\b(const|let|var|function)\\s+${name}\\b`).test(source)) {
+      // { __dirname } has the name as its key and as its value.
+      if (parent?.type === 'Property' && parent.shorthand) {
+        if (parent.key === node) edits.push([node.start, node.end, `${name}: ${meta}`])
+      } else if (
+        !(
+          (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+          (parent?.type === 'Property' && parent.key === node && !parent.computed)
+        )
+      )
+        edits.push([node.start, node.end, meta])
+    }
+    for (const child of children(node)) walk(child, node)
+  }
+  walk(program)
+  if (!edits.length) return undefined
+  let code = source
+  for (const [start, end, text] of edits.sort((a, b) => b[0] - a[0]))
+    code = code.slice(0, start) + text + code.slice(end)
+  return code
+}
+
 export const convertSource = (
   source: string,
   file: string,
@@ -2863,8 +2898,9 @@ export const convertSource = (
               ? `Use an option of ${base}(): { skip: ${method === 'runIf' ? '!' : ''}condition && 'the reason' }.`
               : `ubq has no ${base}.${method}.`,
         )
-        // The name stays in the code, and the change of the TODO uses it.
-        used.add(base)
+        // The name stays in the code, and the change of the TODO uses
+        // it. Not for test.extend: ubq has no form with that name.
+        if (method !== 'extend') used.add(base)
         return undefined
       }
       used.add(base)
@@ -5220,6 +5256,8 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
   /** True if a file had tests of Playwright Test. */
   let playwright = false
   const written: string[] = []
+  /** The paths of the converted files. */
+  const converted: string[] = []
   /** Files that still name a test tool that the project removes. */
   const old: string[] = []
   /** The test files that need a DOM, and the package that a comment of one of them names. */
@@ -5275,6 +5313,7 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       unknown.push(file)
       continue
     }
+    converted.push(path)
     if (OLD_TOOL.test(result.code)) old.push(file)
     if (result.framework === 'playwright') playwright = true
     if (result.framework === 'jest') jest = true
@@ -5307,6 +5346,19 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       // ubq: not measured: each TODO text has a full stop
       out(`  ${file}:${t.line}  [${hints.indexOf(t.text) + 1}] ${/^.*?[.:](?=\s|$)/.exec(t.text)?.[0] ?? t.text}`)
     }
+  }
+  // A helper of a converted file runs as the tests do: as an ES
+  // module, it has no `__dirname`.
+  const helpers = importedFiles(sources, parse, converted)
+  for (const file of unknown.filter(file => helpers.has(resolve(root, file)))) {
+    const path = resolve(root, file)
+    const code = moduleNames(sources.get(path)!, path, parse, children)
+    if (code === undefined) continue
+    unknown.splice(unknown.indexOf(file), 1)
+    changed++
+    written.push(file)
+    if (!dry) writeFileSync(path, code)
+    out(`${dry ? 'to convert' : 'converted'} ${file} (a helper): import.meta.dirname in place of __dirname`)
   }
   if (hints.length) out('hints:')
   hints.forEach((text, i) => out(`  [${i + 1}] ${text}`))

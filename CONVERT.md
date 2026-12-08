@@ -1351,6 +1351,21 @@ A test that uses the Playwright library with a different test tool
 tool. The launch has a TODO: `browser()` starts the browser, and
 closes the page when the test ends.
 
+## Helper files
+
+A helper file has no test in it, and `ubq convert` does not change
+its code. One exception: a helper that a converted file imports,
+also through an other helper, runs in the test process as the
+tests do. If it is an ES module (it has an `import`), Node gives
+it no `__dirname` and no `__filename`: the command writes
+`import.meta.dirname` and `import.meta.filename`.
+
+A named import from a CommonJS package can fail in Node, where a
+compiler of the old tool made it work: `import Plugin, { make }
+from 'a-commonjs-package'`. Node reports that the module does not
+provide the export. Import the default, and read the name from
+it: `const { make } = Plugin`.
+
 ## Hooks
 
 ubq has `beforeEach`, `afterEach`, `beforeAll`, and `afterAll`,

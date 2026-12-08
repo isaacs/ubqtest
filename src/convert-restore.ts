@@ -390,3 +390,28 @@ export const patternImports = (
   }
   return result
 }
+
+/**
+ * The files of the run that the files of `from` import, and the
+ * files that those import: the helpers of the converted tests.
+ */
+export const importedFiles = (sources: Map<string, string>, parse: Parse, from: string[]): Set<string> => {
+  const found = new Set<string>()
+  const queue = [...from]
+  for (let file = queue.pop(); file; file = queue.pop()) {
+    let program: Node
+    try {
+      program = parse(sources.get(file)!, file)
+    } catch {
+      // The conversion of the file reports the error.
+      continue
+    }
+    for (const statement of program.body as unknown as Node[]) {
+      const to = resolveImport(file, (statement.source as Node | null | undefined)?.value, sources)
+      if (!to || found.has(to)) continue
+      found.add(to)
+      queue.push(to)
+    }
+  }
+  return found
+}

@@ -5812,3 +5812,60 @@ it('a', () => {
     '  assert.deepEqual(headers, { baggage: expect.stringContaining(...parts) })',
   ])
 })
+
+test('a helper that a converted test imports gets import.meta.dirname in place of __dirname', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'old'))
+  writeFileSync(
+    join(p.dir, 'old/a.test.ts'),
+    "import { expect, it } from 'vitest'\nimport { dir } from './helper.js'\nit('a', () => {\n  expect(dir).toBe(1)\n})\n",
+  )
+  writeFileSync(
+    join(p.dir, 'old/helper.ts'),
+    "import { join } from 'node:path'\nexport { deep } from './deep.js'\nexport const dir = join(__dirname, 'x')\nexport const names = { __dirname, file: __filename, key: { __dirname: 1 }.__dirname }\n",
+  )
+  writeFileSync(join(p.dir, 'old/deep.ts'), "import { join } from 'node:path'\nexport const deep = join(__dirname)\n")
+  // A file that no test imports, a file with no import, a file
+  // with its own name, and a file that does not parse: no change.
+  const same = {
+    'old/alone.ts': "import { join } from 'node:path'\nexport const dir = join(__dirname)\n",
+    'old/plain.ts': 'export const dir = __dirname\n',
+    'old/own.ts': "import { join } from 'node:path'\nconst __dirname = 'x'\nexport const dir = join(__dirname)\n",
+    'old/broken.ts': "import { join } from 'node:path'\nexport const dir = join(__dirname\n",
+    'old/none.ts': "import { join } from 'node:path'\nexport const dir = join('x')\n",
+  }
+  for (const [file, text] of Object.entries(same)) writeFileSync(join(p.dir, file), text)
+  writeFileSync(
+    join(p.dir, 'old/b.test.ts'),
+    "import { expect, it } from 'vitest'\nimport './plain.js'\nimport './own.js'\nimport './broken.js'\nimport './none.js'\nit('a', () => {\n  expect(1).toBe(1)\n})\n",
+  )
+  const dry = p.ubq('convert', '--dry', 'old')
+  assert.contains(dry.out.split('\n'), 'to convert old/helper.ts (a helper): import.meta.dirname in place of __dirname')
+  assert.contains(readFileSync(join(p.dir, 'old/helper.ts'), 'utf8'), '__dirname, ')
+  const r = p.ubq('convert', 'old')
+  assert.contains(r.out.split('\n'), 'converted old/deep.ts (a helper): import.meta.dirname in place of __dirname')
+  assert.deepEqual(readFileSync(join(p.dir, 'old/helper.ts'), 'utf8').split('\n').slice(2, 4), [
+    "export const dir = join(import.meta.dirname, 'x')",
+    'export const names = { __dirname: import.meta.dirname, file: import.meta.filename, key: { __dirname: 1 }.__dirname }',
+  ])
+  assert.equal(
+    readFileSync(join(p.dir, 'old/deep.ts'), 'utf8').split('\n')[1],
+    'export const deep = join(import.meta.dirname)',
+  )
+  for (const [file, text] of Object.entries(same)) assert.equal(readFileSync(join(p.dir, file), 'utf8'), text, file)
+})
+
+test('Playwright Test: test.extend gets a TODO, and no import of test', () => {
+  const r = convert(
+    `import { test as base } from '@playwright/test'
+export const myTest = base.extend({ value: ({}, use) => use(1) })
+`,
+    'fixtures.ts',
+  )
+  assert.deepEqual(r?.code, [
+    "import { test as base } from '@playwright/test'",
+    '// TODO(ubq): ubq has no test.extend.',
+    'export const myTest = base.extend({ value: ({}, use) => use(1) })',
+  ])
+})
