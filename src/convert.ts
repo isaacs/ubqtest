@@ -871,6 +871,23 @@ export const convertSource = (
     for (const hook of HOOKS) roles.set(hook, 'hook')
   }
 
+  // `helper((run, test) => { test.each(rows)(...) })`: a parameter
+  // with the name test, in a file that imports no test function, is
+  // the test function that a helper gives. The file has no import
+  // for it.
+  const givenTest =
+    roles.size > 0 &&
+    !roles.has('test') &&
+    !roles.has('it') &&
+    (function given(node: Node): boolean {
+      return (
+        (node.type.includes('Function') &&
+          (node.params as Node[]).some(p => p.type === 'Identifier' && p.name === 'test')) ||
+        children(node).some(given)
+      )
+    })(program)
+  if (givenTest) roles.set('test', 'test')
+
   // --- Helpers ---
   const lineStart = (at: number): number => source.lastIndexOf('\n', at - 1) + 1
   const indentAt = (at: number): string => /^[ \t]*/.exec(source.slice(lineStart(at), at))![0]
@@ -4526,6 +4543,7 @@ export const convertSource = (
   resolveNames(program, [], [])
   /** True if a change of the command has the name at this place in it. */
   const changed = (at: number, name: string): boolean => edits.some(e => e.start < at + name.length && e.end > at)
+  if (givenTest) used.delete('test')
   // A name of the file that hides a name of the ubqtest import
   // gets a new name. Not if the old tool gave the file that name:
   // the rules of the old tool changed the code that uses it.

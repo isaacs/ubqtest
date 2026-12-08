@@ -9,6 +9,9 @@
   gives a pattern.
 - `ubq convert` changes `vi.waitFor` with a `toContain` check to
   `assert.eventually`.
+- `ubq convert` changes `test.each` and `test.skipIf` on a test
+  function that a helper gives as a parameter with the name
+  `test`. Before, the call stayed, and failed in the run.
 
 ## 1.3
 

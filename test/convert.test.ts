@@ -5634,3 +5634,39 @@ it('a', () => {
     '})',
   ])
 })
+
+test('vitest: a parameter with the name test is the test function that a helper gives', () => {
+  const r = convert(`import { describe, expect } from 'vitest'
+import { createTests } from './helper'
+describe('g', () => {
+  createTests((run, test) => {
+    test.each(['a', 'b'])('case %s', async kind => {
+      expect(await run(kind)).toBe(1)
+    })
+    test.skipIf(process.env.CI)('skips', () => {
+      expect(1).toBe(1)
+    })
+    test('plain', () => {
+      expect(1).toBe(1)
+    })
+  })
+})
+`)
+  assert.deepEqual(r?.code, [
+    "import { assert, describe } from 'ubqtest'",
+    "import { createTests } from './helper'",
+    "describe('g', () => {",
+    '  createTests((run, test) => {',
+    "    for (const kind of ['a', 'b']) test(`case ${kind}`, async () => {",
+    '      assert.equal(await run(kind), 1)',
+    '    })',
+    "    test('skips', { skip: process.env.CI ? 'process.env.CI' : false }, () => {",
+    '      assert.equal(1, 1)',
+    '    })',
+    "    test('plain', () => {",
+    '      assert.equal(1, 1)',
+    '    })',
+    '  })',
+    '})',
+  ])
+})

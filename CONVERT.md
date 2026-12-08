@@ -846,6 +846,12 @@ Things to check by hand:
   put the value in the name. `%s` of an object is `[object
   Object]`, and `%j` of `NaN` and of `null` are both `null`: use
   `JSON.stringify(value)`, or the index.
+- **A test function that a helper gives.** In a file that imports
+  no test function, a parameter with the name `test` is the test
+  function: `helper((run, test) => { test.each(rows)(...) })`.
+  The command changes `test.each`, `test.skipIf`, and the other
+  forms on it, and adds no import for it. The helper must give a
+  function that takes the arguments of the `test` of ubq.
 - **`it.skipIf(condition)`, `it.runIf(condition)`.** An option:
   `test(name, { skip: condition ? 'condition' : false }, fn)`, and
   for `runIf`: `condition ? false : 'not condition'`. The reason
