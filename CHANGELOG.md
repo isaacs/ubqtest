@@ -1,5 +1,7 @@
 # Change Log
 
+## 1.3
+
 - `beforeAll({ timeout: ms }, fn)` and `afterAll({ timeout: ms },
   fn)`: a time limit for one hook. `ubq convert` writes it for
   `beforeAll(fn, ms)`.
