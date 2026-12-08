@@ -2,7 +2,8 @@
 
 - `assert.eventually(fn, pattern, { timeout: ms })`: a time limit
   other than 2000 ms. `ubq convert` writes it for `vi.waitFor`
-  and `vi.waitUntil` with a longer limit.
+  and `vi.waitUntil` with a longer limit, and for a check of
+  Playwright with a `timeout` option.
 - `ubq convert` writes a pattern for more matchers of `expect`:
   `expect.not.stringContaining` and `expect.not.objectContaining`
   become a function, `stringContaining('')` becomes `any.string`

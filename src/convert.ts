@@ -327,7 +327,7 @@ const TODO = {
   separator:
     'The name of a test or of a group must not have " > " in it: ubq puts it between the names of the groups in the ID of a test. Use a different mark, such as " - ".',
   eventually:
-    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with a time limit of its own, or with not, has no certain form.",
+    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
   fixture:
     "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(). For request, use fetch. For a fixture of the project, call a function in the test.",
   pageHook:
@@ -3319,9 +3319,19 @@ export const convertSource = (
       // time limit.
       const options = args[expected === true ? 0 : expected + 1]
       const literal = want?.type === 'Literal' && typeof want.value === 'string'
+      // `{ timeout: 10000 }` is the option of assert.eventually.
+      const only = options?.type === 'ObjectExpression' ? (options.properties as Node[]) : []
+      const limit =
+        only.length === 1 &&
+        only[0]!.type === 'Property' &&
+        !only[0]!.computed &&
+        nameOf(only[0]!.key as Node) === 'timeout'
+          ? (only[0]!.value as Node)
+          : undefined
+      const timed = limit?.type === 'Literal' && typeof limit.value === 'number' ? `, { timeout: ${text(limit)} }` : ''
       if (
         promise ||
-        options ||
+        (options && !timed) ||
         (expected !== true && (!want || not)) ||
         // Playwright reads a path from the base URL.
         (method === 'toHaveURL' && literal && !/^\w+:/.test(want!.value as string)) ||
@@ -3333,17 +3343,17 @@ export const convertSource = (
       const wrap = !SIMPLE.has(subject.type)
       const close = wrap ? ')' : ''
       replace(node.start, subject.start, `assert.eventually(() => ${wrap ? '(' : ''}`)
-      if (!want) replace(subject.end, node.end, `${close}.${read}, ${!not})`)
+      if (!want) replace(subject.end, node.end, `${close}.${read}, ${!not}${timed})`)
       else if (expected === 1) {
         replace(subject.end, args[0]!.start, `${close}.getAttribute(`)
         replace(args[0]!.end, want.start, '), ')
-        replace(want.end, node.end, ')')
+        replace(want.end, node.end, `${timed})`)
       } else {
         const list = method === 'toHaveText' && want.type === 'ArrayExpression'
         replace(subject.end, want.start, `${close}.${list ? 'allTextContents()' : read}, `)
         // The text is a part of the text of the element.
         if (method === 'toContainText') messageRegExp(want)
-        replace(want.end, node.end, ')')
+        replace(want.end, node.end, `${timed})`)
       }
       used.add('assert')
       changes++

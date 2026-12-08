@@ -2541,7 +2541,7 @@ test.describe.parallel('at the same time', () => {
     [r?.framework, r?.todos.length, r?.code.join('\n')],
     [
       'playwright',
-      18,
+      17,
       `import { assert, describe, test } from 'ubqtest';
 import { browser } from 'ubqtest/browser';
 import type { Page } from 'playwright-core';
@@ -2575,8 +2575,8 @@ describe('the counter', () => {
     await assert.eventually(() => page.url(), 'https://example.com/count.html');
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
+    // /active/). A check with an option other than a time limit, or with
+    // not, has no certain form.
     await expect(page).toHaveURL('/count.html');
     await assert.eventually(() => page.getByRole('button').isVisible(), true);
     await assert.eventually(() => page.getByRole('dialog').isVisible(), false);
@@ -2586,37 +2586,33 @@ describe('the counter', () => {
     await assert.eventually(() => page.locator('a').getAttribute('href'), /count/);
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
+    // /active/). A check with an option other than a time limit, or with
+    // not, has no certain form.
     await expect(page.locator('a')).toHaveClass(/active/);
+    await assert.eventually(() => page.locator('#total').textContent(), '2', { timeout: 10_000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
-    await expect(page.locator('#total')).toHaveText('2', { timeout: 10_000 });
-    // TODO(ubq): ubq has no expect. Read the value from the page, and wait
-    // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
+    // /active/). A check with an option other than a time limit, or with
+    // not, has no certain form.
     await expect(page.locator('li')).not.toHaveCount(3);
     assert.equal(await page.title(), 'Count');
     assert.contains(await page.title(), 'Count');
     await assert.eventually(() => page.locator('li').count(), 3);
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
+    // /active/). A check with an option other than a time limit, or with
+    // not, has no certain form.
     await expect.poll(async () => rows(page)).toEqual({ a: 1 });
     await assert.eventually(() => (a || b).isVisible(), true);
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
+    // /active/). A check with an option other than a time limit, or with
+    // not, has no certain form.
     await expect(page.locator('a')).toHaveAttribute('href');
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with a time limit of its own, or with not, has no
-    // certain form.
+    // /active/). A check with an option other than a time limit, or with
+    // not, has no certain form.
     await expect(page.locator('#note')).toContainText(note);
   });
 
@@ -5673,6 +5669,32 @@ describe('g', () => {
     '      assert.equal(1, 1)',
     '    })',
     '  })',
+    '})',
+  ])
+})
+
+test('Playwright Test: a time limit of a check is the option of assert.eventually', () => {
+  const r = convert(
+    `import { expect, test } from '@playwright/test'
+test('a', async ({ page }) => {
+  await expect(page.locator('a')).toBeVisible({ timeout: 500 })
+  await expect(page.locator('a')).toHaveAttribute('href', 'x', { timeout: 3000 })
+  await expect(page.locator('a')).toBeVisible({ timeout: 500, visible: false })
+  await expect(page.locator('a')).toBeVisible({ timeout: limit })
+  await expect(page.locator('a')).toBeVisible({ ['timeout']: 1 })
+  await expect(page.locator('a')).toBeVisible(options)
+})
+`,
+    'a.spec.ts',
+  )
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.deepEqual(code.slice(5), [
+    "  await assert.eventually(() => page.locator('a').isVisible(), true, { timeout: 500 })",
+    "  await assert.eventually(() => page.locator('a').getAttribute('href'), 'x', { timeout: 3000 })",
+    "  await expect(page.locator('a')).toBeVisible({ timeout: 500, visible: false })",
+    "  await expect(page.locator('a')).toBeVisible({ timeout: limit })",
+    "  await expect(page.locator('a')).toBeVisible({ ['timeout']: 1 })",
+    "  await expect(page.locator('a')).toBeVisible(options)",
     '})',
   ])
 })

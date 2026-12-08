@@ -1290,9 +1290,10 @@ Things to check by hand:
   `locator.innerText()`. Do not remove the check.
 - **The time limit of a check.** `assert.eventually` waits 2000
   ms. A check of Playwright waits 5000 ms, or the time of its
-  `{ timeout }` option. A check with that option has a TODO. If
-  the page needs more than 2000 ms, give the limit as an option:
-  `await assert.eventually(fn, pattern, { timeout: 5000 })`.
+  `{ timeout }` option. `ubq convert` gives that option, with a
+  number, to `assert.eventually`: `await assert.eventually(fn,
+  pattern, { timeout: 5000 })`. A check with an other option has
+  a TODO. If the page needs more than 2000 ms, give the limit.
 - **Hooks.** `test.beforeEach(async ({ page }) => { ... })` has a
   TODO. Make a function that opens the page, and call it in each
   test:
