@@ -456,7 +456,7 @@ it('a', () => {
   expect(a?.b).toContain('x')
   expect(res.json()).toEqual({ count: expect.any(Number) })
   expect(last).toMatchObject({ content: expect.stringContaining('a.b') })
-  expect(last).toMatchObject({ content: expect.not.stringContaining('c') })
+  expect(last).toMatchObject({ content: expect.not.arrayContaining(['c']) })
   expect(() => f()).toThrow(message)
   expect(() => f()).toThrow(TypeError)
 })
@@ -474,7 +474,7 @@ it('a', () => {
     '  assert.matchOnly(res.json(), { count: any.number })',
     '  assert.match(last, { content: /a\\.b/ })',
     ...todo(MATCHER, '  '),
-    "  assert.match(last, { content: expect.not.stringContaining('c') })",
+    "  assert.match(last, { content: expect.not.arrayContaining(['c']) })",
     '  // TODO(ubq): vitest and jest accept a string or an Error here.',
     '  // assert.throws needs an Error class, a RegExp, or a partial object. If',
     '  // this value is a string, make a RegExp from it. If it is an Error, use',
@@ -3301,7 +3301,7 @@ it('a', () => {
   expect(e).not.toEqual({ id: expect.anything() })
   expect(e).toEqual({ ...base, list: [expect.any(String), other] as unknown[] })
   expect(e).toEqual({ id: 1, part: expect.objectContaining({ a: 1 }) })
-  expect(e).toEqual({ id: 1, not: expect.not.stringContaining('a') })
+  expect(e).toEqual({ id: 1, not: expect.not.arrayContaining(['a']) })
   expect(e).toEqual(make(expect.any(Number)))
   expect(s).toHaveBeenCalledWith({ id: 1 }, expect.anything())
   expect(s).toHaveBeenLastCalledWith({ id: expect.any(Number) })
@@ -3346,7 +3346,7 @@ it.each([1])('each %s', () => {
     '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
     '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
     '  // }) is an object that can have other keys.',
-    "  assert.deepEqual(e, { id: 1, not: expect.not.stringContaining('a') })",
+    "  assert.deepEqual(e, { id: 1, not: expect.not.arrayContaining(['a']) })",
     '  // TODO(ubq): ubq has no expect. In a pattern, a partial object does the',
     '  // work of objectContaining, a RegExp does the work of stringContaining',
     '  // and stringMatching, and the object any of ubqtest does the work of the',
@@ -5537,6 +5537,78 @@ it('a', () => {
     "  assert(spans.some((item: unknown) => isMatchOnly(item, span('x'))))",
     '  assert.deepEqual(read(), PLAIN)',
     '  assert.deepEqual(read(), all.ADDRESS)',
+    '})',
+  ])
+})
+
+test('vitest: expect.not in a pattern is a function, and stringContaining of no text is any.string', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(got).toMatchObject({ ua: [expect.stringContaining('')], id: expect.not.stringContaining(other) })
+  expect(got).toEqual({ tags: expect.not.objectContaining({ local: expect.anything() }), n: 1 })
+  expect(got).toEqual({ tags: expect.not.objectContaining(TAGS) })
+  runner.expect({ tags: expect.not.objectContaining({ a: 1 }), ua: expect.stringContaining('') })
+  expect(got).toEqual({ a: expect.not.objectContaining(), b: expect.not.objectContaining(...list) })
+})
+`)
+  assert.deepEqual(
+    r?.code.filter(line => !line.includes('//')),
+    [
+      "import { any, assert, isMatch, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      "test('a', () => {",
+      "  assert.match(got, { ua: [any.string], id: (value: unknown) => !(typeof value === 'string' && value.includes(other)) })",
+      '  assert.matchOnly(got, { tags: (value: unknown) => !isMatch(value, any.objectWith({ local: any.defined })), n: 1 })',
+      '  assert.matchOnly(got, { tags: (value: unknown) => !isMatch(value, any.objectWith(TAGS)) })',
+      '  runner.expect({ tags: (value: unknown) => !isMatch(value, any.objectWith({ a: 1 })), ua: any.string })',
+      '  assert.deepEqual(got, { a: expect.not.objectContaining(), b: expect.not.objectContaining(...list) })',
+      '})',
+    ],
+  )
+  // A file with its own value any: the matchers stay.
+  const own = convert(`import { expect, it } from 'vitest'
+const any = 1
+it('a', () => {
+  expect(got).toMatchObject({ ua: expect.stringContaining(''), tags: expect.not.objectContaining({ a: any }) })
+})
+`)
+  assert.contains(
+    own?.code,
+    "  assert.match(got, { ua: expect.stringContaining(''), tags: expect.not.objectContaining({ a: any }) })",
+  )
+})
+
+test('vitest: a function that builds its result from values with a matcher, and a constant in an argument of toMatchObject', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+function expectedSpans(port: number): unknown {
+  const COMMON = { id: expect.any(String), port }
+  const span = (q: string) => ({ name: q, attributes: { ...COMMON } })
+  return [span('a'), span('b')]
+}
+function checked(port: number): unknown {
+  const COMMON = { id: expect.any(String), port }
+  expect(port).toBe(1)
+  return [COMMON]
+}
+const plain = () => 1
+const checkIns = [{ slug: 'a', duration: expect.any(Number) }]
+it('a', () => {
+  expect(spans).toEqual(expectedSpans(1))
+  expect(spans).toEqual(checked(1))
+  expect(spans).toEqual(plain())
+  expect(got).toMatchObject(checkIns.map(c => ({ id: expect.any(String), ...c })))
+})
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.contains(code, "const checkIns = [{ slug: 'a', duration: any.number }]")
+  assert.deepEqual(code.slice(code.indexOf("test('a', () => {")), [
+    "test('a', () => {",
+    '  assert.matchOnly(spans, expectedSpans(1))',
+    // A function with an expect() call: the command does not know
+    // which values are for its result.
+    '  assert.deepEqual(spans, checked(1))',
+    '  assert.deepEqual(spans, plain())',
+    '  assert.match(got, checkIns.map(c => ({ id: any.string, ...c })))',
     '})',
   ])
 })

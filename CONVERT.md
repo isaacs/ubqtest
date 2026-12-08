@@ -761,8 +761,11 @@ Things to check by hand:
   block, and a use in the expected value of `toEqual`,
   `toStrictEqual`, `toMatchObject`, `toContainEqual`,
   `toHaveBeenCalledWith`, or `toHaveBeenLastCalledWith`. Each
-  other use must be outside an `expect()` call, and each matcher
-  of a function must be in a value that it returns.
+  other use must be outside an `expect()` call. Each matcher of
+  a function must be in a value that it returns, or the function
+  must have no `expect()` call: it then builds its result from
+  constants with matchers. Each argument of `toMatchObject` is
+  such a use: `toMatchObject(LIST.map(row => ({ ...row })))`.
   An import of such a constant or function is a pattern too, if
   the file that exports it is in the same run of `ubq convert`:
   `expect(a).toEqual({ ip: ADDRESS })` becomes
@@ -787,8 +790,14 @@ Things to check by hand:
   In `toMatchObject`, `objectContaining` of a value that a
   partial object does not compare in the same way (a name, or an
   object with an object in it) becomes `any.objectWith`.
+  A function in a pattern does the work of `expect.not`:
+  `expect.not.stringContaining(a)` becomes `(value: unknown) =>
+  !(typeof value === 'string' && value.includes(a))`, and
+  `expect.not.objectContaining(x)` becomes `(value: unknown) =>
+  !isMatch(value, any.objectWith(x))`.
+  `expect.stringContaining('')` becomes `any.string`.
   A matcher stays, with a TODO, where no pattern does the same
-  check: `expect.not`,
+  check: each other `expect.not`,
   and `arrayContaining` with an object that is not in
   `objectContaining`. Assert on that part by itself.
   `expect.stringMatching(/re/)` becomes the RegExp,

@@ -1597,8 +1597,21 @@ export const convertSource = (
    */
   const constants = new Map<string, Node[]>()
   /** True if the node has a matcher of `expect` in it, or the name of such a constant. */
+  /** `expect.not.name(...)`: the name and the arguments. */
+  const notMatcherOf = (node: Node | null): { name: string; args: Node[] } | undefined => {
+    const callee = node?.type === 'CallExpression' ? (node.callee as Node) : undefined
+    const object = callee?.type === 'MemberExpression' && !callee.computed ? (callee.object as Node) : undefined
+    if (
+      object?.type !== 'MemberExpression' ||
+      nameOf(object.property as Node) !== 'not' ||
+      roleOf(object.object as Node) !== 'expect'
+    )
+      return undefined
+    return { name: nameOf(callee!.property as Node)!, args: node!.arguments as Node[] }
+  }
   const hasMatcher = (node: Node): boolean =>
     !!matcherOf(node) ||
+    !!notMatcherOf(node) ||
     !!constants.get(nameOf(node)!)?.some(scope => scope.start <= node.start && node.end <= scope.end) ||
     children(node).some(hasMatcher)
   /**
@@ -1680,6 +1693,18 @@ export const convertSource = (
         )
       )
     if (matcher) return matcher.name !== 'objectContaining' && exactPattern(node)
+    // A function in a pattern does the work of expect.not.
+    const not = notMatcherOf(node)
+    if (not) {
+      const [value, more] = not.args
+      if (!value || more || value.type === 'SpreadElement') return false
+      if (not.name === 'stringContaining') return !usesExpect(value)
+      return (
+        not.name === 'objectContaining' &&
+        !ownAny &&
+        (value.type === 'ObjectExpression' ? onlyPattern(value) : !usesExpect(value))
+      )
+    }
     if (node.type === 'ObjectExpression')
       return (node.properties as Node[]).every(p =>
         p.type === 'Property' ? !usesExpect(p.key as Node) && onlyPattern(p.value as Node) : !usesExpect(p),
@@ -1786,7 +1811,8 @@ export const convertSource = (
         base?.type === 'CallExpression' &&
         roleOf(base.callee as Node) === 'expect' &&
         USES.test(String(nameOf(callee!.property as Node))) &&
-        (node.arguments as Node[]).every(onlyPattern)
+        // The argument of toMatchObject is a pattern in each form.
+        (nameOf(callee!.property as Node) === 'toMatchObject' || (node.arguments as Node[]).every(onlyPattern))
       const within = inExpect || (!!callee && expectCall(node))
       for (const child of children(node)) find(child, pattern || (call && child !== callee), within)
     }
@@ -1794,12 +1820,14 @@ export const convertSource = (
     return fine && compared
   }
   /**
-   * The values that a function returns. Undefined if a matcher of
-   * the function is not in one of them.
+   * The values that a function with a matcher returns. A matcher
+   * that is not in one of them is in a value that the function
+   * builds its result from: the function then has no `expect()`
+   * call. Undefined for each other function.
    */
   const returned = (fn: Node): Node[] | undefined => {
     const body = fn.body as Node
-    if (body.type !== 'BlockStatement') return [body]
+    if (body.type !== 'BlockStatement') return hasMatcher(body) ? [body] : undefined
     const values: Node[] = []
     let outside = false
     const find = (node: Node): void => {
@@ -1810,7 +1838,9 @@ export const convertSource = (
       } else children(node).forEach(find)
     }
     children(body).forEach(find)
-    return outside ? undefined : values
+    const checks = (node: Node): boolean =>
+      (node.type === 'CallExpression' && expectCall(node)) || children(node).some(checks)
+    return (outside ? !checks(body) : values.some(hasMatcher)) ? values : undefined
   }
   // `const ATTR = { time: expect.any(Number) }` and `const span = id
   // => expect.objectContaining({ id })` become a pattern, and a
@@ -1824,13 +1854,13 @@ export const convertSource = (
         : node.type === 'FunctionDeclaration'
           ? [nameOf(node.id as Node), node, node.id as Node]
           : []
-    const values = value && (FUNCTION.has(value.type) || value === node ? returned(value) : [value])
+    const isFunction = !!value && (FUNCTION.has(value.type) || value === node)
+    const values = isFunction ? returned(value!) : value && hasMatcher(value) ? [value] : undefined
     if (
       !ownAny &&
       name &&
       /^\w+$/.test(name) &&
-      values?.some(hasMatcher) &&
-      values.every(onlyPattern) &&
+      values?.every(onlyPattern) &&
       text(scope).match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length === 1 &&
       patternUses(name, scope, at!)
     ) {
@@ -2752,11 +2782,44 @@ export const convertSource = (
         if (free) matchers++
         return []
       }
+      // A function in a pattern is a predicate: it does the work
+      // of expect.not.
+      if (negated && pattern && onlyPattern(node)) {
+        if (method === 'stringContaining') {
+          replace(node.start, first!.start, "(value: unknown) => !(typeof value === 'string' && value.includes(")
+          replace(first!.end, node.end, '))')
+        } else {
+          replace(node.start, first!.start, '(value: unknown) => !isMatch(value, any.objectWith(')
+          replace(first!.end, node.end, '))')
+          used.add('isMatch')
+          used.add('any')
+        }
+        changes++
+        if (free) matchers++
+        return [first!]
+      }
+      // Each string contains the empty string.
+      if (
+        method === 'stringContaining' &&
+        args.length === 1 &&
+        first?.type === 'Literal' &&
+        first.value === '' &&
+        !negated &&
+        !ownAny &&
+        pattern
+      ) {
+        replace(node.start, node.end, 'any.string')
+        used.add('any')
+        changes++
+        if (free) matchers++
+        return []
+      }
       if (
         method === 'stringContaining' &&
         args.length === 1 &&
         first?.type === 'Literal' &&
         typeof first.value === 'string' &&
+        first.value &&
         !negated &&
         pattern
       ) {

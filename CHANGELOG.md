@@ -1,5 +1,11 @@
 # Change Log
 
+- `ubq convert` writes a pattern for more matchers of `expect`:
+  `expect.not.stringContaining` and `expect.not.objectContaining`
+  become a function, `stringContaining('')` becomes `any.string`
+  (before, the file did not convert), and a function that builds
+  its result from constants with matchers gives a pattern.
+
 ## 1.3
 
 - `beforeAll({ timeout: ms }, fn)` and `afterAll({ timeout: ms },
