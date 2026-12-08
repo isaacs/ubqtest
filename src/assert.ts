@@ -271,16 +271,23 @@ export interface Assert {
   /**
    * As `match`, for a value that changes with time, such as the text
    * of a page. Calls `fn` again and again until its value matches
-   * `pattern`. Fails after 2000 ms with the last value. The result
-   * must be awaited.
+   * `pattern`. Fails after 2000 ms with the last value, or after
+   * the `timeout` of the options. The result must be awaited.
    *
    * ```ts
    * await assert.eventually(() => page.title(), 'Done')
+   * await assert.eventually(() => server.port, any.number, { timeout: 10_000 })
    * ```
    */
   eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(
     fn: () => T,
     pattern: P & Checked<P>,
+    message?: string,
+  ): Promise<void>
+  eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(
+    fn: () => T,
+    pattern: P & Checked<P>,
+    options: EventuallyOptions,
     message?: string,
   ): Promise<void>
   /**
@@ -452,6 +459,12 @@ const checkExpected = (name: string, expected: unknown): void => {
     throw new TypeError(
       `assert.${name} needs the expected error as its second argument: a RegExp for the message, an error class, or an object pattern`,
     )
+}
+
+/** The options of `assert.eventually`. */
+export interface EventuallyOptions {
+  /** The time limit in ms. The default is 2000. */
+  timeout: number
 }
 
 /** The time limit of `assert.eventually`, and the wait between two calls. */
@@ -764,12 +777,23 @@ const methods = {
     }
     return mustAwait(state, 'rejects', run)
   },
-  eventually(fn: () => unknown, pattern: unknown, message?: string): Promise<void> {
+  eventually(
+    fn: () => unknown,
+    pattern: unknown,
+    options?: string | EventuallyOptions,
+    message?: string,
+  ): Promise<void> {
+    let ms = EVENTUALLY_MS
+    if (typeof options === 'object') {
+      ms = options.timeout
+      if (Object.keys(options).join() !== 'timeout' || typeof ms !== 'number' || !(ms > 0))
+        throw new TypeError('the options of assert.eventually() are { timeout: ms }, with a number above 0')
+    } else message = options
     const state = begin()
     const called = new Error()
     return mustAwait(state, 'eventually', async () => {
       if (!state) return
-      const end = now() + EVENTUALLY_MS
+      const end = now() + ms
       for (;;) {
         const actual = await fn()
         const diff = diffDeep(actual, pattern, true)
@@ -778,7 +802,7 @@ const methods = {
           fail(
             state,
             'eventually',
-            `the value did not match the pattern in ${EVENTUALLY_MS} ms`,
+            `the value did not match the pattern in ${ms} ms`,
             message,
             diff,
             {

@@ -215,6 +215,7 @@ assert.close(value, target, precision?)   // the difference is less than 10 ** -
 assert.throws(fn, expected)        // expected is required. Returns the error.
 await assert.rejects(promise, expected)   // resolves to the error
 await assert.eventually(fn, pattern)      // as match. Calls fn again until it matches, 2000 ms at most.
+await assert.eventually(fn, pattern, { timeout: 10_000 })   // a different time limit
 assert.snapshot(value)             // compares with saved text
 assert.fail(message)
 assert.type<typeof value, Expected>()   // the type check fails if the two types differ. At run time, one assertion that does nothing.

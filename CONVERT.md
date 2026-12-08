@@ -1150,8 +1150,9 @@ Things to check by hand:
   assert.eventually(() => value, pattern)`. `ubq convert` changes
   the statement `await vi.waitUntil(fn)` to `await
   assert.eventually(fn, value => !!value)`, in a file with no fake
-  timers, if the time limit is 2000 ms at most: that is the limit
-  of `assert.eventually`. With the same limits, it changes
+  timers, if the time limit is a number or is not there. A limit
+  above the 2000 ms of `assert.eventually` becomes its option:
+  `{ timeout: 5000 }`. With the same limits, it changes
   `await vi.waitFor(fn)` if the function has one check of a value:
   `toHaveLength(n)`, `toHaveBeenCalledTimes(n)`,
   `toHaveBeenCalled()`, `toBe(literal)`, `toBeGreaterThan(n)`, or
@@ -1290,8 +1291,8 @@ Things to check by hand:
 - **The time limit of a check.** `assert.eventually` waits 2000
   ms. A check of Playwright waits 5000 ms, or the time of its
   `{ timeout }` option. A check with that option has a TODO. If
-  the page needs more than 2000 ms, wait for the cause first, such
-  as `await page.waitForResponse(...)`, then assert.
+  the page needs more than 2000 ms, give the limit as an option:
+  `await assert.eventually(fn, pattern, { timeout: 5000 })`.
 - **Hooks.** `test.beforeEach(async ({ page }) => { ... })` has a
   TODO. Make a function that opens the page, and call it in each
   test:

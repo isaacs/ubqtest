@@ -2040,26 +2040,38 @@ export const convertSource = (
     )
   }
   /**
-   * True for `await vi.waitUntil(fn)` as a statement, with a time
-   * limit of 2000 ms at most, in a file with no fake timers:
-   * `assert.eventually` then waits for the same thing. With fake
-   * timers, vitest moves the clock at each call of `fn`.
+   * The time limit of `vi.waitUntil(fn, limit)`: a number, or the
+   * `timeout` of an object. False for each other form.
    */
-  const untilTruthy = (node: Node, path: Node[]): boolean => {
-    const [fn, options, ...rest] = node.arguments as Node[]
-    // The time limit: a number, or the `timeout` of an object.
+  const untilLimit = (node: Node): Node | undefined | false => {
+    const options = (node.arguments as Node[])[1]
     let ms = options
     if (options?.type === 'ObjectExpression') {
       const properties = options.properties as Node[]
       if (properties.some(p => p.type !== 'Property' || p.computed)) return false
       ms = properties.find(p => nameOf(p.key as Node) === 'timeout')?.value as Node | undefined
     }
+    return !ms || (ms.type === 'Literal' && typeof ms.value === 'number') ? ms : false
+  }
+  /** The options of `assert.eventually` for a limit above its 2000 ms. */
+  const untilOptions = (node: Node): string => {
+    const ms = untilLimit(node)
+    return ms && (ms.value as number) > 2000 ? `, { timeout: ${text(ms)} }` : ''
+  }
+  /**
+   * True for `await vi.waitUntil(fn)` as a statement, with no time
+   * limit or a number, in a file with no fake timers:
+   * `assert.eventually` then waits for the same thing. With fake
+   * timers, vitest moves the clock at each call of `fn`.
+   */
+  const untilTruthy = (node: Node, path: Node[]): boolean => {
+    const [fn, , ...rest] = node.arguments as Node[]
     return (
       !!fn &&
       !rest.length &&
       FUNCTION.has(fn.type) &&
       !(fn.params as Node[]).length &&
-      (!ms || (ms.type === 'Literal' && typeof ms.value === 'number' && ms.value <= 2000)) &&
+      untilLimit(node) !== false &&
       path.at(-2)?.type === 'AwaitExpression' &&
       path.at(-3)?.type === 'ExpressionStatement' &&
       !/useFakeTimers/.test(source)
@@ -2988,13 +3000,13 @@ export const convertSource = (
       } else if (method === 'waitFor' && untilCheck(node, path)) {
         const { subject, value, pattern } = untilCheck(node, path)!
         replace(node.start, subject.start, 'assert.eventually(() => ')
-        replace(subject.end, node.end, `${value}, ${pattern})`)
+        replace(subject.end, node.end, `${value}, ${pattern}${untilOptions(node)})`)
         used.add('assert')
         changes++
         return [subject]
       } else if (method === 'waitUntil' && untilTruthy(node, path)) {
         replace(callee.start, callee.end, 'assert.eventually')
-        replace(args[0]!.end, node.end, ', value => !!value)')
+        replace(args[0]!.end, node.end, `, value => !!value${untilOptions(node)})`)
         used.add('assert')
         changes++
         return [args[0]!]

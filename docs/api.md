@@ -49,6 +49,8 @@ the order of the alphabet.
   - [`scheduledController`](#scheduledcontroller)
 - [Types](#types)
   - [`Assert`](#assert-2)
+  - [`EventuallyOptions`](#eventuallyoptions)
+    - [`EventuallyOptions.timeout`](#eventuallyoptions-timeout)
   - [`FakeClock`](#fakeclock-1)
     - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.runPending`](#fakeclock-runpending), [`FakeClock.runPendingSync`](#fakeclock-runpendingsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
   - [`FakeClockOptions`](#fakeclockoptions)
@@ -270,15 +272,17 @@ assert.equal<T>(actual: T, expected: NoInfer<T>, message?: string): void;
 
 As `match`, for a value that changes with time, such as the text
 of a page. Calls `fn` again and again until its value matches
-`pattern`. Fails after 2000 ms with the last value. The result
-must be awaited.
+`pattern`. Fails after 2000 ms with the last value, or after
+the `timeout` of the options. The result must be awaited.
 
 ```ts
 await assert.eventually(() => page.title(), 'Done')
+await assert.eventually(() => server.port, any.number, { timeout: 10_000 })
 ```
 
 ```ts
 assert.eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(fn: () => T, pattern: P & Checked<P>, message?: string): Promise<void>;
+assert.eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(fn: () => T, pattern: P & Checked<P>, options: EventuallyOptions, message?: string): Promise<void>;
 ```
 
 #### `assert.fail`
@@ -883,6 +887,18 @@ The types that the package exports.
 ### `Assert`
 
 The type of [`assert`](#assert). Its members are in that part.
+
+### `EventuallyOptions`
+
+The options of `assert.eventually`.
+
+#### `EventuallyOptions.timeout`
+
+The time limit in ms. The default is 2000.
+
+```ts
+timeout: number;
+```
 
 ### `FakeClock`
 

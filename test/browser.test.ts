@@ -42,6 +42,20 @@ test('later', async () => {
   const from = Date.now()
   await assert.eventually(async () => Date.now() - from > 100, true)
 })
+test('a short limit', async () => {
+  await assert.eventually(() => 1, 2, { timeout: 60 }, 'with a message')
+})
+test('a long limit', async () => {
+  const from = Date.now()
+  await assert.eventually(() => Date.now() - from > 2100, true, { timeout: 4000 })
+})
+test('wrong options', () => {
+  // @ts-expect-error a key that is not an option
+  assert.throws(() => assert.eventually(() => 1, 1, { timeout: 60, more: 1 }), /options of assert\\.eventually\\(\\) are \\{ timeout: ms \\}/)
+  assert.throws(() => assert.eventually(() => 1, 1, { timeout: 0 }), TypeError)
+  // @ts-expect-error not a number
+  assert.throws(() => assert.eventually(() => 1, 1, { timeout: '60' }), TypeError)
+})
 `,
   )
   const r = p.ubq('wait.test.ts')
@@ -51,7 +65,11 @@ test('later', async () => {
     r.out,
     /FAIL wait\.test\.ts > not awaited\n  assert\.eventually was not awaited\. Write: await assert\.eventually\(\.\.\.\)\n/,
   )
-  assert.equal(r.last, 'fail: 2 failed, 1 passed')
+  assert.match(
+    r.out,
+    /FAIL wait\.test\.ts > a short limit\n  with a message: the value did not match the pattern in 60 ms\n/,
+  )
+  assert.equal(r.last, 'fail: 3 failed, 3 passed')
 })
 
 test('an error in the page fails the test, and a missing element names the element', { ...skip }, () => {
