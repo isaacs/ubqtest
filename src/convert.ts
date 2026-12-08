@@ -2937,7 +2937,12 @@ export const convertSource = (
       }
       // The expected value of assert.throws is not a pattern at
       // its top level: a function there is a class.
-      const inside = free || ((path.at(-2)!.type !== 'CallExpression' || patterns.has(path.at(-2)!)) && inPattern(path))
+      // An element of arrayContaining has that call above it.
+      const above = path.at(-2)!
+      const inside =
+        free ||
+        ((above.type !== 'CallExpression' || patterns.has(above) || matcherOf(above)?.name === 'arrayContaining') &&
+          inPattern(path))
       // Text that is not a literal: a function tests for it.
       if (
         method === 'stringContaining' &&

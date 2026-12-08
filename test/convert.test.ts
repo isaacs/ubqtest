@@ -5899,3 +5899,13 @@ const WANTED = { list: expect.arrayContaining(wanted) }
     'const WANTED = { list: any.arrayWith(...wanted.map(item => (value: unknown) => isMatchOnly(value, item))) }',
   )
 })
+
+test('vitest: a matcher that is an element of arrayContaining gets its form', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(v).toEqual({ frames: expect.arrayContaining([expect.any(Object), expect.stringMatching(/a/)]) })
+})
+`)
+  assert.equal(r?.code[2], '  assert.matchOnly(v, { frames: any.arrayWith(any.object, /a/) })')
+  assert.equal(r?.todos.length, 0)
+})

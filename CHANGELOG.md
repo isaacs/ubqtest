@@ -13,7 +13,9 @@
   gives a pattern, also through an import. `stringContaining` of
   a value that is not a literal becomes a function.
   `arrayContaining` takes a name as an element, and a list that
-  is not an array literal. A spread `...(c && { ... })` in an
+  is not an array literal, and a matcher that is its element
+  gets its form (before, `expect.any(Object)` stayed there). A
+  spread `...(c && { ... })` in an
   expected object is a pattern.
 - `ubq convert` changes `vi.waitFor` with a `toContain` check to
   `assert.eventually`.
