@@ -3228,7 +3228,7 @@ describe('g', () => {
     '    // s.next.push(() => value).',
     '    assert.equal(s.mock.invocationCallOrder[0], 1)',
     ...todo(
-      'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.',
+      'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use clock.runPendingSync(), which runs each timer that waits, or a tick of 1.',
       '    ',
     ),
     '    vi.advanceTimersByTime(0)',
@@ -3322,13 +3322,13 @@ it.each([1])('each %s', () => {
     '  assert.deepEqual(s.calls.map(call => call.this), [self])',
     '  run(() => {',
     ...todo(
-      'Use await clock.tick(ms), with the clock of fakeClock(). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1. This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+      'Use await clock.tick(ms), with the clock of fakeClock(). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use await clock.runPending(), which runs each timer that waits, or a tick of 1. This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
       '    ',
     ),
     '    vi.advanceTimersByTimeAsync(10)',
     '  })',
     ...todo(
-      'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.',
+      'Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use clock.runPendingSync(), which runs each timer that waits, or a tick of 1.',
       '  ',
     ),
     '  vi.advanceTimersByTime(10)',

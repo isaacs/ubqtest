@@ -1021,7 +1021,8 @@ Things to check by hand:
 
   A timer of 0 ms runs after 1 ms, as in Node. So
   `clock.tick(0)` does not run a `setTimeout(fn, 0)`, and
-  `vi.advanceTimersByTime(0)` did: use a tick of 1.
+  `vi.advanceTimersByTime(0)` did: use `clock.runPendingSync()`,
+  which runs each timer that waits, or a tick of 1.
 
   `clock.tickSync` and `clock.runAllSync` run no promise callback,
   as the sync functions of vitest. If a timer of the test starts

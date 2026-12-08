@@ -421,9 +421,10 @@ const packageModule = (file: string): boolean => {
   }
 }
 
-const ZERO = 'A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use a tick of 1.'
-const TICK = `Use await clock.tick(ms), with the clock of fakeClock(). ${ZERO}`
-const TICK_SYNC = `Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). ${ZERO}`
+const zero = (call: string): string =>
+  `A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use ${call}, which runs each timer that waits, or a tick of 1.`
+const TICK = `Use await clock.tick(ms), with the clock of fakeClock(). ${zero('await clock.runPending()')}`
+const TICK_SYNC = `Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). ${zero('clock.runPendingSync()')}`
 const RUN_ALL = 'Use await clock.runAll(), with the clock of fakeClock().'
 const RUN_ALL_SYNC =
   'Use clock.runAllSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runAll().'
