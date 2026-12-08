@@ -772,7 +772,9 @@ Things to check by hand:
   An import of such a constant or function is a pattern too, if
   the file that exports it is in the same run of `ubq convert`:
   `expect(a).toEqual({ ip: ADDRESS })` becomes
-  `assert.matchOnly(a, { ip: ADDRESS })`. This is for a named
+  `assert.matchOnly(a, { ip: ADDRESS })`. An export that reads a
+  value of its file with a matcher is a pattern too: `export
+  const event = () => ({ ...BASE })`. This is for a named
   import from a relative path. Convert the helper files and the
   test files in one run.
   A matcher outside an `expect()` call is a value for code that
@@ -799,6 +801,9 @@ Things to check by hand:
   `expect.not.objectContaining(x)` becomes `(value: unknown) =>
   !isMatch(value, any.objectWith(x))`.
   `expect.stringContaining('')` becomes `any.string`.
+  `expect.stringContaining(value)`, with a value that is not a
+  literal, becomes `(value: unknown) => typeof value === 'string'
+  && value.includes(...)`.
   A matcher stays, with a TODO, where no pattern does the same
   check: each other `expect.not`. Assert on that part by itself.
   `expect.stringMatching(/re/)` becomes the RegExp,

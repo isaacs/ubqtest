@@ -343,17 +343,32 @@ export const patternImports = (
       // The conversion of the file reports the error.
       continue
     }
-    const names = new Set<string>()
+    // Each declaration of the top level, and if the file exports it.
+    const top: [Node, boolean][] = []
     for (const statement of program.body as unknown as Node[]) {
-      const declaration = statement.type === 'ExportNamedDeclaration' ? (statement.declaration as Node | null) : null
+      const declaration =
+        statement.type === 'ExportNamedDeclaration' ? (statement.declaration as Node | null) : (statement as Node)
       const found =
         declaration?.type === 'FunctionDeclaration'
           ? [declaration]
           : declaration?.type === 'VariableDeclaration'
             ? (declaration.declarations as Node[])
             : []
-      for (const one of found) if (nameOf(one.id as Node) && matcher(one)) names.add(nameOf(one.id as Node)!)
+      for (const one of found) if (nameOf(one.id as Node)) top.push([one, statement !== declaration])
     }
+    // A value is a pattern if it has a matcher, or if it reads the
+    // name of a value of the file that is a pattern.
+    const patterns = new Set<string>()
+    const reads = (node: Node): boolean => patterns.has(nameOf(node)!) || children(node).some(reads)
+    for (let size = -1; size < patterns.size;) {
+      size = patterns.size
+      for (const [one] of top)
+        if (matcher(one) || children(one).some(child => child !== one.id && reads(child)))
+          patterns.add(nameOf(one.id as Node)!)
+    }
+    const names = new Set(
+      top.filter(([one, out]) => out && patterns.has(nameOf(one.id as Node)!)).map(([one]) => nameOf(one.id as Node)!),
+    )
     if (names.size) exported.set(file, names)
   }
   if (!exported.size) return result

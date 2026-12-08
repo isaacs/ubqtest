@@ -1764,6 +1764,14 @@ export const convertSource = (
             ((matcherOf(e)?.name === 'objectContaining' || e?.type === 'ObjectExpression') && onlyPattern(e)),
         )
       )
+    // A function tests for text that is not a literal.
+    if (
+      matcher?.name === 'stringContaining' &&
+      matcher.args.length === 1 &&
+      matcher.args[0]!.type !== 'SpreadElement' &&
+      !usesExpect(matcher.args[0]!)
+    )
+      return true
     if (matcher) return matcher.name !== 'objectContaining' && exactPattern(node)
     // A function in a pattern does the work of expect.not.
     const not = notMatcherOf(node)
@@ -2883,9 +2891,28 @@ export const convertSource = (
         if (free) matchers++
         return []
       }
+      // The expected value of assert.throws is not a pattern at
+      // its top level: a function there is a class.
+      const inside = free || ((path.at(-2)!.type !== 'CallExpression' || patterns.has(path.at(-2)!)) && inPattern(path))
+      // Text that is not a literal: a function tests for it.
+      if (
+        method === 'stringContaining' &&
+        args.length === 1 &&
+        !negated &&
+        inside &&
+        first!.type !== 'SpreadElement' &&
+        !(first!.type === 'Literal' && typeof first!.value === 'string') &&
+        !usesExpect(first!)
+      ) {
+        replace(node.start, first!.start, "(value: unknown) => typeof value === 'string' && value.includes(")
+        replace(first!.end, node.end, ')')
+        changes++
+        if (free) matchers++
+        return [first!]
+      }
       // A function in a pattern is a predicate: it does the work
       // of expect.not.
-      if (negated && pattern && onlyPattern(node)) {
+      if (negated && inside && onlyPattern(node)) {
         if (method === 'stringContaining') {
           replace(node.start, first!.start, "(value: unknown) => !(typeof value === 'string' && value.includes(")
           replace(first!.end, node.end, '))')
@@ -3023,14 +3050,7 @@ export const convertSource = (
         if (free) matchers++
         return elements
       }
-      // The expected value of assert.throws is not a pattern at
-      // its top level: a function there is a class.
-      if (
-        check &&
-        !ownAny &&
-        !negated &&
-        (free || ((path.at(-2)!.type !== 'CallExpression' || patterns.has(path.at(-2)!)) && inPattern(path)))
-      ) {
+      if (check && !ownAny && !negated && inside) {
         replace(node.start, node.end, check)
         used.add('any')
         changes++

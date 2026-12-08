@@ -5489,6 +5489,11 @@ export function span(name: string) {
   return expect.objectContaining({ name, id: expect.any(String) })
 }
 export const PLAIN = { a: 1 }
+const BASE = { at: expect.any(Number) }
+const MORE = { ...BASE, b: 1 }
+export function event(more = {}) {
+  return { ...MORE, ...more }
+}
 `,
   )
   // A file that does not parse: the conversion of the file reports it.
@@ -5499,7 +5504,7 @@ export const PLAIN = { a: 1 }
   writeFileSync(
     join(p.dir, 'old/a.test.ts'),
     `import { expect, it } from 'vitest'
-import { ADDRESS as IP, PLAIN, span } from './expected.js'
+import { ADDRESS as IP, PLAIN, event, span } from './expected.js'
 import type { Kind } from './expected.js'
 import * as all from './expected.js'
 it('a', () => {
@@ -5507,6 +5512,7 @@ it('a', () => {
   expect(spans).toContainEqual(span('x'))
   expect(read()).toEqual(PLAIN)
   expect(read()).toEqual(all.ADDRESS)
+  expect(read()).toEqual(event())
 })
 `,
   )
@@ -5515,12 +5521,14 @@ it('a', () => {
     "import { it } from 'vitest'\nimport { n } from './lib.js'\nit('a', () => {})\n",
   )
   p.ubq('convert', 'old')
-  assert.deepEqual(readFileSync(join(p.dir, 'old/a.test.ts'), 'utf8').split('\n').slice(4, 10), [
+  assert.deepEqual(readFileSync(join(p.dir, 'old/a.test.ts'), 'utf8').split('\n').slice(4, 11), [
     "test('a', () => {",
     '  assert.matchOnly(read(), { ip: IP })',
     "  assert(spans.some((item: unknown) => isMatchOnly(item, span('x'))))",
     '  assert.deepEqual(read(), PLAIN)',
     '  assert.deepEqual(read(), all.ADDRESS)',
+    // A function that reads a value of its file with a matcher.
+    '  assert.matchOnly(read(), event())',
     '})',
   ])
 })
@@ -5780,4 +5788,27 @@ it('a', () => {
   // uses expect: the comparison stays exact.
   assert.contains(code, '  assert.deepEqual(event, OTHER())')
   assert.contains(code, '  assert.deepEqual(event, THIRD())')
+})
+
+test('vitest: stringContaining of a value that is not a literal is a function in a pattern', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(headers).toMatchObject({ baggage: expect.stringContaining(\`id=\${id}\`) })
+  expect(headers).toEqual({ baggage: expect.stringContaining(text) })
+  runner.expect({ baggage: expect.stringContaining(text) })
+  expect(() => f()).toThrow(expect.stringContaining(text))
+  expect(headers).toEqual({ baggage: expect.stringContaining(expect.any(String)) })
+  expect(headers).toEqual({ baggage: expect.stringContaining(...parts) })
+})
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.deepEqual(code.slice(3, 9), [
+    "  assert.match(headers, { baggage: (value: unknown) => typeof value === 'string' && value.includes(`id=${id}`) })",
+    "  assert.matchOnly(headers, { baggage: (value: unknown) => typeof value === 'string' && value.includes(text) })",
+    "  runner.expect({ baggage: (value: unknown) => typeof value === 'string' && value.includes(text) })",
+    // At the top level of toThrow, a function is a class.
+    '  assert.throws(() => f(), expect.stringContaining(text))',
+    '  assert.deepEqual(headers, { baggage: expect.stringContaining(expect.any(String)) })',
+    '  assert.deepEqual(headers, { baggage: expect.stringContaining(...parts) })',
+  ])
 })

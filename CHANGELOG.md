@@ -10,7 +10,8 @@
   (before, the file did not convert), a whole object in
   `arrayContaining` becomes a function with `isMatchOnly`, and a
   function that builds its result from constants with matchers
-  gives a pattern.
+  gives a pattern, also through an import. `stringContaining` of
+  a value that is not a literal becomes a function.
 - `ubq convert` changes `vi.waitFor` with a `toContain` check to
   `assert.eventually`.
 - `ubq convert` changes `test.each` and `test.skipIf` on a test
