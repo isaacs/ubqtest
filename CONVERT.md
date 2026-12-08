@@ -687,11 +687,15 @@ Things to check by hand:
   one `mockImport` with that object: `const [{ run }, { reset }] =
   await mockImport([() => import('../src/a'), () =>
   import('./helpers')], [[() => import('../src/dep'), module]])`.
-  The `spyOn` calls then change the object. The command does not
-  do this in a file with `vi.mock`, with a dynamic import, with a
-  different use of the namespace, with a second import of the
-  module of the namespace, or with a type in an import of a
-  project module. There, the command leaves the call with a TODO.
+  The `spyOn` calls then change the object. A name of a project
+  module that the file uses only as a type stays in an import:
+  `import { type Kind } from '../src/a'`. In a type, the namespace
+  becomes the real module: `typeof moduleReal.name`. The command
+  does not do this in a file with a `vi.mock` call that stays,
+  with a dynamic import, with a different use of the namespace,
+  with a second import of the module of the namespace, or with a
+  name of a project module that is a type and a value. There, the
+  command leaves the call with a TODO.
   Use `mockImport` (see `vi.mock` below), with only that export
   in the mock: `{ name: spy(impl) }`. The other exports are the
   real ones. A converted assertion

@@ -4160,18 +4160,53 @@ it('a', () => {
     'const dep = { load: spy(depReal.load) }',
     `const [{ read }, b] = await mockImport([() => import('../src/a'), () => import("./b")], [[() => import('../src/dep'), dep]])`,
   ])
+  // A name that is only a type stays an import, and a type of the
+  // namespace is a type of the real module.
+  const typed = convert(`import { expect, it, vi } from 'vitest'
+import { read, Kind, type Other } from '../src/a'
+import * as dep from '../src/dep'
+import { save } from '../src/b'
+it('a', () => {
+  const s: typeof dep.load = vi.spyOn(dep, 'load')
+  expect(read({} as Kind, save as dep.Save)).toBe(1 as Other)
+})
+`)
+  assert.deepEqual(typed?.code.slice(1, 7), [
+    "import { type Kind, type Other } from '../src/a'",
+    "import * as depReal from '../src/dep'",
+    'const dep = { load: spy(depReal.load) }',
+    "const [{ read }, { save }] = await mockImport([() => import('../src/a'), () => import('../src/b')], [[() => import('../src/dep'), dep]])",
+    "test('a', () => {",
+    "  const s: typeof depReal.load = spyOn(dep, 'load')",
+  ])
+  assert(typed?.code.includes('  assert.equal(read({} as Kind, save as depReal.Save), 1 as Other)'))
+  const lastTyped = convert(`import { expect, it, vi } from 'vitest'
+import * as dep from '../src/dep'
+import { read, Kind } from '../src/a'
+it('a', () => {
+  vi.spyOn(dep, 'load')
+  ;(dep.load as Mock<typeof dep.load>).mockClear()
+  expect(read({} as Kind, {} as typeof dep)).toBe(1)
+})
+`)
+  assert(lastTyped?.code.includes('  ;dep.load.calls.length = 0'))
+  assert.deepEqual(lastTyped?.code.slice(2, 5), [
+    "import { type Kind } from '../src/a'",
+    'const dep = { load: spy(depReal.load) }',
+    "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
+  ])
+  assert(lastTyped?.code.includes('  assert.equal(read({} as Kind, {} as typeof depReal), 1)'))
   // The spy stays, with a TODO: a name of a project module that is
   // a type, a key with no spy, a different use of the namespace, a
   // second import of the mocked module, and no module under test.
   for (const [imports, use] of [
-    ["import { read, Kind } from '../src/a'", 'read({} as Kind)'],
+    ["import { read, Kind } from '../src/a'", 'read(Kind, {} as Kind)'],
     ["import { read } from '../src/a'", 'read(dep.save)'],
     ["import { read } from '../src/a'", 'read(dep)'],
     ["import { read } from '../src/a'\nimport { save } from '../src/dep'", 'read(save)'],
     ["import { read } from 'a'", 'read()'],
     ["import a, * as all from '../src/a'", 'a(all.b)'],
     ["import * as a from '../src/a'", 'a.read({} as a.Kind)'],
-    ["import { read, type Kind } from '../src/a'", 'read()'],
   ]) {
     const kept = convert(`import { expect, it, vi } from 'vitest'
 ${imports}
@@ -4300,6 +4335,21 @@ it('a', () => {
     "import { assert, mockImport, test } from 'ubqtest'",
     'const depMock = { a: 1 }',
     '',
+  ])
+  // A type of the replaced module stays in its import.
+  const kind = convert(`import { a, Kind, type Other } from './dep'
+import { expect, it, vi } from 'vitest'
+import { read } from '../src/a'
+vi.mock('./dep', () => ({ a: 1 }))
+it('a', () => {
+  expect(read(a as Kind)).toBe(1 as Other)
+})
+`)
+  assert.deepEqual(kind?.code.slice(0, 4), [
+    "import { type Kind, type Other } from './dep'",
+    "import { assert, mockImport, test } from 'ubqtest'",
+    'const depMock = { a: 1 }',
+    'const { a } = depMock',
   ])
   // The call stays, with a TODO, for each of these forms.
   const keeps = (mock: string, imports = '', use = 'read()'): void => {

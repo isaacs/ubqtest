@@ -715,6 +715,8 @@ export const convertSource = (
   const mockSpies = new Set<string>()
   /** A vi.mock call that becomes a mock object: the properties of the object. */
   const mockCalls = new Map<Node, Node[]>()
+  /** The places in a type where the name of a mock object is the real module. */
+  const realTypes = new Set<Node>()
   /** A `vi.hoisted(fn)` call that becomes a call of `fn` in its place. */
   const hoistedCalls = new Set<Node>()
   /** True for a spy of a mock object: a name, or a key of the object. */
@@ -1888,6 +1890,10 @@ export const convertSource = (
       !(parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
       !(parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand)
     if (esm && reference && nameOf(node) === 'require' && !declares('require')) todo(path, TODO.require)
+    if (realTypes.has(node)) {
+      replace(node.start, node.end, `${nameOf(node)!}Real`)
+      changes++
+    }
     // `RuleTester.afterAll = afterAll`: the hook of ubq.
     if (
       reference &&
@@ -3373,15 +3379,21 @@ export const convertSource = (
         if ([...(keys.get(name) ?? [])].some(key => !has.has(key))) return
         keys.set(name, has)
       }
-    // False for a use of a namespace that a mock object cannot
-    // serve, and for a name of a project module that is a type.
+    /** The names of project modules that the file uses as a type, and as a value. */
+    const typeUse = new Set<string>()
+    const valueUse = new Set<string>()
+    /** The places in a type where a spied namespace is the real module. */
+    const realUses: Node[] = []
+    // False for a use of a namespace that a mock object cannot serve.
     const fits = (node: Node, parent?: Node): boolean => {
       if (node.type === 'ImportDeclaration') return true
-      if (node.type === 'TSTypeReference') {
-        const type = node.typeName as Node
-        if (names.has(nameOf(type.type === 'TSQualifiedName' ? (type.left as Node) : type)!)) return false
-      }
-      const set = node.type === 'Identifier' ? keys.get(nameOf(node)!) : undefined
+      const name = node.type === 'Identifier' ? nameOf(node)! : undefined
+      if (name !== undefined && names.has(name))
+        (parent && /^TS(TypeReference|QualifiedName|ClassImplements|InterfaceHeritage)$/.test(parent.type)
+          ? typeUse
+          : valueUse
+        ).add(name)
+      const set = name === undefined ? undefined : keys.get(name)
       if (
         set &&
         spyKey(parent, node) === undefined &&
@@ -3391,14 +3403,36 @@ export const convertSource = (
           !parent.computed &&
           set.has(nameOf(parent.property as Node)!)
         )
-      )
-        return false
+      ) {
+        // `typeof dep` and `dep.Kind` in a type.
+        const inType =
+          (parent?.type === 'TSTypeQuery' && parent.exprName === node) ||
+          (parent?.type === 'TSQualifiedName' && parent.left === node)
+        if (!inType || replaced.has(namespaces.get(name!)!)) return false
+        realUses.push(node)
+      }
       return children(node).every(child => fits(child, node))
     }
-    if (own.some(n => specifiers(n).some(one => one.importKind === 'type')) || !fits(program)) return
+    if (!fits(program)) return
+    /** True for a name of an import that the file uses only as a type. */
+    const isType = (one: Node): boolean =>
+      one.importKind === 'type' || (typeUse.has(local(one)) && !valueUse.has(local(one)))
+    const typeText = (one: Node): string => (one.importKind === 'type' ? text(one) : `type ${text(one)}`)
+    // A name that is a type and a value, and a type of a namespace
+    // of a module under test: a const cannot be the two.
+    if (
+      own.some(n =>
+        specifiers(n).some(one =>
+          one.type === 'ImportSpecifier'
+            ? typeUse.has(local(one)) && valueUse.has(local(one))
+            : typeUse.has(local(one)) && !keys.has(local(one)),
+        ),
+      )
+    )
+      return
     const modules = new Set([...spied.map(([name]) => namespaces.get(name)), ...replaced.keys()])
     // The modules under test: each other import of a project module.
-    const subjects = own.filter(n => !modules.has(moduleOf(n)))
+    const subjects = own.filter(n => !modules.has(moduleOf(n)) && !specifiers(n).every(isType))
     if (
       !modules.size ||
       !subjects.length ||
@@ -3428,18 +3462,16 @@ export const convertSource = (
         changed.push([n, undefined])
         continue
       }
-      const mock = specifiers(n).filter(one => one.importKind !== 'type' && factory.keys.has(from(one)))
+      const mock = specifiers(n).filter(one => !isType(one) && factory.keys.has(from(one)))
       const real = specifiers(n).filter(one => !mock.includes(one))
       // The real exports of a replaced project module are those of
       // the new instance, and an import of the file is not.
-      if (real.some(one => one.importKind !== 'type') && moduleOf(n).startsWith('.')) return
+      if (real.some(one => !isType(one)) && moduleOf(n).startsWith('.')) return
       if (real.some(one => one.type === 'ImportDefaultSpecifier') || given.has(factory)) return
       if (mock.length) given.set(factory, `const ${pattern(mock)} = ${factory.name}`)
       moved.push(...mock.map(local))
-      changed.push([
-        n,
-        real.length ? `import { ${real.map(text).join(', ')} } from ${text(n.source as Node)}` : undefined,
-      ])
+      const kept = real.map(one => (isType(one) ? typeText(one) : text(one)))
+      changed.push([n, real.length ? `import { ${kept.join(', ')} } from ${text(n.source as Node)}` : undefined])
     }
     // The code between the imports and the last vi.mock call runs
     // before the new instance loads.
@@ -3473,7 +3505,16 @@ export const convertSource = (
     }
     mocked.clear()
     const loader = (n: Node): string => `() => import(${text(n.source as Node)})`
-    const one = (n: Node): string => (whole(n) ? local(specifiers(n)[0]!) : pattern(specifiers(n)))
+    const one = (n: Node): string =>
+      whole(n) ? local(specifiers(n)[0]!) : pattern(specifiers(n).filter(one => !isType(one)))
+    /** The import of the types of a module under test. */
+    const types = (n: Node): string | undefined => {
+      const list = specifiers(n).filter(isType)
+      return list.length ? `import { ${list.map(typeText).join(', ')} } from ${text(n.source as Node)}` : undefined
+    }
+    // The walk changes these: it does not reach one in code that a
+    // rule removes.
+    for (const node of realUses) realTypes.add(node)
     const mocks = [
       ...spied.map(([name]) => `[() => import('${namespaces.get(name)!}'), ${name}]`),
       ...factories.map(f => `[() => import(${text((f.call.arguments as Node[])[0]!)}), ${f.name}]`),
@@ -3499,11 +3540,15 @@ export const convertSource = (
       const tail = factory === lastFactory ? `\n\n${lines.join('\n')}` : ''
       replace(object.end, statement.end, (names ? `\n${names}` : '') + tail)
     }
-    for (const subject of subjects) if (subject !== lastImport || lastFactory) removeLine(subject)
-    if (!lastFactory) {
-      if (subjects.includes(lastImport)) replace(lastImport.start, lastImport.end, lines.join('\n'))
-      else edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${lines.join('\n')}` })
+    for (const subject of subjects) {
+      const kept = types(subject)
+      if (subject === lastImport && !lastFactory)
+        replace(subject.start, subject.end, [...(kept ? [kept] : []), ...lines].join('\n'))
+      else if (kept) replace(subject.start, subject.end, kept)
+      else removeLine(subject)
     }
+    if (!lastFactory && !subjects.includes(lastImport))
+      edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${lines.join('\n')}` })
     used.add('mockImport')
     if (spied.length) used.add('spy')
   }
