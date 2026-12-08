@@ -5698,3 +5698,36 @@ test('a', async ({ page }) => {
     '})',
   ])
 })
+
+test('vitest: each with a table that the file does not show is a loop, if the test takes names of a row', () => {
+  const kept = [
+    "it.each(MODES)('no key', ({ mode }) => {})",
+    "it.each(MODES)('index $# of $mode', ({ mode }) => {})",
+    "it.each(MODES)('other $key of $mode', ({ mode }) => {})",
+    "it.each(MODES)('deep $mode.a', ({ mode }) => {})",
+    "it.each(MODES)('typed $mode', ({ mode }: Row) => {})",
+    "it.each(MODES)('renamed $mode', ({ mode: m }) => {})",
+    "it.each(MODES)('two $mode', ({ mode }, more) => {})",
+    "it.each(MODES)('name $mode', mode => {})",
+    'it.each(MODES)(title, ({ mode }) => {})',
+    "it.each(mode.list)('own $mode', ({ mode }) => {})",
+    "it.each(MODES)('extra $mode', ({ mode }) => {}, 1000)",
+    "it.each(...MODES)('spread $mode', ({ mode }) => {})",
+    "it.each(MODES, 1)('two tables $mode', ({ mode }) => {})",
+  ]
+  const r = convert(`import { expect, it } from 'vitest'
+import { MODES } from './modes'
+const FINAL = MODES.filter(({ turns }) => turns.includes('final'))
+it.each(FINAL)('records the \`$mode\` turn 100%% $mode', async ({ mode, streaming }) => {
+  expect(await run(mode)).toBe(streaming)
+})
+${kept.join('\n')}
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.deepEqual(code.slice(4, 7), [
+    'for (const { mode, streaming } of FINAL) test(`records the \\`${mode}\\` turn 100% ${mode}`, async () => {',
+    '  assert.equal(await run(mode), streaming)',
+    '})',
+  ])
+  for (const line of kept) assert.contains(code, line)
+})

@@ -841,7 +841,12 @@ Things to check by hand:
   an `expect()` call. With no types, a table of
   plain values gets `as const`, and a table of rows with other
   values gets `satisfies [unknown, unknown][]`: each name of the
-  loop then has the type of its place in the row. For each other form, the
+  loop then has the type of its place in the row. A table that
+  the file does not show (`it.each(ROWS.filter(f))`, an import)
+  becomes a loop if the test takes names of a row, `({ a, b })`
+  with no type, and the name of the test reads one of them and
+  no other value: `'case $a'`. Two rows with one name then fail
+  in the run: put a different value in the name. For each other form, the
   command writes a TODO. Then each test name must be different:
   put the value in the name. `%s` of an object is `[object
   Object]`, and `%j` of `NaN` and of `null` are both `null`: use

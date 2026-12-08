@@ -1214,10 +1214,50 @@ export const convertSource = (
       outer.callee !== node ||
       statement?.type !== 'ExpressionStatement' ||
       statement.expression !== outer ||
-      (node.arguments as Node[]).length !== 1 ||
-      table?.type !== 'ArrayExpression'
+      (node.arguments as Node[]).length !== 1
     )
       return false
+    // A table that the file does not show, such as `ROWS.filter(f)`:
+    // its rows are objects if the test takes `({ a, b })`. The name
+    // of the test must read one of those names, and no other value.
+    if (table?.type !== 'ArrayExpression') {
+      const [title, fn, ...more] = outer.arguments as Node[]
+      const param = (fn?.params as (Node & { typeAnnotation?: Node })[] | undefined)?.[0]
+      if (
+        !given ||
+        given.type === 'SpreadElement' ||
+        more.length ||
+        title?.type !== 'Literal' ||
+        typeof title.value !== 'string' ||
+        !FUNCTION.has(fn!.type) ||
+        (fn!.params as Node[]).length !== 1 ||
+        param!.type !== 'ObjectPattern' ||
+        param!.typeAnnotation
+      )
+        return false
+      const keys = (param!.properties as Node[]).map(p =>
+        p.type === 'Property' && p.shorthand && (p.value as Node).type === 'Identifier'
+          ? nameOf(p.key as Node)
+          : undefined,
+      )
+      const specs = [...title.value.matchAll(/%[sdifjpoOc#]|\$#|\$([A-Za-z_$][\w$]*)(\.\w)?/g)]
+      if (
+        keys.includes(undefined) ||
+        !specs.length ||
+        specs.some(m => !m[1] || m[2] || !keys.includes(m[1])) ||
+        keys.some(key => mentions(given, key!))
+      )
+        return false
+      const template = title.value
+        .replace(/[`\\]|\$\{/g, c => '\\' + c)
+        .replace(/\$([A-Za-z_$][\w$]*)/g, '${$1}')
+        .replaceAll('%%', '%')
+      replace(node.start, given.start, `for (const ${text(param!)} of `)
+      replace(given.end, title.end, `) ${base}(\`${template}\``)
+      const span = paramSpan(fn!)!
+      replace(span[0], span[1], '()')
+      return true
+    }
     const [title, fn, ...more] = outer.arguments as Node[]
     const rows = table.elements as (Node | null)[]
     if (!title || !fn || more.length || !FUNCTION.has(fn.type) || !rows.length) return false

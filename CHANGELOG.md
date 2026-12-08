@@ -16,6 +16,8 @@
 - `ubq convert` changes `test.each` and `test.skipIf` on a test
   function that a helper gives as a parameter with the name
   `test`. Before, the call stayed, and failed in the run.
+- `ubq convert` makes a loop for `it.each(table)` with a table
+  that the file does not show, if the test takes names of a row.
 
 ## 1.3
 
