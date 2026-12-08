@@ -1790,15 +1790,21 @@ export const convertSource = (
     // An element of any.arrayWith is partial, and any.objectWith in
     // it compares each value of its keys exactly. A function with
     // isMatchOnly does that for the keys of a whole object.
+    // An element with no matcher, such as a name, is a value that
+    // the same function compares. So is each element of an array
+    // that is not a literal.
     if (matcher?.name === 'arrayContaining' && matcher.args.length === 1 && matcher.args[0]!.type === 'ArrayExpression')
       return (
         !ownAny &&
         (matcher.args[0]!.elements as (Node | null)[]).every(
           e =>
             exactPattern(e) ||
-            ((matcherOf(e)?.name === 'objectContaining' || e?.type === 'ObjectExpression') && onlyPattern(e)),
+            ((matcherOf(e)?.name === 'objectContaining' || e?.type === 'ObjectExpression') && onlyPattern(e)) ||
+            (!!e && e.type !== 'SpreadElement' && !usesExpect(e)),
         )
       )
+    if (matcher?.name === 'arrayContaining' && matcher.args.length === 1)
+      return !ownAny && matcher.args[0]!.type !== 'SpreadElement' && !usesExpect(matcher.args[0]!)
     // A function tests for text that is not a literal.
     if (
       matcher?.name === 'stringContaining' &&
@@ -1821,11 +1827,13 @@ export const convertSource = (
       )
     }
     // `...(c ? { id: expect.any(String) } : {})`: the keys of one of
-    // two objects.
+    // two objects. `...(c && { ... })`: the keys of an object, or none.
     const spread = (value: Node): boolean =>
       value.type === 'ConditionalExpression'
         ? !usesExpect(value.test as Node) && spread(value.consequent as Node) && spread(value.alternate as Node)
-        : value.type === 'ObjectExpression' && onlyPattern(value)
+        : value.type === 'LogicalExpression' && value.operator === '&&'
+          ? !usesExpect(value.left as Node) && spread(value.right as Node)
+          : value.type === 'ObjectExpression' && onlyPattern(value)
     if (node.type === 'ObjectExpression')
       return (node.properties as Node[]).every(p =>
         p.type === 'Property'
@@ -3060,6 +3068,27 @@ export const convertSource = (
               : kind === 'Array'
                 ? 'any.array'
                 : `any.instanceOf(${kind})`
+      // expect.arrayContaining(list), with a list that is not a
+      // literal: a function compares each element.
+      if (
+        method === 'arrayContaining' &&
+        !negated &&
+        !ownAny &&
+        args.length === 1 &&
+        first!.type !== 'ArrayExpression' &&
+        first!.type !== 'SpreadElement' &&
+        !usesExpect(first!) &&
+        pattern
+      ) {
+        const simple = /^(Identifier|MemberExpression|CallExpression)$/.test(first!.type)
+        replace(node.start, first!.start, simple ? 'any.arrayWith(...' : 'any.arrayWith(...(')
+        replace(first!.end, node.end, `${simple ? '' : ')'}.map(item => (value: unknown) => isMatchOnly(value, item)))`)
+        used.add('any')
+        used.add('isMatchOnly')
+        changes++
+        if (free) matchers++
+        return [first!]
+      }
       // expect.arrayContaining([a, b]) is any.arrayWith(a, b).
       if (
         method === 'arrayContaining' &&
@@ -3072,7 +3101,8 @@ export const convertSource = (
         const elements = first!.elements as Node[]
         // An object is partial as an element of any.arrayWith. A
         // function compares the keys of a whole object.
-        const whole = (e: Node): boolean => e.type === 'ObjectExpression'
+        const whole = (e: Node): boolean =>
+          e.type === 'ObjectExpression' || (!matcherOf(e) && !exactPattern(e) && !usesExpect(e))
         const open = '(item: unknown) => isMatchOnly(item, '
         if (elements.some(whole)) used.add('isMatchOnly')
         for (const e of elements.slice(1)) if (whole(e)) edits.push({ start: e.start, end: e.start, text: open })

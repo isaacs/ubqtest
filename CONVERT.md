@@ -734,7 +734,11 @@ Things to check by hand:
   matchers. An element `expect.objectContaining(x)` becomes
   `any.objectWith(x)`, and an element that is a whole object
   becomes a function that compares each key: `(item: unknown) =>
-  isMatchOnly(item, { id: 7 })`. In a file with its own value `any`, the matchers
+  isMatchOnly(item, { id: 7 })`. So does an element that is a
+  name or a call. For a list that is not an array literal,
+  `expect.arrayContaining(list)` becomes
+  `any.arrayWith(...list.map(item => (value: unknown) =>
+  isMatchOnly(value, item)))`. In a file with its own value `any`, the matchers
   stay, with a TODO.
   In an exact comparison (`toEqual`, `toHaveBeenCalledWith`,
   `toHaveBeenLastCalledWith`, `toHaveBeenNthCalledWith`) with a
@@ -767,7 +771,7 @@ Things to check by hand:
   a function must be in a value that it returns, or the function
   must have no `expect()` call: it then builds its result from
   constants with matchers. The value can have a spread of one of
-  two objects: `...(c ? { id: expect.any(String) } : {})`. Each argument of `toMatchObject` is
+  two objects: `...(c ? { id: expect.any(String) } : {})`. The same for `...(c && { id: expect.any(String) })`. Each argument of `toMatchObject` is
   such a use: `toMatchObject(LIST.map(row => ({ ...row })))`.
   An import of such a constant or function is a pattern too, if
   the file that exports it is in the same run of `ubq convert`:

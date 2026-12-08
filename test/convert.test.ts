@@ -5350,7 +5350,7 @@ it('a', async () => {
 })
 `)
   assert.deepEqual(r?.code.slice(0, 7), [
-    "import { any, assert, test } from 'ubqtest'",
+    "import { any, assert, isMatchOnly, test } from 'ubqtest'",
     "import { expect } from 'vitest'",
     "import { check, run } from './helper'",
     'export const ADDRESS = /^::1$/',
@@ -5367,17 +5367,16 @@ it('a', async () => {
     '      at: any.defined,',
     "      trace: any.objectWith({ key: 'k', text: /a\\.b/ }),",
     '      name: new RegExp(name),',
-    // No rule: the list is not an array literal.
-    '      list: expect.arrayContaining(list),',
+    '      list: any.arrayWith(...list.map(item => (value: unknown) => isMatchOnly(value, item))),',
     '    },',
     '  })',
     '  check(EXPECTED, ADDRESS)',
     '  assert.equal(read().id, SEEN.id)',
     '})',
   ])
-  assert.equal(r?.matchers, 9)
-  // One TODO, for the matcher with no rule and for SEEN.
-  assert.equal(r?.todos.length, 2)
+  assert.equal(r?.matchers, 10)
+  // One TODO, for SEEN.
+  assert.equal(r?.todos.length, 1)
 })
 
 test('vitest: a function that returns a value with a matcher gives a pattern', () => {
@@ -5868,4 +5867,35 @@ export const myTest = base.extend({ value: ({}, use) => use(1) })
     '// TODO(ubq): ubq has no test.extend.',
     'export const myTest = base.extend({ value: ({}, use) => use(1) })',
   ])
+})
+
+test('vitest: arrayContaining with names and with a list that is not a literal, and a spread with &&', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(names).toEqual(expect.arrayContaining(wanted))
+  expect(list).toEqual(expect.arrayContaining([one, 'a', { b: expect.any(Number) }, make(2)]))
+  expect(span).toEqual({ a: expect.any(Number), ...(!webkit && { [KEY]: expect.any(String) }) })
+  expect(names).toEqual(expect.arrayContaining(c ? a : b))
+  expect(names).toEqual(expect.arrayContaining(...lists))
+  expect(names).toEqual(expect.arrayContaining([...more]))
+  expect(span).toEqual({ ...(expect.any(Number) && { a: expect.any(String) }) })
+  expect(span).toEqual({ ...(webkit || { a: expect.any(String) }) })
+})
+const WANTED = { list: expect.arrayContaining(wanted) }
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.deepEqual(code.slice(3, 11), [
+    '  assert.matchOnly(names, any.arrayWith(...wanted.map(item => (value: unknown) => isMatchOnly(value, item))))',
+    "  assert.matchOnly(list, any.arrayWith((item: unknown) => isMatchOnly(item, one), 'a', (item: unknown) => isMatchOnly(item, { b: any.number }), (item: unknown) => isMatchOnly(item, make(2))))",
+    '  assert.matchOnly(span, { a: any.number, ...(!webkit && { [KEY]: any.string }) })',
+    '  assert.matchOnly(names, any.arrayWith(...(c ? a : b).map(item => (value: unknown) => isMatchOnly(value, item))))',
+    '  assert.deepEqual(names, expect.arrayContaining(...lists))',
+    '  assert.deepEqual(names, expect.arrayContaining([...more]))',
+    '  assert.deepEqual(span, { ...(expect.any(Number) && { a: expect.any(String) }) })',
+    '  assert.deepEqual(span, { ...(webkit || { a: expect.any(String) }) })',
+  ])
+  assert.equal(
+    code.at(-1),
+    'const WANTED = { list: any.arrayWith(...wanted.map(item => (value: unknown) => isMatchOnly(value, item))) }',
+  )
 })

@@ -12,6 +12,9 @@
   function that builds its result from constants with matchers
   gives a pattern, also through an import. `stringContaining` of
   a value that is not a literal becomes a function.
+  `arrayContaining` takes a name as an element, and a list that
+  is not an array literal. A spread `...(c && { ... })` in an
+  expected object is a pattern.
 - `ubq convert` changes `vi.waitFor` with a `toContain` check to
   `assert.eventually`.
 - `ubq convert` changes `test.each` and `test.skipIf` on a test
