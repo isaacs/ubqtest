@@ -3441,7 +3441,15 @@ export const convertSource = (
       `{ ${list.map(one => (from(one) === local(one) ? from(one) : `${from(one)}: ${local(one)}`)).join(', ')} }`
     // The imports of project modules that load a module.
     const own = imports.filter(n => n.importKind !== 'type' && moduleOf(n).startsWith('.') && specifiers(n).length)
-    if (/\b(import|require)\(/.test(source)) return
+    if (/\brequire\(/.test(source)) return
+    /** Each `import(...)` of the file, and true if it is in a function. */
+    const dynamic = new Map<Node, boolean>()
+    const findDynamic = (node: Node, inner: boolean): void => {
+      if (node.type === 'ImportExpression') dynamic.set(node, inner)
+      for (const child of children(node))
+        findDynamic(child, inner || FUNCTION.has(node.type) || node.type === 'FunctionDeclaration')
+    }
+    findDynamic(program, false)
 
     // --- vi.mock(module, factory) ---
     /** A module that the file replaces: its statement, the object of its factory, and the name of the mock object. */
@@ -3473,7 +3481,12 @@ export const convertSource = (
         for (const one of body.slice(0, -1)) {
           const [declared, ...more] = one.type === 'VariableDeclaration' ? (one.declarations as Node[]) : []
           const name = declared && nameOf(declared.id as Node)
-          if (name === undefined || more.length || !declared!.init || !ACTUAL.test(text(declared!.init as Node))) return
+          let init = declared?.init as Node | undefined
+          if (init?.type === 'AwaitExpression') init = init.argument as Node
+          // `await import('dep')` in the factory of 'dep' is the real module.
+          const same = init?.type === 'ImportExpression' && (init.source as Node).value === path.value
+          if (name === undefined || more.length || !init || !(same || ACTUAL.test(text(init)))) return
+          if (same) dynamic.delete(init)
           actual.add(name)
         }
         if (last?.type !== 'ReturnStatement' || !last.argument) return
@@ -3514,6 +3527,13 @@ export const convertSource = (
     if (source.split(/\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/).length - 1 !== factories.length + hoistedCalls.size)
       return
     const replaced = new Map(factories.map(f => [f.module, f]))
+    // `import('../src/a.ts')` in other code loads a module under
+    // test. An import of a package stays.
+    for (const [node] of dynamic) {
+      const module = (node.source as Node).value
+      if (typeof module !== 'string' || replaced.has(module)) return
+      if (!module.startsWith('.')) dynamic.delete(node)
+    }
 
     // --- vi.spyOn(namespace, 'key') ---
     const names = new Set(own.flatMap(n => specifiers(n).map(local)))
@@ -3602,7 +3622,8 @@ export const convertSource = (
     const subjects = own.filter(n => !modules.has(moduleOf(n)) && !specifiers(n).every(isType))
     if (
       !modules.size ||
-      !subjects.length ||
+      !(subjects.length || dynamic.size) ||
+      [...dynamic.keys()].some(node => modules.has((node.source as Node).value as string)) ||
       subjects.some(n => specifiers(n).length > 1 && whole(n)) ||
       spied.some(([name]) => declares(`${name}Real`)) ||
       // A second import of the module of a spied namespace.
@@ -3644,6 +3665,10 @@ export const convertSource = (
     // before the new instance loads.
     const lastImport = imports.at(-1)!
     const lastFactory = factories.at(-1)
+    // An import at the top level needs the mock objects: they are
+    // after the last import and the last vi.mock call.
+    const ready = Math.max(lastImport.end, lastFactory?.statement.end ?? 0)
+    if ([...dynamic].some(([node, inner]) => !inner && node.start < ready)) return
     if (lastFactory) {
       if (lastFactory.statement.start < lastImport.end) return
       const late = [...subjects.flatMap(n => specifiers(n).map(local)), ...moved]
@@ -3687,11 +3712,17 @@ export const convertSource = (
       ...factories.map(f => `[() => import(${text((f.call.arguments as Node[])[0]!)}), ${f.name}]`),
     ].join(', ')
     const [first] = subjects
-    lines.push(
-      subjects.length === 1
-        ? `const ${one(first!)} = await mockImport(${loader(first!)}, [${mocks}])`
-        : `const [${subjects.map(one).join(', ')}] = await mockImport([${subjects.map(loader).join(', ')}], [${mocks}])`,
-    )
+    if (first)
+      lines.push(
+        subjects.length === 1
+          ? `const ${one(first)} = await mockImport(${loader(first)}, [${mocks}])`
+          : `const [${subjects.map(one).join(', ')}] = await mockImport([${subjects.map(loader).join(', ')}], [${mocks}])`,
+      )
+    // Each import in a test gives a new instance with the mocks.
+    for (const [node] of dynamic) {
+      edits.push({ start: node.start, end: node.start, text: 'mockImport(() => ' })
+      edits.push({ start: node.end, end: node.end, text: `, [${mocks}])` })
+    }
     for (const factory of factories) {
       const { statement, call, object, name } = factory
       mockObjects.add(name)
@@ -3704,7 +3735,7 @@ export const convertSource = (
       mockCalls.set(call, properties)
       replace(statement.start, object.start, `const ${name} = `)
       const names = given.get(factory)
-      const tail = factory === lastFactory ? `\n\n${lines.join('\n')}` : ''
+      const tail = factory === lastFactory && lines.length ? `\n\n${lines.join('\n')}` : ''
       replace(object.end, statement.end, (names ? `\n${names}` : '') + tail)
     }
     for (const subject of subjects) {
@@ -3714,7 +3745,7 @@ export const convertSource = (
       else if (kept) replace(subject.start, subject.end, kept)
       else removeLine(subject)
     }
-    if (!lastFactory && !subjects.includes(lastImport))
+    if (!lastFactory && !subjects.includes(lastImport) && lines.length)
       edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${lines.join('\n')}` })
     used.add('mockImport')
     if (spied.length) used.add('spy')

@@ -4582,3 +4582,51 @@ it('a', async () => {
 `)
   assert(fake?.code.includes('  await vi.waitUntil(() => ready)'))
 })
+
+test('vitest: a dynamic import in a file with mocks becomes mockImport', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+
+vi.mock('pkg', async () => {
+  const actual = await import('pkg')
+  return { ...actual, send: vi.fn() }
+})
+vi.mock('../src/dep', () => ({ dep: vi.fn(() => 1) }))
+
+const { top } = await import('../src/top')
+
+it('a', async () => {
+  const { run } = await import('../src/run')
+  const { parse } = await import('other')
+  expect(run()).toBe(top)
+})
+`)
+  const mocks = "[[() => import('pkg'), pkgMock], [() => import('../src/dep'), depMock]]"
+  assert.deepEqual(r?.code, [
+    "import { assert, mockImport, spy, test } from 'ubqtest'",
+    '',
+    'const pkgMock = { send: spy() }',
+    'const depMock = { dep: spy(() => 1) }',
+    '',
+    `const { top } = await mockImport(() => import('../src/top'), ${mocks})`,
+    '',
+    "test('a', async () => {",
+    `  const { run } = await mockImport(() => import('../src/run'), ${mocks})`,
+    // An import of a package stays.
+    "  const { parse } = await import('other')",
+    '  assert.equal(run(), top)',
+    '})',
+  ])
+  const kept = (source: string): void => {
+    const r = convert(`import { expect, it, vi } from 'vitest'\n${source}\nit('a', () => {\n  expect(1).toBe(1)\n})\n`)
+    assert.contains(r?.code.join('\n') ?? '', 'vi.mock(', source)
+  }
+  // The real module of a different module in a factory.
+  kept("vi.mock('pkg', async () => {\n  const actual = await import('other')\n  return { ...actual }\n})")
+  // An import of a replaced module, and one with no literal.
+  kept("vi.mock('pkg', () => ({ a: vi.fn() }))\nconst pkg = await import('pkg')")
+  kept("vi.mock('pkg', () => ({ a: vi.fn() }))\nconst x = await import(name)")
+  // An import at the top level before the mock objects.
+  kept("const x = await import('../src/x')\nvi.mock('pkg', () => ({ a: vi.fn() }))")
+  // A file with a require call.
+  kept("vi.mock('pkg', () => ({ a: vi.fn() }))\nconst x = require('../src/x')")
+})

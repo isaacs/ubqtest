@@ -692,7 +692,7 @@ Things to check by hand:
   `import { type Kind } from '../src/a'`. In a type, the namespace
   becomes the real module: `typeof moduleReal.name`. The command
   does not do this in a file with a `vi.mock` call that stays,
-  with a dynamic import, with a different use of the namespace,
+  with a `require` call, with a different use of the namespace,
   with a second import of the module of the namespace, or with a
   name of a project module that is a type and a value. There, the
   command leaves the call with a TODO.
@@ -823,11 +823,27 @@ Things to check by hand:
   module becomes the name of the mock object. On a spy of the
   mock object, `vi.mocked(charge)` and `(charge as Mock)` become
   `charge`, and `charge.mockReturnValue(v)` becomes `charge.impl
-  = () => v`. The command leaves the TODO for a call with no
+  = () => v`.
+
+  In a file with these mock objects, a dynamic import of a project
+  module becomes a call of `mockImport` with the mocks:
+  `await import('../src/cart')` becomes `await mockImport(() =>
+  import('../src/cart'), [[() => import('../src/payment'),
+  paymentMock]])`. Each such call gives a new instance of the
+  module. vitest gives the same instance to each import until
+  `vi.resetModules()`: if a test needs one instance in two
+  imports, load it one time and keep the result. An import of a
+  package stays. In a factory, `await import('../src/payment')`
+  of the replaced module is the real module, as
+  `importOriginal()` is.
+
+  The command leaves the TODO for a call with no
   factory, a call in a function, a factory with other statements
   or with a key that is not a plain name, a `vi.hoisted` call
   that stays (see below),
-  `vi.doMock`, a dynamic import, a file that uses an export of
+  `vi.doMock`, a `require` call, a dynamic import of a replaced
+  module or with a path that is not a literal, a dynamic import at
+  the top level before the last `vi.mock` call, a file that uses an export of
   the replaced project module that the factory does not have, and
   code before the last `vi.mock` call that uses a name of the new
   instance. The text below is for those files. These calls change

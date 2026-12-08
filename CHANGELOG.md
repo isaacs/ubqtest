@@ -1,5 +1,9 @@
 # Change Log
 
+- `ubq convert` changes a dynamic import of a project module, in a
+  file with `vi.mock` factories or spies on a namespace, to a call
+  of `mockImport` with the mock objects. In a `vi.mock` factory,
+  `await import()` of the replaced module is the real module.
 - A spy has `next`, a list of functions for one call each:
   `s.next.push(() => 3)`. A call takes the first function of
   `next`, if there is one, and not `impl`. `ubq convert` changes
