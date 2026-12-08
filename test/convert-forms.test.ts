@@ -453,7 +453,8 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
       '    // callback: await a promise, then assert on the values that the',
       '    // callback got.',
       '    expect.assertions(1)',
-      '    assert.equal(a.b.c.length, 1)',
+      // A property can be optional.
+      '    assert.equal(a.b.c?.length, 1)',
       '    assert.contains(a + b, 1)',
       "    assert.contains(r.names, 'a')",
       '    assert.contains(r.names, 2)',

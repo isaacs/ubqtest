@@ -24,6 +24,8 @@
   that the file does not show, if the test takes names of a row.
   `runIf` and `skipIf` with the option `{ timeout: ms }` become
   the `skip` option in the same object.
+- `ubq convert` writes `a.b?.length` for `toHaveLength` of a
+  property: no type error if the property is optional.
 - `browser({ pageErrors: 'allow' })`: an error that the page
   does not catch does not fail the test.
 - `ubq convert` writes `import.meta.dirname` for `__dirname` in a

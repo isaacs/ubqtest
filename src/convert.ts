@@ -3718,8 +3718,15 @@ export const convertSource = (
       expectedError(args[0], path)
     }
     // `expect(a?.b).toHaveLength(2)` took a value that is undefined.
-    // `a?.b.length` is a type error if `b` can be undefined too.
-    if (!not && !promise && subject.type === 'ChainExpression') rule = rule.replace('<$0>.', '<$0>?.')
+    // `a?.b.length` is a type error if `b` can be undefined too. A
+    // property can be optional: `a.b?.length` is correct for each
+    // type of `b`, and fails as the old check did if `b` is undefined.
+    if (
+      !not &&
+      !promise &&
+      (subject.type === 'ChainExpression' || (method === 'toHaveLength' && subject.type === 'MemberExpression'))
+    )
+      rule = rule.replace('<$0>.', '<$0>?.')
     if (method === 'toEqual' && !not) toEqual++
     return rewrite(node, rule, all)
   }
