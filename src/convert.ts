@@ -1163,7 +1163,15 @@ export const convertSource = (
   const skipOption = (node: Node, path: Node[], base: string, method: string): boolean => {
     const outer = path.at(-2)
     const [condition, ...rest] = node.arguments as Node[]
-    const [title, fn, ...more] = (outer?.arguments ?? []) as Node[]
+    const [title, second, ...last] = (outer?.arguments ?? []) as Node[]
+    // `(name, { timeout: ms }, fn)`: the option goes into the object.
+    const timeout =
+      second?.type === 'ObjectExpression' &&
+      (second.properties as Node[]).length === 1 &&
+      (second.properties as Node[]).every(
+        p => p.type === 'Property' && !p.computed && nameOf(p.key as Node) === 'timeout',
+      )
+    const [fn, ...more] = timeout ? last : [second, ...last]
     const words = condition && text(condition)
     if (
       !/^(run|skip)If$/.test(method) ||
@@ -1181,7 +1189,11 @@ export const convertSource = (
     const reason = words.replace(/\s+/g, ' ').replace(/[\\']/g, '\\$&')
     const skip = method === 'runIf' ? `${test} ? false : 'not ${reason}'` : `${test} ? '${reason}' : false`
     replace(node.start, node.end, base)
-    edits.push({ start: title.end, end: title.end, text: `, { skip: ${skip} }` })
+    edits.push(
+      timeout
+        ? { start: second!.start + 1, end: second!.start + 1, text: ` skip: ${skip},` }
+        : { start: title.end, end: title.end, text: `, { skip: ${skip} }` },
+    )
     return true
   }
   const eachLoop = (node: Node, path: Node[], base: string): boolean => {

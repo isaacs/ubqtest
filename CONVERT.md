@@ -860,8 +860,9 @@ Things to check by hand:
 - **`it.skipIf(condition)`, `it.runIf(condition)`.** An option:
   `test(name, { skip: condition ? 'condition' : false }, fn)`, and
   for `runIf`: `condition ? false : 'not condition'`. The reason
-  is the text of the condition. The same for `describe`. A call
-  with options gets a TODO.
+  is the text of the condition. The same for `describe`. The
+  option `{ timeout: ms }` of the call stays, with `skip` in the
+  same object. A call with other options gets a TODO.
 - **`expect.assertions(n)`, `expect.hasAssertions()`.** Delete
   them. A test with no assertion fails. If an assertion is in a
   callback, make the test wait for the callback: wrap it in a

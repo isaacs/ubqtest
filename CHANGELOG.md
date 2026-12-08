@@ -18,6 +18,8 @@
   `test`. Before, the call stayed, and failed in the run.
 - `ubq convert` makes a loop for `it.each(table)` with a table
   that the file does not show, if the test takes names of a row.
+  `runIf` and `skipIf` with the option `{ timeout: ms }` become
+  the `skip` option in the same object.
 
 ## 1.3
 

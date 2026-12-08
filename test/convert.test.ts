@@ -981,7 +981,7 @@ test('vitest: runIf and skipIf with a condition that is not a name, and a form w
   const r = convert(`import { it } from 'vitest'
 it.runIf(a > 1)('b', () => {})
 it.skipIf(a === 'x')('c', () => {})
-it.runIf(a)('d', { timeout: 1 }, () => {})
+it.runIf(a)('d', { retry: 1 }, () => {})
 const run = it.skipIf(a)
 `)
   assert(r)
@@ -989,7 +989,7 @@ const run = it.skipIf(a)
     "test('b', { skip: (a > 1) ? false : 'not a > 1' }, () => {})",
     "test('c', { skip: (a === 'x') ? 'a === \\'x\\'' : false }, () => {})",
     ...todo("Use an option of test(): { skip: !condition && 'the reason' }."),
-    "it.runIf(a)('d', { timeout: 1 }, () => {})",
+    "it.runIf(a)('d', { retry: 1 }, () => {})",
     ...todo("Use an option of test(): { skip: condition && 'the reason' }."),
     'const run = it.skipIf(a)',
   ])
@@ -5730,4 +5730,28 @@ ${kept.join('\n')}
     '})',
   ])
   for (const line of kept) assert.contains(code, line)
+})
+
+test('vitest: runIf and skipIf with the timeout option', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it.runIf(supports('node'))('a', { timeout: 90_000 }, async () => {
+  expect(1).toBe(1)
+})
+it.skipIf(isCI)('b', {timeout: 5}, () => {
+  expect(1).toBe(1)
+})
+it.skipIf(isCI)('c', { retry: 2 }, () => {})
+it.skipIf(isCI)('d', { timeout: 5, retry: 2 }, () => {})
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.deepEqual(code.slice(2), [
+    "test('a', { skip: (supports('node')) ? false : 'not supports(\\'node\\')', timeout: 90_000 }, async () => {",
+    '  assert.equal(1, 1)',
+    '})',
+    "test('b', { skip: isCI ? 'isCI' : false,timeout: 5}, () => {",
+    '  assert.equal(1, 1)',
+    '})',
+    "it.skipIf(isCI)('c', { retry: 2 }, () => {})",
+    "it.skipIf(isCI)('d', { timeout: 5, retry: 2 }, () => {})",
+  ])
 })
