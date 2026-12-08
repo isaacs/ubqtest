@@ -67,19 +67,36 @@ test('a change in code that the tests run only in a child process does not survi
     join(p.dir, 'src/tool.ts'),
     "export const sign = (n: number): string => (n === 1 ? 'one' : 'other')\nconsole.log(sign(Number(process.argv[2])))\n",
   )
-  writeFileSync(
-    join(p.dir, 'tool.test.ts'),
-    `import { execFileSync } from 'node:child_process'
+  // The child gets the environment of the test, or a new one.
+  const sync = (options: string): string =>
+    `const run = async (n: string): Promise<string> => execFileSync(process.execPath, ['src/tool.ts', n], ${options}).trim()`
+  const forms = [
+    sync("{ encoding: 'utf8' }"),
+    sync("{ encoding: 'utf8', env: {} }"),
+    `const run = async (n: string): Promise<string> => {
+  const child = spawn(process.execPath, ['src/tool.ts', n], { env: {} })
+  let out = ''
+  child.stdout.setEncoding('utf8').on('data', chunk => (out += chunk))
+  await once(child, 'close')
+  return out.trim()
+}`,
+  ]
+  for (const form of forms) {
+    writeFileSync(
+      join(p.dir, 'tool.test.ts'),
+      `import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { assert, test } from 'ubqtest'
 
-const run = (n: string): string => execFileSync(process.execPath, ['src/tool.ts', n], { encoding: 'utf8' }).trim()
-test('one', () => assert.equal(run('1'), 'one'))
-test('two', () => assert.equal(run('2'), 'other'))
+${form}
+test('one', async () => assert.equal(await run('1'), 'one'))
+test('two', async () => assert.equal(await run('2'), 'other'))
 `,
-  )
-  assert.equal(p.ubq('tool.test.ts').last, 'pass: 2 tests')
-  const r = p.ubq('mutate', 'src/tool.ts')
-  assert.deepEqual([r.code, r.out.trimEnd().split('\n').at(-1)], [0, 'mutate: 0 of 3 changes survived'], r.out)
+    )
+    assert.equal(p.ubq('tool.test.ts').last, 'pass: 2 tests', form)
+    const r = p.ubq('mutate', 'src/tool.ts')
+    assert.deepEqual([r.code, r.out.trimEnd().split('\n').at(-1)], [0, 'mutate: 0 of 3 changes survived'], form + r.out)
+  }
 })
 
 test('mutate lists each change that no test fails for, and does not change the file', () => {

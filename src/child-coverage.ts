@@ -80,12 +80,15 @@ const STARTED = Symbol.for('ubqtest.child')
 /**
  * A process can give its child a new environment, with none of the
  * variables of this file. Then the child has no coverage, with no
- * sign. This adds the variables to each environment that a spawn
- * function of Node gets. Bun and Deno do not have these functions
+ * sign. This adds the variables, and the change of `ubq mutate`, to
+ * each environment that a spawn function of Node gets. Bun and Deno do not have these functions
  * in this form: there, a child gets the variables only if it gets
  * the environment of its parent.
  */
 export const patchSpawn = (): void => {
+  // The change of `ubq mutate` for the processes that a test starts.
+  const MUTANT = 'UBQ_CHILD_MUTANT'
+
   const shared = globalThis as { [PATCHED]?: boolean }
   if (shared[PATCHED] || process.versions.bun || process.versions.deno) return
   // ubq: not measured: child-preload.ts runs it before counters start
@@ -97,6 +100,7 @@ export const patchSpawn = (): void => {
   const spawn = proto.spawn
   proto.spawn = function (options: { envPairs?: string[]; file?: string; args?: string[] }) {
     const list = process.env[ENV]
+    const mutant = process.env[MUTANT]
     // `args` has the name of the program first.
     if (list && options?.file && Array.isArray(options.args))
       options.args = [options.args[0]!, ...forDeno(options.file, options.args.slice(1))]
@@ -108,6 +112,7 @@ export const patchSpawn = (): void => {
       }
       env[ENV] ??= list
       withPreload(env)
+      if (mutant && !options.envPairs.some(pair => pair.startsWith(MUTANT + '='))) env[MUTANT] = mutant
       for (const [name, value] of Object.entries(env)) options.envPairs.push(`${name}=${value}`)
     }
     return spawn.call(this, options)
@@ -125,6 +130,7 @@ export const patchSpawn = (): void => {
         const env: Env = { ...options.env }
         env[ENV] ??= list
         withPreload(env)
+        if (process.env[MUTANT]) env[MUTANT] ??= process.env[MUTANT]
         args[at] = { ...options, env }
       }
       return real(...args)
