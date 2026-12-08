@@ -1496,8 +1496,14 @@ export const convertSource = (
     // A property that is not computed has a name.
     return { name: nameOf(callee.property as Node)!, args: node!.arguments as Node[] }
   }
-  /** True if the node has a matcher of `expect` in it. */
-  const hasMatcher = (node: Node): boolean => !!matcherOf(node) || children(node).some(hasMatcher)
+  /**
+   * The names of the constants at the top level of the file whose
+   * value is a pattern with a matcher of `expect` in it.
+   */
+  const constants = new Set<string>()
+  /** True if the node has a matcher of `expect` in it, or the name of such a constant. */
+  const hasMatcher = (node: Node): boolean =>
+    !!matcherOf(node) || constants.has(nameOf(node)!) || children(node).some(hasMatcher)
   /**
    * True if a pattern does the same check as this expected value
    * of an exact comparison. A pattern permits keys that it does not
@@ -1593,6 +1599,39 @@ export const convertSource = (
         return /^(toMatchObject|toThrow|toThrowError)$/.test(String(nameOf(callee.property as Node)))
     }
     return false
+  }
+
+  // `const ATTR = { time: expect.any(Number) }` at the top level
+  // becomes a pattern if it has a use, and each use of the name is
+  // in an argument of a call that becomes a pattern.
+  const USES = /^(toEqual|toStrictEqual|toMatchObject|toHaveBeenCalledWith|toHaveBeenLastCalledWith)$/
+  for (const statement of program.body as Node[]) {
+    if (ownAny || statement.type !== 'VariableDeclaration' || statement.kind !== 'const') continue
+    for (const declared of statement.declarations as Node[]) {
+      const name = nameOf(declared.id as Node)
+      const init = declared.init as Node | null
+      if (!name || !init || !/^\w+$/.test(name) || !hasMatcher(init) || !onlyPattern(init)) continue
+      if (source.match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length !== 1) continue
+      let fine: boolean | undefined
+      const find = (node: Node, pattern: boolean): void => {
+        if (node === declared.id) return
+        if (nameOf(node) === name) fine = fine !== false && pattern
+        const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
+        let base = callee?.type === 'MemberExpression' ? (callee.object as Node) : undefined
+        if (base?.type === 'MemberExpression' && nameOf(base.property as Node) === 'not') base = base.object as Node
+        const call =
+          base?.type === 'CallExpression' &&
+          roleOf(base.callee as Node) === 'expect' &&
+          USES.test(String(nameOf(callee!.property as Node))) &&
+          (node.arguments as Node[]).every(onlyPattern)
+        for (const child of children(node)) find(child, pattern || (call && child !== callee))
+      }
+      find(program, false)
+      if (!fine) continue
+      constants.add(name)
+      patterns.add(declared)
+      onlyPatterns.add(declared)
+    }
   }
 
   /**

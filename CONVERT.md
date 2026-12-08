@@ -749,6 +749,13 @@ Things to check by hand:
   comparison, the command writes `any.objectWith({ ... })`: the
   object at that place can have other keys, and each object below
   it and around it can not.
+  A constant at the top level of the file with a matcher in its
+  value (`const ATTR = { time: expect.any(Number) }`) becomes a
+  pattern, and an exact comparison that uses the name becomes
+  `assert.matchOnly`. This is only if each use of the name is in
+  the expected value of `toEqual`, `toStrictEqual`,
+  `toMatchObject`, `toHaveBeenCalledWith`, or
+  `toHaveBeenLastCalledWith`.
   A matcher stays, with a TODO, where no pattern does the same
   check: `objectContaining` of a value that is not an object
   literal, a matcher as the argument of a function, `expect.not`,

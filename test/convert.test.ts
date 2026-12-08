@@ -4799,3 +4799,41 @@ it('a', () => {
   const kept = convert(source("import * as utils from '../src/utils'", 'const utilsReal = 1'))
   assert.contains(kept?.code ?? [], "vi.mock('../src/utils', async importOriginal => {")
 })
+
+test('vitest: a constant with a matcher becomes a pattern', () => {
+  const source = (more = ''): string => `import { expect, it, vi } from 'vitest'
+import { run } from '../src/run'
+const ATTR = { seq: { value: expect.any(Number), type: 'integer' } }
+const ID = expect.any(String)
+const PART = expect.objectContaining({ a: 1 })
+it('a', () => {
+  const fn = vi.fn()
+  expect(run()).toEqual({ ...ATTR, a: 1 })
+  expect(run()).toEqual({ id: ID, part: PART })
+  expect(fn).toHaveBeenCalledWith(ATTR, 1)
+  expect(run()).not.toEqual(ATTR)
+  expect(run()).toMatchObject({ attrs: ATTR })
+  ${more}
+})
+`
+  const code = convert(source())?.code ?? []
+  assert.deepEqual(code.slice(2, 5), [
+    "const ATTR = { seq: { value: any.number, type: 'integer' } }",
+    'const ID = any.string',
+    'const PART = any.objectWith({ a: 1 })',
+  ])
+  assert.deepEqual(code.slice(7, 12), [
+    '  assert.matchOnly(run(), { ...ATTR, a: 1 })',
+    '  assert.matchOnly(run(), { id: ID, part: PART })',
+    '  assert(fn.calls.some(call => isMatchOnly(call.args, [ATTR, 1])))',
+    '  assert(!isMatchOnly(run(), ATTR))',
+    '  assert.match(run(), { attrs: ATTR })',
+  ])
+  // A use that is not in a pattern: the matcher stays, with a TODO.
+  const other = convert(source('expect(run().seq).toBe(ATTR.seq)'))?.code ?? []
+  assert.contains(other, "const ATTR = { seq: { value: expect.any(Number), type: 'integer' } }")
+  assert.contains(other, 'const ID = any.string')
+  // A second value with the name.
+  const twice = convert(source('const ID = 1'))?.code ?? []
+  assert.contains(twice, 'const ID = expect.any(String)')
+})
