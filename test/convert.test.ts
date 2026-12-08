@@ -3498,23 +3498,11 @@ it('a', () => {
   assert(r)
   assert.deepEqual(r.code, [
     "import { any, assert, isMatch, isMatchOnly, test } from 'ubqtest'",
-    "import { expect } from 'vitest'",
     "test('a', () => {",
     '  assert.match(x, { a: any.number, b: any.defined, c: any.instanceOf(URL), d: any.array, e: any.object })',
     '  assert.matchOnly(x, { list: any.arrayWith(1, { id: 7 }), n: any.number })',
-    '  // TODO(ubq): ubq has no expect. In a pattern, a partial object does the',
-    '  // work of objectContaining, a RegExp does the work of stringContaining',
-    '  // and stringMatching, and the object any of ubqtest does the work of the',
-    '  // other matchers: any.number, any.instanceOf(URL), any.defined,',
-    '  // any.arrayWith(a, b). A pattern is the second argument of assert.match,',
-    '  // and of assert.matchOnly, which permits no key that the pattern does',
-    '  // not have. assert.deepEqual compares a function as a value: change it',
-    '  // to assert.matchOnly. An array in a pattern must have the length of the',
-    '  // value: for some elements, any.arrayWith. For a call of a spy with',
-    '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
-    '  // }) is an object that can have other keys.',
-    '  assert.deepEqual(x, { list: expect.arrayContaining([{ id: 7 }]) })',
+    // A whole object in arrayContaining: a function compares its keys.
+    '  assert.matchOnly(x, { list: any.arrayWith((item: unknown) => isMatchOnly(item, { id: 7 })) })',
     '  assert.match(list, any.arrayWith({ id: 7 }))',
     '  assert.match(list, any.array)',
     '  assert(list.some((item: unknown) => isMatch(item, { id: 7 })))',
@@ -5476,8 +5464,7 @@ it('a', () => {
   assert.deepEqual(
     r?.code.filter(line => !line.includes('//')),
     [
-      "import { any, assert, test } from 'ubqtest'",
-      "import { expect } from 'vitest'",
+      "import { any, assert, isMatchOnly, test } from 'ubqtest'",
       "test('a', () => {",
       '  const EXPECTED = {',
       "    items: any.arrayWith(any.objectWith({ name: 'x', [KEY]: { type: 'string', value: any.string } }),",
@@ -5486,8 +5473,7 @@ it('a', () => {
       '  }',
       '  assert.match(got, EXPECTED)',
       '  assert.matchOnly(got, { items: any.arrayWith(any.objectWith({ b: { c: 1 } })) })',
-      // An element that is a whole object: no pattern compares it exactly.
-      '  assert.deepEqual(got, { items: expect.arrayContaining([{ b: { c: 1 } }]) })',
+      '  assert.matchOnly(got, { items: any.arrayWith((item: unknown) => isMatchOnly(item, { b: { c: 1 } })) })',
       '})',
     ],
   )
@@ -5609,6 +5595,42 @@ it('a', () => {
     '  assert.deepEqual(spans, checked(1))',
     '  assert.deepEqual(spans, plain())',
     '  assert.match(got, checkIns.map(c => ({ id: any.string, ...c })))',
+    '})',
+  ])
+})
+
+test('vitest: a matcher in an argument of the call that makes a value, and waitFor with toContain', async () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', async () => {
+  const runner = createRunner().expect({ id: expect.any(String) }).start()
+  expect(await runner.get('/')).toEqual({ ok: true })
+  await vi.waitFor(() => expect(runner.getLogs().join('\\n')).toContain('ready'))
+  await vi.waitFor(() => expect(list()).toContain(1))
+})
+`)
+  assert.deepEqual(r?.code.filter(line => !line.includes('//')).slice(1), [
+    "import { vi } from 'vitest'",
+    "test('a', async () => {",
+    '  const runner = createRunner().expect({ id: any.string }).start()',
+    "  assert.deepEqual(await runner.get('/'), { ok: true })",
+    "  await assert.eventually(() => runner.getLogs().join('\\n').includes('ready'), true)",
+    '  await vi.waitFor(() => assert.contains(list(), 1))',
+    '})',
+  ])
+})
+
+test('vitest: a whole object at each place of arrayContaining', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', () => {
+  expect(x).toEqual(expect.arrayContaining([{ a: 1 }, { b: expect.any(String) }, 1]))
+  runner.expect({ items: expect.arrayContaining([1, { a: 1 }, { b: 2 }]) })
+})
+`)
+  assert.deepEqual(r?.code, [
+    "import { any, assert, isMatchOnly, test } from 'ubqtest'",
+    "test('a', () => {",
+    '  assert.matchOnly(x, any.arrayWith((item: unknown) => isMatchOnly(item, { a: 1 }), (item: unknown) => isMatchOnly(item, { b: any.string }), 1))',
+    '  runner.expect({ items: any.arrayWith(1, (item: unknown) => isMatchOnly(item, { a: 1 }), (item: unknown) => isMatchOnly(item, { b: 2 })) })',
     '})',
   ])
 })

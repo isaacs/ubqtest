@@ -732,7 +732,9 @@ Things to check by hand:
   matches as a pattern, so an object in it is partial: the
   command writes it only for elements that are plain values and
   matchers. An element `expect.objectContaining(x)` becomes
-  `any.objectWith(x)`. In a file with its own value `any`, the matchers
+  `any.objectWith(x)`, and an element that is a whole object
+  becomes a function that compares each key: `(item: unknown) =>
+  isMatchOnly(item, { id: 7 })`. In a file with its own value `any`, the matchers
   stay, with a TODO.
   In an exact comparison (`toEqual`, `toHaveBeenCalledWith`,
   `toHaveBeenLastCalledWith`, `toHaveBeenNthCalledWith`) with a
@@ -784,8 +786,8 @@ Things to check by hand:
   `assert.matchOnly`: `assert.deepEqual` fails for a pattern, with
   a hint. For a typed parameter that gets the value, use
   `Pattern<T>` of `ubqtest`: `(expected: Pattern<Event>)`. This is
-  not for a constant that an `expect()` call of the file uses,
-  and not for a table of `each`: the file then shows the
+  not for a matcher in the value of a constant that an `expect()`
+  call of the file uses, and not for a table of `each`: the file then shows the
   comparison, and the rules above apply.
   In `toMatchObject`, `objectContaining` of a value that a
   partial object does not compare in the same way (a name, or an
@@ -797,9 +799,7 @@ Things to check by hand:
   !isMatch(value, any.objectWith(x))`.
   `expect.stringContaining('')` becomes `any.string`.
   A matcher stays, with a TODO, where no pattern does the same
-  check: each other `expect.not`,
-  and `arrayContaining` with an object that is not in
-  `objectContaining`. Assert on that part by itself.
+  check: each other `expect.not`. Assert on that part by itself.
   `expect.stringMatching(/re/)` becomes the RegExp,
   `expect.stringMatching(value)` becomes `new RegExp(value)`, and
   `expect.fail('text')` becomes `assert.fail('text')`.
@@ -1148,7 +1148,8 @@ Things to check by hand:
   of `assert.eventually`. With the same limits, it changes
   `await vi.waitFor(fn)` if the function has one check of a value:
   `toHaveLength(n)`, `toHaveBeenCalledTimes(n)`,
-  `toHaveBeenCalled()`, `toBe(literal)`, or `toBeGreaterThan(n)`.
+  `toHaveBeenCalled()`, `toBe(literal)`, `toBeGreaterThan(n)`, or
+  `toContain('text')`.
   `await vi.waitFor(() => expect(list).toHaveLength(1))` becomes
   `await assert.eventually(() => list.length, 1)`. For the other
   forms, it writes a TODO.

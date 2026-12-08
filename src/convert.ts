@@ -1684,12 +1684,15 @@ export const convertSource = (
       return value.type === 'ObjectExpression' ? onlyPattern(value) : !usesExpect(value)
     }
     // An element of any.arrayWith is partial, and any.objectWith in
-    // it compares each value of its keys exactly.
+    // it compares each value of its keys exactly. A function with
+    // isMatchOnly does that for the keys of a whole object.
     if (matcher?.name === 'arrayContaining' && matcher.args.length === 1 && matcher.args[0]!.type === 'ArrayExpression')
       return (
         !ownAny &&
         (matcher.args[0]!.elements as (Node | null)[]).every(
-          e => exactPattern(e) || (matcherOf(e)?.name === 'objectContaining' && onlyPattern(e)),
+          e =>
+            exactPattern(e) ||
+            ((matcherOf(e)?.name === 'objectContaining' || e?.type === 'ObjectExpression') && onlyPattern(e)),
         )
       )
     if (matcher) return matcher.name !== 'objectContaining' && exactPattern(node)
@@ -1744,7 +1747,7 @@ export const convertSource = (
   /**
    * True if the file shows the comparison that gets the value of a
    * matcher: the matcher is in an `expect()` call or in a table of
-   * `each`, or its declaration has a name that such a call uses.
+   * `each`, or it is in the value of a name that such a call uses.
    */
   const seenUse = (path: Node[]): boolean => {
     if (!checked) {
@@ -1757,10 +1760,16 @@ export const convertSource = (
       find(program, false)
     }
     return path.some(
-      n =>
+      (n, i) =>
         (n.type === 'CallExpression' &&
           (expectCall(n) || nameOf(((n.callee as Node).property ?? n.callee) as Node) === 'each')) ||
-        (n.type === 'VariableDeclarator' && checked!.has(nameOf(n.id as Node)!)),
+        // The matcher is in the value of the name, not in an
+        // argument of a call that makes the value.
+        (n.type === 'VariableDeclarator' &&
+          checked!.has(nameOf(n.id as Node)!) &&
+          !path
+            .slice(i + 1, -1)
+            .some(inner => inner.type === 'CallExpression' && !matcherOf(inner) && !notMatcherOf(inner))),
     )
   }
   /** The function that gives true or false for a kind of pattern. */
@@ -2072,6 +2081,9 @@ export const convertSource = (
     if (method === 'toHaveBeenCalledTimes') return { subject, value: '.calls.length', pattern }
     if (method === 'toBe' && target.type === 'Literal') return { subject, value: '', pattern }
     if (method === 'toBeGreaterThan') return { subject, value: ` > ${pattern}`, pattern: 'true' }
+    // Text has the text in it, and a list has the element.
+    if (method === 'toContain' && typeof target.value === 'string')
+      return { subject, value: `.includes(${pattern})`, pattern: 'true' }
     return undefined
   }
   const spyChain = (node: Node, made: Node, method: string): Node[] | undefined => {
@@ -2906,9 +2918,16 @@ export const convertSource = (
         pattern
       ) {
         const elements = first!.elements as Node[]
+        // An object is partial as an element of any.arrayWith. A
+        // function compares the keys of a whole object.
+        const whole = (e: Node): boolean => e.type === 'ObjectExpression'
+        const open = '(item: unknown) => isMatchOnly(item, '
+        if (elements.some(whole)) used.add('isMatchOnly')
+        for (const e of elements.slice(1)) if (whole(e)) edits.push({ start: e.start, end: e.start, text: open })
+        for (const e of elements.slice(0, -1)) if (whole(e)) edits.push({ start: e.end, end: e.end, text: ')' })
         if (elements.length) {
-          replace(node.start, elements[0]!.start, 'any.arrayWith(')
-          replace(elements.at(-1)!.end, node.end, ')')
+          replace(node.start, elements[0]!.start, `any.arrayWith(${whole(elements[0]!) ? open : ''}`)
+          replace(elements.at(-1)!.end, node.end, whole(elements.at(-1)!) ? '))' : ')')
         } else replace(node.start, node.end, 'any.array')
         used.add('any')
         changes++

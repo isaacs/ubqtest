@@ -3,8 +3,12 @@
 - `ubq convert` writes a pattern for more matchers of `expect`:
   `expect.not.stringContaining` and `expect.not.objectContaining`
   become a function, `stringContaining('')` becomes `any.string`
-  (before, the file did not convert), and a function that builds
-  its result from constants with matchers gives a pattern.
+  (before, the file did not convert), a whole object in
+  `arrayContaining` becomes a function with `isMatchOnly`, and a
+  function that builds its result from constants with matchers
+  gives a pattern.
+- `ubq convert` changes `vi.waitFor` with a `toContain` check to
+  `assert.eventually`.
 
 ## 1.3
 
