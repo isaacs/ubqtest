@@ -1954,8 +1954,8 @@ it.each([{ 'k': 1 }])('$k', row => {})
     "it.each([[x]])('%s', x => {})",
     ...todo(each),
     "it.each([[1]])('%s %s', a => {})",
-    ...todo(each),
-    "it.each([[1, {}]])('%s %s', (a, b) => {})",
+    // A value that is not a literal: the index is in its place.
+    'for (const [i, [a, b]] of ([[1, {}]] satisfies [unknown, unknown][]).entries()) test(`${a} ${i}`, () => {})',
     ...todo(each),
     "it.each([{ a: 1 }])('%s', row => {})",
     ...todo(each),

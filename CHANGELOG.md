@@ -1,5 +1,8 @@
 # Change Log
 
+- `ubq convert` changes an `it.each` table to a `for` loop also
+  when a value that the name uses is not a literal. The index of
+  the row is in the name in place of that value.
 - `ubq convert` makes the mock objects of `mockImport` also in a
   file whose imports of project modules have types. The types stay
   in an import.

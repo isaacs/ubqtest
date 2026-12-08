@@ -1108,9 +1108,10 @@ export const convertSource = (
 
   /**
    * `it.each(table)(name, fn)` as `for (const row of table)
-   * test(name, fn)`, if the change is certain. Each value that the
-   * name uses must be a literal, so that the command knows each
-   * name. If two rows give one name, the index goes into the name.
+   * test(name, fn)`, if the change is certain. For a value of the
+   * name that is not a literal, the index of the row is in the name
+   * in its place. If two rows give one name, the index goes into the
+   * name too.
    */
   const eachLoop = (node: Node, path: Node[], base: string): boolean => {
     const outer = path.at(-2)
@@ -1154,7 +1155,8 @@ export const convertSource = (
     if (!mode || (mode !== 'array' && params.length > 1)) return false
     const [param] = params as [(typeof params)[0]]
     // The text of the name, and a function that gives the name of a row.
-    let template = ''
+    /** The text of the name: one piece for each function of `parts`. */
+    const pieces: string[] = []
     const parts: ((row: Node, index: number) => string | undefined)[] = []
     let index = false
     let arg = 0
@@ -1162,20 +1164,20 @@ export const convertSource = (
     let at = 0
     for (const m of words.matchAll(FORMAT)) {
       const literal = words.slice(at, m.index)
-      template += literal.replace(/[`\\]|\$\{/g, c => '\\' + c)
+      pieces.push(literal.replace(/[`\\]|\$\{/g, c => '\\' + c))
       parts.push(() => literal)
       at = m.index + m[0].length
       const spec = m[0]
       if (spec === '%%') {
-        template += '%'
+        pieces.push('%')
         parts.push(() => '%')
       } else if (spec === '%#' || spec === '$#') {
         index = true
-        template += '${i}'
+        pieces.push('${i}')
         parts.push((_, i) => String(i))
       } else if (spec.startsWith('$')) {
         if (mode !== 'object') {
-          template += spec.replace('$', '\\$')
+          pieces.push(spec.replace('$', '\\$'))
           parts.push(() => spec)
           continue
         }
@@ -1189,7 +1191,7 @@ export const convertSource = (
         )
           name = key
         else return false
-        template += '${' + name + '}'
+        pieces.push('${' + name + '}')
         parts.push(row =>
           shown(
             (row.properties as Node[]).find(
@@ -1204,7 +1206,7 @@ export const convertSource = (
         if (!nameOf(target)) return false
         // %p shows a value as JSON shows it, for text and numbers.
         const json = spec === '%j' || spec === '%p'
-        template += json ? '${JSON.stringify(' + nameOf(target) + ')}' : '${' + nameOf(target) + '}'
+        pieces.push(json ? '${JSON.stringify(' + nameOf(target) + ')}' : '${' + nameOf(target) + '}')
         parts.push(row => {
           const value = mode === 'array' ? (row.elements as Node[])[n] : row
           return json && value?.type === 'Literal' ? JSON.stringify(value.value) : shown(value)
@@ -1212,10 +1214,18 @@ export const convertSource = (
       }
     }
     const tail = words.slice(at)
-    template += tail.replace(/[`\\]|\$\{/g, c => '\\' + c)
+    pieces.push(tail.replace(/[`\\]|\$\{/g, c => '\\' + c))
     parts.push(() => tail)
     const names = rows.map((row, i) => parts.map(part => part(row!, i)))
-    if (names.some(list => list.includes(undefined))) return false
+    // A value that is not a literal: the command does not know its
+    // text, and the index is in the name in its place.
+    parts.forEach((_, at) => {
+      if (names.every(list => list[at] !== undefined)) return
+      index = true
+      pieces[at] = '${i}'
+      names.forEach((list, i) => (list[at] = String(i)))
+    })
+    let template = pieces.join('')
     const joined = names.map(list => list.join(''))
     if (new Set(joined).size < joined.length) {
       index = true
