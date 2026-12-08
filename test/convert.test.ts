@@ -4961,19 +4961,16 @@ it('a', () => {
   expect(s).toMatchObject({ a: expect.objectContaining(metric) })
 })
 `)
-  assert.deepEqual(
-    r?.code.slice(4).filter(line => !line.includes('//')),
-    [
-      '  assert.matchOnly(s, { id: any.string, at: new RegExp(year), t: /x/ })',
-      "  assert.match(Object(o)['at'], any.string)",
-      "  assert(!isMatchOnly(Object(o)['at'], { a: any.string }))",
-      "  assert(fn.calls.some(call => isMatchOnly(call.args, ['x', any.objectWith(metric)])))",
-      '  assert.matchOnly(s, any.objectWith(metric))',
-      // A pattern of assert.match is partial at each depth.
-      '  assert.match(s, { a: expect.objectContaining(metric) })',
-      '})',
-    ],
-  )
+  assert.deepEqual(r?.code.slice(3), [
+    '  assert.matchOnly(s, { id: any.string, at: new RegExp(year), t: /x/ })',
+    "  assert.match(Object(o)['at'], any.string)",
+    "  assert(!isMatchOnly(Object(o)['at'], { a: any.string }))",
+    "  assert(fn.calls.some(call => isMatchOnly(call.args, ['x', any.objectWith(metric)])))",
+    '  assert.matchOnly(s, any.objectWith(metric))',
+    // any.objectWith compares each value of its keys exactly.
+    '  assert.match(s, { a: any.objectWith(metric) })',
+    '})',
+  ])
   // A file with its own value `any` keeps the matcher.
   const own = convert(`import { expect, it } from 'vitest'
 const any = 1

@@ -773,9 +773,11 @@ Things to check by hand:
   not for a constant that an `expect()` call of the file uses,
   and not for a table of `each`: the file then shows the
   comparison, and the rules above apply.
+  In `toMatchObject`, `objectContaining` of a value that a
+  partial object does not compare in the same way (a name, or an
+  object with an object in it) becomes `any.objectWith`.
   A matcher stays, with a TODO, where no pattern does the same
-  check: `objectContaining` of a value that is not an object
-  literal in `toMatchObject`, `expect.not`,
+  check: `expect.not`,
   and `arrayContaining` with an object that is not in
   `objectContaining`. Assert on that part by itself.
   `expect.stringMatching(/re/)` becomes the RegExp,

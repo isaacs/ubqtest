@@ -2747,6 +2747,22 @@ export const convertSource = (
         changes++
         return [first!]
       }
+      // A value that a partial object does not compare in the same
+      // way: any.objectWith compares each value of its keys exactly.
+      if (
+        method === 'objectContaining' &&
+        !negated &&
+        !ownAny &&
+        first &&
+        first.type !== 'SpreadElement' &&
+        args.length === 1 &&
+        inPattern(path)
+      ) {
+        replace(node.start, first.start, 'any.objectWith(')
+        used.add('any')
+        changes++
+        return [first]
+      }
       // In a pattern, a function is a predicate for the value.
       const kind = first && args.length === 1 && /^(Identifier|MemberExpression)$/.test(first.type) ? text(first) : ''
       const check =
