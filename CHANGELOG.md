@@ -3,15 +3,21 @@
 - `ubq convert` does more of the work for vitest and jest tests:
   module mocks (`vi.mock`, `vi.hoisted`, a spy on a namespace, a
   dynamic import) become `mockImport`, and fake timers, `it.each`
-  tables, and spy calls become their ubq forms. See `CONVERT.md`.
+  tables, spy calls, and constants with matchers become their ubq
+  forms. See `CONVERT.md`.
+- `ubq convert` no longer drops a check: `toHaveProperty(key,
+  value)` compares the value, and `resolves.toMatch` checks the
+  value of the promise.
 - Spies: `s.impl` sets what a spy does, `s.next` holds functions
   for one call each, and `spy.clear()` forgets the calls of each
-  spy of the file.
+  spy of the file. A spy of `spyOn` has the type of its method.
 - `mockImport` takes a list of modules under test, and gives one
   instance with all of them.
 - The fake clock has `runPending()` and `runPendingSync()`.
 - `assert.deepEqual` and `isDeepEqual` take an object with no
   prototype as equal to a plain object with the same content.
+- `ubq mutate` applies its change in a child process that a test
+  starts with a new environment (on Node).
 - Fixes for workerd, for Bun, for the store, and for a test that
   does not return.
 
