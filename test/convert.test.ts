@@ -5033,3 +5033,34 @@ it.each(rows)('%s', a => {})
 `)
   assert.contains(exported?.code ?? [], 'for (const [a] of rows) test(`${a}`, () => {})')
 })
+
+test('vitest: a Once call on the line that makes a spy with a name', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', () => {
+  const cb = vi.fn().mockImplementationOnce(v => v)
+  const two = vi
+    .fn()
+    .mockReturnValueOnce(1)
+    .mockResolvedValueOnce({ a: 1 })
+    .mockReturnValue(3)
+  const typed = vi.fn<(a: number) => number>().mockReturnValueOnce(1)
+  const a = vi.fn().mockReturnValueOnce(1), b = 2
+  expect(cb(two, typed, a, b)).toBe(two)
+})
+`)
+  assert.deepEqual(
+    r?.code.slice(2, -2).filter(line => !line.includes('//')),
+    [
+      '  const cb = spy()',
+      '  cb.next.push(v => v)',
+      '  const two = spy()',
+      '  two.next.push(() => 1)',
+      '  two.next.push(async () => ({ a: 1 }))',
+      '  two.impl = () => 3',
+      '  const typed = spy<(a: number) => number>()',
+      '  typed.next.push(() => 1)',
+      // Two names in one declaration: the call stays, with a TODO.
+      '  const a = spy().mockReturnValueOnce(1), b = 2',
+    ],
+  )
+})

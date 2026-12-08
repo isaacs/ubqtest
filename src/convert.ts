@@ -2681,6 +2681,38 @@ export const convertSource = (
         while (base.type === 'MemberExpression' && !base.computed) base = base.object as Node
         return base.type === 'Identifier' && !realImport(spied)
       }
+      // `const s = vi.fn().mockReturnValueOnce(a)`: the spy, then a
+      // statement for each call, with the name.
+      const declarator = path.at(-2)!
+      const made = implChain(node)
+      const name = declarator.type === 'VariableDeclarator' && declarator.init === node && nameOf(declarator.id as Node)
+      if (
+        name &&
+        made &&
+        made.root.type === 'CallExpression' &&
+        makes(made.root) === 'spy' &&
+        made.links.some(link => methodOf(link).endsWith('Once')) &&
+        (path.at(-3)!.declarations as Node[]).length === 1 &&
+        Array.isArray(path.at(-4)?.body)
+      ) {
+        let from = made.root.end
+        let close = ''
+        for (const link of made.links) {
+          const value = (link.arguments as Node[])[0]!
+          const [before, after] = implOf(link, methodOf(link))!
+          const push = methodOf(link).endsWith('Once')
+          replace(
+            from,
+            value.start,
+            `${close}\n${indentAt(node.start)}${name}${push ? '.next.push(' : '.impl = '}${before}`,
+          )
+          from = value.end
+          close = after + (push ? ')' : '')
+        }
+        replace(from, node.end, close)
+        changes++
+        return [made.root, ...made.links.map(link => (link.arguments as Node[])[0]!)]
+      }
       if (path.at(-2)?.type === 'ExpressionStatement') {
         const spied = uncast(object)
         const clear = method === 'mockClear' && !args.length

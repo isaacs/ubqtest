@@ -960,8 +960,10 @@ Things to check by hand:
   function to `next` of the spy: `s.mockReturnValueOnce(v)`
   becomes `s.next.push(() => v)`. Each call of the spy takes the
   first function of `next`, if there is one, and not `impl`. For
-  a `Once` call on the line that makes a `vi.fn()` spy, the
-  command writes a TODO: use `spy.results`, or `next`. In one
+  a `Once` call on the line that makes a `vi.fn()` spy with a
+  name, the command writes the spy, then a statement for each
+  call. In other places (an argument, a key of an object), it
+  writes a TODO: use `spy.results`, or `next`. In one
   test, a second `spyOn` on the same key replaces the first.
   A call of a `spy.results` spy after its last result throws.
   A jest mock gives `undefined` there. The forms:
@@ -972,7 +974,7 @@ Things to check by hand:
   | `s.mockReturnValueOnce(a).mockReturnValueOnce(b)` | `s.next.push(() => a, () => b)` |
   | `s.mockResolvedValueOnce(a).mockRejectedValueOnce(e)` | `s.next.push(async () => a, async () => { throw e })` |
   | `s.mockImplementationOnce(f)` | `s.next.push(f)` |
-  | `const s = vi.fn().mockReturnValueOnce(a).mockReturnValueOnce(b)` | `const s = spy.results(a, b)` |
+  | `const s = vi.fn().mockReturnValueOnce(a).mockReturnValue(b)` | `const s = spy()`, `s.next.push(() => a)`, `s.impl = () => b` |
   | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0`, or a new spy in each test |
   | `vi.clearAllMocks()` | `spy.clear()` |
 
