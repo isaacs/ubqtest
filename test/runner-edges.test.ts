@@ -439,7 +439,10 @@ test(
     }
     assert(!left)
     // The guard read the group of the test process, and killed it.
-    const lines = readFileSync(join(p.dir, 'guard'), 'utf8').split('\n')
+    // It writes the last lines of its trace after the kill.
+    const trace = (): string[] => readFileSync(join(p.dir, 'guard'), 'utf8').split('\n')
+    for (let i = 0; i < 400 && !trace().includes('end'); i++) await wait()
+    const lines = trace()
     assert.contains(lines, `+${pid}`)
     assert.contains(lines, `kill ${pid} 0`)
   },
