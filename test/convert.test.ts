@@ -4496,3 +4496,32 @@ it.each(two)('y %s', a => {
   assert.contains(code, "it.each(other)('x %s', a => {")
   assert.contains(code, "it.each(two)('y %s', a => {")
 })
+
+test('vitest: onTestFinished becomes cleanup', () => {
+  const r = convert(`import { expect, it, onTestFinished } from 'vitest'
+it('a', () => {
+  onTestFinished(() => close())
+  onTestFinished(close)
+  onTestFinished(ctx => close(ctx))
+  onTestFinished(close, 100)
+  expect(1).toBe(1)
+})
+`)
+  assert.deepEqual(r?.code.slice(0, 5), [
+    "import { assert, cleanup, test } from 'ubqtest'",
+    "import { onTestFinished } from 'vitest'",
+    "test('a', () => {",
+    '  cleanup(() => close())',
+    '  cleanup(close)',
+  ])
+  assert.equal(r?.todos.length, 2)
+  // A file with the name cleanup keeps the call.
+  const own = convert(`import { expect, it, onTestFinished } from 'vitest'
+const cleanup = 1
+it('a', () => {
+  onTestFinished(() => close())
+  expect(cleanup).toBe(1)
+})
+`)
+  assert(own?.code.includes('  onTestFinished(() => close())'))
+})

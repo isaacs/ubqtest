@@ -1,5 +1,7 @@
 # Change Log
 
+- `ubq convert` changes `onTestFinished(fn)` of vitest to
+  `cleanup(fn)`.
 - `ubq convert` changes `s.mockReset()` of a spy with no
   implementation to `s.calls.length = 0` and `s.impl = undefined`.
 - `ubq convert` changes an `it.each` table to a `for` loop also

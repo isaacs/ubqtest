@@ -872,6 +872,11 @@ Things to check by hand:
     test to test. A test that counts calls makes its own spy with
     `spyOn(payment, 'charge')`, or a `beforeEach` hook sets
     `payment.charge.calls.length = 0`.
+- **`onTestFinished(fn)`.** `ubq convert` changes it to
+  `cleanup(fn)`: the function runs when the test ends, after the
+  `afterEach` hooks, and the last one runs first. For a function
+  with a parameter, or a call with a time limit, it writes a TODO:
+  a cleanup function gets no argument.
 - **`vi.hoisted(fn)`.** ubq has no hoisting. `ubq convert` changes
   `const names = vi.hoisted(fn)` at the top level of a file to a
   call of `fn` in its place: `const names = (fn)()`. It does this

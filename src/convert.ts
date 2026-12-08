@@ -430,6 +430,8 @@ const RUN_ALL_SYNC =
 
 /** The TODO text for a function that a file imports from the old test tool. */
 const LEFT: Record<string, string> = {
+  onTestFinished:
+    'Use cleanup(fn). The function runs when the test ends, after the afterEach hooks. It gets no argument, and the time limit is that of the test.',
   expectTypeOf:
     'Use assert.type<Actual, Expected>(): the type check fails if the type Actual is not exactly Expected. For the type of a value: assert.type<typeof value, Expected>(). For the type of an expression that is not a name, put it in a const first: const value = make().',
   setDefaultTimeout:
@@ -1991,7 +1993,22 @@ export const convertSource = (
     }
     if (reference && leftNames.has(nameOf(node)!) && !path.some(n => removed.includes(n))) {
       const name = leftNames.get(nameOf(node)!)!
-      todo(path, LEFT[name] ?? `ubq has no ${name}.`)
+      const [fn, ...rest] = (
+        parent?.type === 'CallExpression' && parent.callee === node ? parent.arguments : []
+      ) as Node[]
+      // onTestFinished(fn): the function runs when the test ends,
+      // after the afterEach hooks, as a cleanup function does.
+      if (
+        name === 'onTestFinished' &&
+        fn &&
+        !rest.length &&
+        !(FUNCTION.has(fn.type) && (fn.params as Node[]).length) &&
+        !declares('cleanup')
+      ) {
+        replace(node.start, node.end, 'cleanup')
+        used.add('cleanup')
+        changes++
+      } else todo(path, LEFT[name] ?? `ubq has no ${name}.`)
     }
     if (node.type === 'TSTypeReference' && toolTypes.has(nameOf(node.typeName as Node)!)) todo(path, TODO.mockType)
     // chromium.launch() of the Playwright library, with any test tool.
