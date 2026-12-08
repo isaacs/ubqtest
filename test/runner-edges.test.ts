@@ -396,7 +396,7 @@ test(
     const runner = spawn('node', [cli, 'spin.test.ts', 'ok.test.ts'], {
       cwd: p.dir,
       stdio: 'ignore',
-      env: { ...process.env, CI: '' },
+      env: { ...process.env, CI: '', UBQ_GUARD_TRACE: join(p.dir, 'guard') },
     })
     const wait = () => new Promise(done => setTimeout(done, 25))
     const alive = (pid: number) => {
@@ -432,7 +432,15 @@ test(
           .filter(line => /PPID|\bawk\b|spin\.test/.test(line) || line.includes(String(pid)))
           .join('\n'),
       )
+      const trace = join(p.dir, 'guard')
+      console.error(
+        `pid of the test: ${pid}. The guard read:\n${existsSync(trace) ? readFileSync(trace, 'utf8') : '(no file)'}`,
+      )
     }
     assert(!left)
+    // The guard read the group of the test process, and killed it.
+    const lines = readFileSync(join(p.dir, 'guard'), 'utf8').split('\n')
+    assert.contains(lines, `+${pid}`)
+    assert.contains(lines, `kill ${pid} 0`)
   },
 )

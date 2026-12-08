@@ -2,6 +2,7 @@
 // of each one, and feeds the sinks.
 import { spawn, spawnSync } from 'node:child_process'
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   globSync,
@@ -230,14 +231,23 @@ const groups = new Set<number>()
 let guard: ReturnType<typeof spawn> | undefined
 const GUARD =
   '/^\\+/ { live[substr($0, 2)] = 1 } /^-/ { delete live[substr($0, 2)] } END { for (pid in live) system("kill -9 -" pid " 2>/dev/null") }'
+/**
+ * With `UBQ_GUARD_TRACE=<file>`, the guard writes each line that it
+ * reads, and the exit status of each kill, to the file. A test of
+ * the guard reads it.
+ */
+const TRACE = process.env.UBQ_GUARD_TRACE
+const TRACED = `{ print >> F; fflush(F) } /^\\+/ { live[substr($0, 2)] = 1 } /^-/ { delete live[substr($0, 2)] } END { for (pid in live) { print "kill " pid " " system("kill -9 -" pid) >> F } }`
 const tellGuard = (line: string): void => {
   if (process.platform === 'win32') return
   if (!guard) {
-    guard = spawn('awk', [GUARD], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] })
+    // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
+    const program = TRACE ? ['-v', `F=${TRACE}`, TRACED] : [GUARD]
+    guard = spawn('awk', program, { detached: true, stdio: ['pipe', 'ignore', 'ignore'] })
     // With no awk, or with a guard that something stopped, the run
     // goes on with no guard.
     // ubq: not measured: each test system has awk, and no test stops the guard
-    guard.on('error', () => {})
+    guard.on('error', error => TRACE && appendFileSync(TRACE, `error ${error.message}\n`))
     // ubq: not measured: each test system has awk, and no test stops the guard
     guard.stdin!.on('error', () => {})
     // The runner does not wait for the guard.
