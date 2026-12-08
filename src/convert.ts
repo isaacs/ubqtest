@@ -1777,9 +1777,17 @@ export const convertSource = (
         (value.type === 'ObjectExpression' ? onlyPattern(value) : !usesExpect(value))
       )
     }
+    // `...(c ? { id: expect.any(String) } : {})`: the keys of one of
+    // two objects.
+    const spread = (value: Node): boolean =>
+      value.type === 'ConditionalExpression'
+        ? !usesExpect(value.test as Node) && spread(value.consequent as Node) && spread(value.alternate as Node)
+        : value.type === 'ObjectExpression' && onlyPattern(value)
     if (node.type === 'ObjectExpression')
       return (node.properties as Node[]).every(p =>
-        p.type === 'Property' ? !usesExpect(p.key as Node) && onlyPattern(p.value as Node) : !usesExpect(p),
+        p.type === 'Property'
+          ? !usesExpect(p.key as Node) && onlyPattern(p.value as Node)
+          : !usesExpect(p) || spread(p.argument as Node),
       )
     if (node.type === 'ArrayExpression')
       return (node.elements as (Node | null)[]).every(e =>

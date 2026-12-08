@@ -766,7 +766,8 @@ Things to check by hand:
   other use must be outside an `expect()` call. Each matcher of
   a function must be in a value that it returns, or the function
   must have no `expect()` call: it then builds its result from
-  constants with matchers. Each argument of `toMatchObject` is
+  constants with matchers. The value can have a spread of one of
+  two objects: `...(c ? { id: expect.any(String) } : {})`. Each argument of `toMatchObject` is
   such a use: `toMatchObject(LIST.map(row => ({ ...row })))`.
   An import of such a constant or function is a pattern too, if
   the file that exports it is in the same run of `ubq convert`:

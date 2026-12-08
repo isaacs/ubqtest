@@ -5755,3 +5755,29 @@ it.skipIf(isCI)('d', { timeout: 5, retry: 2 }, () => {})
     "it.skipIf(isCI)('d', { timeout: 5, retry: 2 }, () => {})",
   ])
 })
+
+test('vitest: a spread of one of two objects with a matcher is in a pattern', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+const EVENT = (trace = false) => ({
+  contexts: {
+    ...(trace ? { trace: { id: expect.stringMatching(/[a-f]/) } } : {}),
+    device: { arch: expect.any(String) },
+  },
+})
+const OTHER = () => ({ ...(a ? list(expect.any(String)) : {}) })
+const THIRD = () => ({ ...(flag(expect) ? { a: expect.any(String) } : {}) })
+it('a', () => {
+  expect(event).toEqual(EVENT())
+  expect(event).toEqual(OTHER())
+  expect(event).toEqual(THIRD())
+})
+`)
+  const code = (r?.code ?? []).filter(line => !line.includes('//'))
+  assert.contains(code, '    ...(trace ? { trace: { id: /[a-f]/ } } : {}),')
+  assert.contains(code, '    device: { arch: any.string },')
+  assert.contains(code, '  assert.matchOnly(event, EVENT())')
+  // A value that is not one of two objects, and a condition that
+  // uses expect: the comparison stays exact.
+  assert.contains(code, '  assert.deepEqual(event, OTHER())')
+  assert.contains(code, '  assert.deepEqual(event, THIRD())')
+})
