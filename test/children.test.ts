@@ -62,7 +62,7 @@ test('a server that the test stops', async () => {
   cleanup(async () => {
     // Windows has no signal that a process can catch. The child
     // writes its counts on a timer.
-    if (process.platform === 'win32') await new Promise(done => setTimeout(done, 500))
+    if (process.platform === 'win32') await new Promise(done => setTimeout(done, 2000))
     await new Promise(done => child.on('close', done).kill())
   })
   const port = await new Promise(done => child.stdout.once('data', data => done(+String(data))))

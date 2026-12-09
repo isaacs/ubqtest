@@ -447,3 +447,14 @@ test(
     assert.contains(lines, `kill ${pid} 0`)
   },
 )
+
+test('the stack of a process whose inspector does not answer is empty', async () => {
+  const { pausedStack } = await import('../src/probe.ts')
+  const { createServer } = await import('node:net')
+  // A port with no listener.
+  const server = createServer().listen(0, '127.0.0.1')
+  await new Promise(done => server.once('listening', done))
+  const { port } = server.address() as { port: number }
+  await new Promise(done => server.close(done))
+  assert.deepEqual(await pausedStack(`ws://127.0.0.1:${port}/none`, process.pid, process.cwd()), [])
+})
