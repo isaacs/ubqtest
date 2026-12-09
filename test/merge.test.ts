@@ -107,6 +107,20 @@ test('merge adds the coverage of the store of a second copy of the project', () 
       '0 uncovered ranges in 0 of the 1 file that tests ran',
     ],
   ])
+  // More changed files than the note names.
+  for (const n of [1, 2, 3, 4, 5]) {
+    writeFileSync(join(p.dir, `lib/w${n}.ts`), `export const w${n} = (): number => ${n}\n`)
+    writeFileSync(
+      join(p.dir, `w${n}.test.ts`),
+      `import { assert, test } from 'ubqtest'\nimport { w${n} } from './lib/w${n}.ts'\ntest('w', () => assert.equal(w${n}(), ${n}))\n`,
+    )
+    writeFileSync(join(copy, `lib/w${n}.ts`), '// a different content\n')
+  }
+  assert.deepEqual(p.run('node'), ['pass: 6 tests'])
+  assert.equal(
+    (ubq('merge', p.dir)[1] as string[])[1],
+    'note: 11 files are not the same here as in a store that was merged: lib/w1.ts, lib/w2.ts, lib/w3.ts, lib/w4.ts, lib/w5.ts, .... Coverage of a file counts only if the file has the same content. Make each store from the same commit.',
+  )
   assert.deepEqual(ubq('merge', 'nope')[0], 4)
   const usage = (...args: string[]) => spawnSync('node', [cli, ...args], { cwd: copy, encoding: 'utf8' }).stderr
   assert.equal(

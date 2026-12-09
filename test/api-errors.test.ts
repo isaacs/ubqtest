@@ -30,6 +30,12 @@ test('first', () => assert(true))
 await new Promise(done => setTimeout(done, 100))
 test('second', () => assert(true))
 `,
+  'late-cleanup.test.ts': `import { assert, cleanup, test } from 'ubqtest'
+cleanup(() => {})
+test('first', () => assert(true))
+await new Promise(done => setTimeout(done, 100))
+cleanup(() => {})
+`,
   'misc.test.ts': `import { assert, cleanup, describe, test } from 'ubqtest'
 process.env.UBQ_TEST_VALUE = '1'
 describe('group with options', { timeout: 1000 }, () => {
@@ -146,6 +152,12 @@ test('each wrong use of the test API has a report with the cause', () => {
     '  at late.test.ts:5:1',
     "  > test('second', () => assert(true))",
   )
+  has(
+    'ERROR late-cleanup.test.ts',
+    '  Error: cleanup() was called outside a test, after the cleanup functions of the file ran. Call it before the first test() call.',
+    '  at late-cleanup.test.ts:5:1',
+    '  > cleanup(() => {})',
+  )
   // A value that is not an error has no stack: the place is that of
   // the test() call.
   has(
@@ -194,7 +206,7 @@ test('each wrong use of the test API has a report with the cause', () => {
     '  rerun: ubq stray.test.ts:2',
   )
   assert(!r.out.includes('late 2'))
-  assert.equal(r.last, 'fail: 9 errors, 7 failed, 6 passed')
+  assert.equal(r.last, 'fail: 10 errors, 7 failed, 7 passed')
 })
 
 const asserts = `import { assert, isDeepEqual, isMatch, spy, test } from 'ubqtest'
