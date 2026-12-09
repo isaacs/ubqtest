@@ -334,6 +334,8 @@ const TODO = {
     "A hook of ubq gets no page. Make a function that opens the page, and call it in each test: const open = async () => { const page = await browser(); await page.goto('/'); return page }. The page closes when its test ends.",
   step: 'ubq has no steps. Put the code of the step in the test, with the name of the step in a comment. The command does that for a step that is a statement and has no return.',
   use: 'ubq has no test.use. browser(options) takes the options of a context, such as viewport and locale: const page = await browser({ locale: \'fr-FR\' }). The address of the pages is "browser": { "url": ... } in the ubq configuration.',
+  configure:
+    'ubq has no test.describe.configure. The tests of a file run one at a time, in their order. A time limit and a skip are options of describe(): describe(name, { timeout: ms }, fn). ubq has no retries.',
   skipIn:
     "This call skips the test while it runs. Use the option of test(): test(name, { skip: condition && 'the reason' }, fn).",
   launch:
@@ -2311,6 +2313,21 @@ export const convertSource = (
   const wantsSkip = (fn: Node): boolean =>
     !declares('skip') &&
     ownNodes(fn.body as Node).some(n => n.type === 'ExpressionStatement' && skipCall(n.expression as Node))
+  /**
+   * True if the file has its own value with the name `browser`,
+   * which hides the import. A comment, text, and the key of an
+   * object do not.
+   */
+  let ownBrowser: boolean | undefined
+  const hidesBrowser = (): boolean => {
+    const find = (n: Node, parent?: Node): boolean =>
+      (nameOf(n) === 'browser' &&
+        n.type === 'Identifier' &&
+        !(parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) &&
+        !(parent?.type === 'Property' && parent.key === n && !parent.computed && !parent.shorthand)) ||
+      children(n).some(child => find(child, n))
+    return (ownBrowser ??= find(program))
+  }
   /** The test functions whose parameters the command made again. */
   const fixed = new Set<Node>()
   /**
@@ -2333,7 +2350,7 @@ export const convertSource = (
       body.type !== 'BlockStatement' ||
       names.some(([key, value]) => !value || !/^(page|context|request|baseURL)$/.test(key!)) ||
       // A name of the file hides the import.
-      (names.some(([key]) => key !== 'baseURL') && mentions(program, 'browser')) ||
+      (names.some(([key]) => key !== 'baseURL') && hidesBrowser()) ||
       (local('baseURL') && declares('baseURL'))
     )
       return todo(path, TODO.fixture)
@@ -2887,6 +2904,22 @@ export const convertSource = (
       if (group(callee) || (group(object) && (method === 'serial' || method === 'parallel'))) {
         definition(node, path, 'describe', false)
         return args
+      }
+      // test.describe.configure({ mode: 'serial' }): the tests of a
+      // file of ubq run one at a time, in their order.
+      if (group(object) && method === 'configure') {
+        const props = args.length === 1 && args[0]!.type === 'ObjectExpression' ? (args[0]!.properties as Node[]) : []
+        const serial =
+          props.length === 1 &&
+          props[0]!.type === 'Property' &&
+          nameOf(props[0]!.key as Node) === 'mode' &&
+          (props[0]!.value as Node).value === 'serial'
+        if (serial && removeStatement(path)) {
+          changes++
+          return []
+        }
+        todo(path, TODO.configure)
+        return undefined
       }
       const name = args[0]?.type === 'Literal' || args[0]?.type === 'TemplateLiteral'
       const parent = path.at(-2)

@@ -1368,6 +1368,10 @@ Things to check by hand:
   or of a group it becomes a hook: `beforeEach(({ skip }) => { if
   (condition) skip(reason) })`. With no reason, or in a hook, it
   has a TODO.
+- **`test.describe.configure({ mode: 'serial' })`.** The command
+  removes it: the tests of a file run one at a time, in their
+  order. A test after a failed test still runs. Other options
+  have a TODO.
 - **`test.setTimeout` and `test.slow`** have a TODO. The time
   limit is an option of `test`.
 - **Many files with one `test.extend`.** Write the result of

@@ -129,7 +129,9 @@ test('the runner starts the server of the configuration, and stops it', { ...ski
     `import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'
 writeFileSync('server.pid', String(process.pid))
-createServer((req, res) => res.setHeader('content-type', 'text/html').end('<title>served ' + req.url + '</title>')).listen(${port})
+createServer((req, res) =>
+  setTimeout(() => res.setHeader('content-type', 'text/html').end('<title>served ' + req.url + '</title>'), req.url === '/slow' ? 2300 : 0),
+).listen(${port})
 `,
   )
   writeFileSync(
@@ -174,16 +176,20 @@ check()`,
   writeFileSync(
     join(p.dir, 'address.test.ts'),
     `import { assert, test } from 'ubqtest'
-import { baseURL } from 'ubqtest/browser'
+import { baseURL, browser } from 'ubqtest/browser'
 test('address', async () => {
   assert.equal(baseURL, 'http://localhost:${port}')
   assert.match(await (await fetch(baseURL + '/b')).text(), /served \\/b/)
+})
+test('a request to a slow server', { timeout: 30_000 }, async () => {
+  const request = (await browser()).request
+  assert.match(await (await request.get('/slow')).text(), /served \\/slow/)
 })
 `,
   )
   p.configure({ browser: { url: `http://localhost:${port}`, command: ['node app/second.js', 'node app/server.js'] } })
   const list = p.ubq('address.test.ts')
-  assert.equal(list.last, 'pass: 1 test', list.out + list.err)
+  assert.equal(list.last, 'pass: 2 tests', list.out + list.err)
   assert.equal(stopped(), true)
   const second = +readFileSync(join(p.dir, 'second.pid'), 'utf8')
   // ubq: not measured: the process of the second command ended

@@ -131,9 +131,13 @@ export const browser = async ({ pageErrors, ...options }: BrowserOptions = {}): 
   const context = await (await started).newContext({ baseURL: url ?? STATIC, ...options })
   state.cleanups.push(() => context.close())
   // A wait for an element that never comes ends before the test does,
-  // with a message that names the element.
-  context.setDefaultTimeout(ACTION_MS)
-  context.setDefaultNavigationTimeout(30_000)
+  // with a message that names the element. The limit is for each
+  // page, and not for the context: a request of `context.request`
+  // to a slow server keeps the limit of Playwright.
+  context.on('page', opened => {
+    opened.setDefaultTimeout(ACTION_MS)
+    opened.setDefaultNavigationTimeout(30_000)
+  })
   if (!url) {
     const root = projectRoot()
     await context.route(STATIC + '**', route => {

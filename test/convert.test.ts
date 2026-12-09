@@ -6099,3 +6099,43 @@ test('a', () => {
   const plain = convert("import { test } from '@playwright/test'\ntest.skip(!process.env.A, 'no A')\n")
   assert.deepEqual(plain?.code.slice(1), ['beforeEach(({ skip }) => {', "  if (!process.env.A) skip('no A')", '})'])
 })
+
+test('Playwright Test: the word browser in a comment, in text, or as a key does not stop the page rule', () => {
+  const r = convert(`import { expect, test } from '@playwright/test'
+// Runs in the browser.
+test('a', async ({ page }) => {
+  expect(event.contexts.browser).toBe('browser')
+  expect({ browser: 1 }).toBeTruthy()
+})
+`)
+  assert.equal(r?.todos.length, 0)
+  assert.contains(r?.code, '  const page = await browser()')
+})
+
+test('Playwright Test: test.describe.configure', () => {
+  const r = convert(`import { expect, test } from '@playwright/test'
+test.describe.configure({ mode: 'serial' })
+test.describe('g', () => {
+  test.describe.configure({ mode: 'serial' })
+  test.describe.configure({ retries: 2 })
+  test.describe.configure(options)
+  test('a', () => {
+    expect(1).toBe(1)
+  })
+})
+`)
+  assert.deepEqual(
+    r?.code.filter(line => !line.includes('//')),
+    [
+      "import { assert, describe, test } from 'ubqtest'",
+      "describe('g', () => {",
+      '  test.describe.configure({ retries: 2 })',
+      '  test.describe.configure(options)',
+      "  test('a', () => {",
+      '    assert.equal(1, 1)',
+      '  })',
+      '})',
+    ],
+  )
+  assert.equal(r?.todos.length, 2)
+})

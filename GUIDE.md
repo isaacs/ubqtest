@@ -989,7 +989,8 @@ Which page `page.goto('/path')` loads:
 - A test with no page reads the URL: `import { baseURL } from
   'ubqtest/browser'`, then `fetch(baseURL + '/api')`. It is
   undefined with no `browser.url`. For the request object of
-  Playwright, with its cookies: `(await browser()).request`.
+  Playwright, with its cookies: `(await browser()).request`. The
+  2000 ms limit of a page does not apply to it.
 - If the test files share one server and cannot run at the same
   time, add `"parallel": false` to the `ubq` key.
 - A full URL always works: `page.goto('https://example.com')`.
