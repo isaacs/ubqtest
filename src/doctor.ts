@@ -149,7 +149,6 @@ export const doctor = (out: (text: string) => void): number => {
       found = false
     }
     if (v.deno)
-      // ubq: not measured: no test runs doctor on Deno with the dom key
       fix(
         '"ubq.dom" is set, and jsdom and happy-dom do not load in a test process of Deno. Run the test files that need a DOM on Node or on Bun.',
       )
@@ -182,7 +181,6 @@ export const doctor = (out: (text: string) => void): number => {
     const configs = globSync('**/wrangler.{jsonc,json,toml}', { cwd: root, exclude: skip })
       .map(file => file.split('\\').join('/'))
       // The first entry that has a file wins: a folder goes before the root.
-      // ubq: not measured: no test has two configs at one depth
       .sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b))
     const entries =
       vitest?.projects.map(project => project.entry) ??

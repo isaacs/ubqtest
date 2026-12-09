@@ -144,7 +144,6 @@ export const domProblem = (dom: Dom): string | undefined => {
   // Deno 2.9 stops when a process with module hooks loads one of
   // these packages with `require`.
   if (process.versions.deno)
-    // ubq: not measured: no test has the dom key on Deno
     return 'the "dom" key of "ubq" in package.json does not work on Deno: jsdom and happy-dom do not load in a test process of Deno. Run the test files that need a DOM on Node or on Bun.'
   try {
     process.getBuiltinModule('node:module').createRequire(join(projectRoot(), 'package.json')).resolve(dom.package)

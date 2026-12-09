@@ -241,3 +241,27 @@ test('ubq convert writes the dom key from the environment of the old config, or 
     'add to "ubq" in package.json: "dom": {"package":"jsdom","url":"http://localhost/"}',
   )
 })
+
+test(
+  'the dom key on Deno: the run and doctor say that it does not work there',
+  { skip: spawnSync('deno', ['--version']).status !== 0 && 'deno is not installed' },
+  () => {
+    const p = project()
+    cleanup(() => remove(p.dir))
+    p.configure({ dom: { package: 'jsdom' } })
+    const deno = (...args: string[]) =>
+      spawnSync('deno', ['run', '-A', cli, ...args], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, CI: '' } })
+    const run = deno('pass.ts')
+    assert.deepEqual(
+      [run.status, run.stderr],
+      [
+        4,
+        'ubq: the "dom" key of "ubq" in package.json does not work on Deno: jsdom and happy-dom do not load in a test process of Deno. Run the test files that need a DOM on Node or on Bun.\n',
+      ],
+    )
+    assert.contains(
+      deno('doctor').stdout,
+      'FIX  "ubq.dom" is set, and jsdom and happy-dom do not load in a test process of Deno. Run the test files that need a DOM on Node or on Bun.',
+    )
+  },
+)

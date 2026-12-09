@@ -136,5 +136,5 @@ if (counters)
 // a second copy of the library.
 // ubq: not measured: this module loads before the counters start
 if (counters?.transformed && process.env.UBQ_CHILD)
-  // ubq: not measured: no test runs the built package with the transform key
+  // ubq: not measured: this module loads before the counters start
   await import(new URL(import.meta.url.endsWith('.ts') ? './index.ts' : './index.js', import.meta.url).href)

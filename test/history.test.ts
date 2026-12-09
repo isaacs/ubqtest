@@ -416,3 +416,54 @@ test('diff: two runs with the same results', () => {
   p.ubq('a.test.ts')
   assert.deepEqual([p.ubq('diff').code, p.ubq('diff').out], [0, 'run 1 to run 2: no changes\n'])
 })
+
+test('history: a repeat that failed some times is the flaky note, also after a pass of the same code', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  p.set('pass')
+  const flaky = 'sometimes.ts > fails each third time'
+  assert.equal(p.ubq(flaky).last, 'pass: 1 test, 2 not selected')
+  assert.equal(p.ubq('--repeat', '7', flaky).code, 1)
+  assert.deepEqual(lines(p.ubq('history', flaky).out).slice(-2), [
+    '1 failed, 1 passed in 2 runs',
+    'flaky: the test failed 2 of 7 times in run 2',
+  ])
+})
+
+test('--baseline does not show a failure after the end of a test that the commit has too', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'late.test.ts'),
+    `import { assert, cleanup, test } from 'ubqtest'
+cleanup(() => new Promise(done => setTimeout(done, 100)))
+test('late', () => {
+  assert(true)
+  setTimeout(() => cleanup(() => {}), 5)
+})
+`,
+  )
+  writeFileSync(join(p.dir, '.gitignore'), 'node_modules\nflip.txt*\n')
+  for (const args of [
+    ['init', '-q'],
+    ['add', '-A'],
+    ['commit', '-q', '-m', 'base'],
+  ])
+    spawnSync(
+      'git',
+      ['-c', 'user.name=ubq', '-c', 'user.email=ubq@example.com', '-c', 'commit.gpgsign=false', ...args],
+      {
+        cwd: p.dir,
+      },
+    )
+  const r = p.ubq('--baseline', 'HEAD', 'late.test.ts')
+  assert.deepEqual(
+    lines(r.out).map(l => l.replace(/\(\w{7}\)/, '(COMMIT)')),
+    [
+      'baseline HEAD (COMMIT): 0 new failures, 1 failed in the baseline too, 0 fixed',
+      "failed in the baseline too (not shown above; for one of them: ubq show '<test id>'):",
+      '  late.test.ts > late',
+      'fail: 1 failed, 0 passed (run 1: ubq failures 1)',
+    ],
+  )
+})

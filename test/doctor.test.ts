@@ -329,6 +329,8 @@ test('doctor: a folder with no package.json, a browser test, a Workers project, 
   mkdirSync(join(p.dir, 'api'))
   writeFileSync(join(p.dir, 'wrangler.jsonc'), '{}')
   writeFileSync(join(p.dir, 'api/wrangler.toml'), '')
+  mkdirSync(join(p.dir, 'web'))
+  writeFileSync(join(p.dir, 'web/wrangler.toml'), '')
   writeFileSync(
     join(p.dir, 'w.test.ts'),
     "import { env } from 'cloudflare:workers'\nimport { test } from 'ubqtest'\ntest('a', () => void env)\n",
@@ -338,6 +340,7 @@ test('doctor: a folder with no package.json, a browser test, a Workers project, 
   assert.deepEqual(JSON.parse(lines.slice(at + 1, lines.indexOf('}', at) + 1).join('\n')), {
     workers: [
       { config: 'api/wrangler.toml', include: ['api/**/*.test.ts'] },
+      { config: 'web/wrangler.toml', include: ['web/**/*.test.ts'] },
       { config: 'wrangler.jsonc', include: ['**/*.test.ts'] },
     ],
   })

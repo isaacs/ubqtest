@@ -508,7 +508,6 @@ export const flake = (rows: HistoryRow[]): Flake | undefined => {
     const seen = last.get(r.code) ?? {}
     last.set(r.code, seen)
     seen[r.status] = r.run
-    // ubq: not measured: no test has a flaky repeat and a flip
     if (seen.pass !== undefined && seen.fail !== undefined && !(found && 'run' in found && found.run === r.run))
       found = { pass: seen.pass, fail: seen.fail }
   }

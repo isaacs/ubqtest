@@ -10,7 +10,7 @@ import { cli, project, remove } from './setup.ts'
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
 test('a run with the server gives the same text, with test processes of the server', { timeout: 120_000 }, async () => {
-  const p = project()
+  const p = project('busy.ts')
   const status = (): { pid: number; used: number; prepared: number } => {
     const m = /^server: pid (\d+), 8 test processes wait, (\d+) used, (\d+) changed files? prepared\n/.exec(
       p.ubq('server').out,
@@ -64,6 +64,13 @@ test('a run with the server gives the same text, with test processes of the serv
   assert.equal(status().prepared, 2)
   // A test process uses the entry that the server made.
   assert.equal(run('fail.ts', 'mock.ts', 'pass.ts'), alone)
+
+  // A stuck test in a process of the server: the runner stops the
+  // process, and reads its stack.
+  const stuck = p.ubq('busy.ts', 'pass.ts')
+  assert.equal(stuck.code, 1)
+  assert.contains(stuck.out, 'ERROR busy.ts\n  ubq stopped the process. The tests after the stuck test did not run.')
+  assert.contains(stuck.out, '  > while (true) x += n\n')
 
   // A second server cannot listen, and ends.
   const second = p.ubq('server', '--foreground')

@@ -1164,7 +1164,6 @@ export const run = async (args: string[]): Promise<number> => {
           // The store has these failures. The text shows the new ones.
           if (event.type === 'test-end' && event.status === 'fail') {
             if (baseline.tests.get(event.id) === 'fail') return text({ ...event, status: 'pass', failure: undefined })
-            // ubq: not measured: no test has a late failure in its baseline
           } else if (event.type === 'late-failure') {
             if (baseline.tests.get(event.id) === 'fail') return
           } else if (event.type === 'file-error' && baseline.errors.has(event.file)) return

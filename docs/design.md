@@ -196,6 +196,12 @@ sets them to zero, which costs microseconds. `Function` text has
 no counters: the library removes them from the result of
 `toString`.
 
+The statements after a statement that can leave its block early
+(`return`, `throw`, `break`, `continue`) have their own counter.
+This is at the level of statements, on purpose. In one statement,
+the code after a call that throws has no counter of its own: the
+report shows it as code that ran. V8 coverage has the same limit.
+
 **V8 coverage.** On Node, a test file that runs as a plain program
 has no preload, so it uses V8 precise coverage with counts, and
 the store marks the file as `partial`: code that ran before the

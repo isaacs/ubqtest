@@ -227,6 +227,31 @@ test('docs/api.md is current', () => {
   assert.deepEqual([r.status, r.stderr], [0, ''])
 })
 
+test('the package runs a project with the transform key', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  rmSync(join(p.dir, 'node_modules/ubqtest'))
+  symlinkSync(built, join(p.dir, 'node_modules/ubqtest'), 'junction')
+  symlinkSync(join(root, 'node_modules/typescript5'), join(p.dir, 'node_modules/typescript'), 'junction')
+  writeFileSync(
+    join(p.dir, 'package.json'),
+    JSON.stringify({
+      type: 'module',
+      ubq: { transform: 'typescript', include: ['enum.spec.ts'], skipTypecheck: true },
+    }),
+  )
+  writeFileSync(
+    join(p.dir, 'enum.spec.ts'),
+    "import { assert, test } from 'ubqtest'\nenum Kind {\n  A = 1,\n}\ntest('an enum', () => assert.equal(Kind.A, 1))\n",
+  )
+  const r = spawnSync('node', [join(built, 'cli.js')], {
+    cwd: p.dir,
+    encoding: 'utf8',
+    env: { ...process.env, CI: '' },
+  })
+  assert.match(r.stdout, /^pass: 1 test \(run 1\)$/m, r.stdout + r.stderr)
+})
+
 test('the guide, the version, and the doctor of the package', () => {
   const ubq = join(built, 'cli.js')
   assert.equal(sh('node', ubq, 'guide').lines[0], '# ubq guide')
