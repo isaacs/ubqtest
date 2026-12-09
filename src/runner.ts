@@ -991,10 +991,13 @@ export const run = async (args: string[]): Promise<number> => {
   if (problem) throw new UsageError(problem)
 
   // The server of the pages, for test files that use the browser.
-  for (const server of await startBrowserServer(files.map(f => f.file))) {
-    addGroup(server)
-    process.on('exit', () => killGroup(server))
-  }
+  await startBrowserServer(
+    files.map(f => f.file),
+    server => {
+      addGroup(server)
+      process.on('exit', () => killGroup(server))
+    },
+  )
 
   // Each run of a TypeScript project also checks the types.
   // A Workers test file cannot load in this process.

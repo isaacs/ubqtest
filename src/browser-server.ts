@@ -21,21 +21,21 @@ const answers = async (url: string): Promise<boolean> => {
 
 /**
  * Starts the servers, if the run needs them. `files` are the test
- * files of the run. Returns the process ID of each server that it
- * started, which is the leader of a new process group (not on
- * Windows).
+ * files of the run. `started` gets the process ID of each server
+ * at its start, which is the leader of a new process group (not on
+ * Windows): the caller stops it, also if a different server fails.
  */
-export const startBrowserServer = async (files: string[]): Promise<number[]> => {
+export const startBrowserServer = async (files: string[], started: (pid: number) => void): Promise<void> => {
   const { url, command } = config().browser ?? {}
-  if (!url || !command) return []
+  if (!url || !command) return
   const root = projectRoot()
-  if (!files.some(file => readFileSync(join(root, file), 'utf8').includes('ubqtest/browser'))) return []
-  if (await answers(url)) return []
+  if (!files.some(file => readFileSync(join(root, file), 'utf8').includes('ubqtest/browser'))) return
+  if (await answers(url)) return
   const log = join(stateDir(), 'browser-server.log')
   const fd = openSync(log, 'w')
   /** The command that ended, and its exit code. */
   let ended: [string, number] | undefined
-  const pids = [command].flat().map(one => {
+  for (const one of [command].flat()) {
     const child = spawn(one, {
       cwd: root,
       shell: true,
@@ -46,8 +46,8 @@ export const startBrowserServer = async (files: string[]): Promise<number[]> => 
     child.unref()
     // ubq: not measured: the code is null only after a signal
     child.on('exit', code => (ended ??= [one, code ?? 1]))
-    return child.pid!
-  })
+    started(child.pid!)
+  }
   closeSync(fd)
   const end = Date.now() + START_MS
   while (!(await answers(url))) {
@@ -64,5 +64,4 @@ export const startBrowserServer = async (files: string[]): Promise<number[]> => 
     }
     await new Promise(resolve => setTimeout(resolve, 100))
   }
-  return pids
 }

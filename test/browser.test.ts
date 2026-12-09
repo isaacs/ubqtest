@@ -187,22 +187,27 @@ test('address', async () => {
   assert.equal(stopped(), true)
   const second = +readFileSync(join(p.dir, 'second.pid'), 'utf8')
   // ubq: not measured: the process of the second command ended
-  const alive = (): boolean => {
+  const alive = (pid: number): boolean => {
     try {
-      process.kill(second, 0)
+      process.kill(pid, 0)
       return true
     } catch {
       return false
     }
   }
-  for (let i = 0; i < 50 && alive(); i++) spawnSync('node', ['-e', 'setTimeout(() => {}, 100)'])
-  assert.equal(alive(), false)
+  for (let i = 0; i < 50 && alive(second); i++) spawnSync('node', ['-e', 'setTimeout(() => {}, 100)'])
+  assert.equal(alive(second), false)
   p.configure({ browser: { url: `http://localhost:${port}`, command: ['node app/second.js', 'node app/quiet2.js'] } })
   writeFileSync(join(p.dir, 'app/quiet2.js'), '')
   assert.match(
     p.ubq('served.test.ts').err,
     /"ubq\.browser\.command" in package\.json \(node app\/quiet2\.js\) ended with exit code 0\./,
   )
+  // The command that did not fail is stopped too.
+  const left = +readFileSync(join(p.dir, 'second.pid'), 'utf8')
+  assert.notEqual(left, second)
+  for (let i = 0; i < 50 && alive(left); i++) spawnSync('node', ['-e', 'setTimeout(() => {}, 100)'])
+  assert.equal(alive(left), false)
 
   p.configure({ browser: { url: `http://localhost:${port}`, command: 'node app/absent.js' } })
   const bad = p.ubq('served.test.ts')
