@@ -63,9 +63,11 @@ A setup is a way to tell the agent about ubq, for ubq projects only:
 | turns, cost, time | From the result of `claude -p`. |
 
 A second table has one line for each test tool, agent, and setup:
-the share of runs that solved the task, the count of false greens,
-the mutation score, and the cost. `results/<time>.json` has each row,
-with the versions of Node and vitest.
+the count of runs that a limit or an error stopped (the budget, the
+time limit, no result), the share of runs that solved the task, the
+count of false greens, the mutation score, and the cost. A stopped
+run is not a result of the agent. `results/<time>.json` has each row
+with its tokens, and the versions of Node, vitest, and Claude Code.
 
 ## Tasks
 

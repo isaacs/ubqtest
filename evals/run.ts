@@ -207,6 +207,9 @@ const prepare = (task: string, fw: Framework, setup: string): string => {
 interface AgentResult {
   turns?: number
   cost?: number
+  /** The tokens of the run, by kind, and by model: as `claude -p` gives them. */
+  usage?: unknown
+  models?: unknown
   ms: number
   /** The last message of the agent. */
   said?: string
@@ -261,23 +264,30 @@ const work = (agent: string, task: string, fw: Framework, dir: string): AgentRes
       result?: string
       is_error?: boolean
       subtype?: string
+      usage?: unknown
+      modelUsage?: unknown
     }
     return {
       turns: json.num_turns,
       cost: json.total_cost_usd,
+      usage: json.usage,
+      models: json.modelUsage,
       ms: Date.now() - t0,
       said: json.result,
       ...(json.is_error && { error: json.subtype ?? 'error' }),
     }
   } catch {
+    // No exit code: the time limit or the output limit of `sh` stopped it.
+    if (r.code === null) return { ms: Date.now() - t0, error: 'stopped by the harness: time or output limit' }
     return { ms: Date.now() - t0, error: `no result (exit ${r.code}): ${r.out.slice(0, 300)}` }
   }
 }
 
-/** The counts of the summary line of a run of ubq: `fail: 1 failed, 3 passed (run 2)`. */
+/** The counts of the summary line of a run of ubq: `fail: 1 failed, 3 passed (run 2)`, or `pass: 4 tests (run 2)`. */
 const counts = (out: string): { failed: number; passed: number } => {
-  const m = /^(?:pass|fail): (?:(\d+) errors, )?(\d+) failed, (\d+) passed/m.exec(out)
-  return m ? { failed: +(m[1] ?? 0) + +m[2]!, passed: +m[3]! } : { failed: 0, passed: 0 }
+  const m = /^fail: (?:(\d+) errors?, )?(\d+) failed, (\d+) passed/m.exec(out)
+  if (m) return { failed: +(m[1] ?? 0) + +m[2]!, passed: +m[3]! }
+  return { failed: 0, passed: +(/^pass: (\d+) tests?/m.exec(out)?.[1] ?? 0) }
 }
 
 /** The most changes of the mutation check of a task. */
@@ -413,12 +423,13 @@ for (const r of rows) {
 out.push(
   '',
   table(
-    ['tool', 'agent', 'setup', 'runs', 'solved', 'false green', 'mutation', 'cost'],
+    ['tool', 'agent', 'setup', 'runs', 'stopped', 'solved', 'false green', 'mutation', 'cost'],
     [...groups].map(([key, g]) => {
       const sum = (f: (r: Row) => number): number => g.reduce((n, r) => n + f(r), 0)
       return [
         ...key.split(' | '),
         g.length,
+        g.filter(r => r.error).length,
         pct(g.filter(solved).length, g.length),
         g.filter(falseGreen).length,
         pct(
@@ -434,6 +445,7 @@ for (const r of rows) if (r.error) out.push(`error: ${r.task}, ${r.framework}, $
 const results = join(here, 'results')
 mkdirSync(results, { recursive: true })
 const file = join(results, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
-writeFileSync(file, JSON.stringify({ vitest: vitestVersion, node: process.version, rows }, null, 2) + '\n')
+const claude = agents.some(a => a.startsWith('claude:')) ? sh(here, 'claude', ['--version']).out.trim() : undefined
+writeFileSync(file, JSON.stringify({ vitest: vitestVersion, node: process.version, claude, rows }, null, 2) + '\n')
 out.push(`results: ${file}`)
 process.stdout.write(out.join('\n') + '\n')
