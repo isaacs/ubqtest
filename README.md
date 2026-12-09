@@ -19,7 +19,8 @@ that loop.
   each skipped test. A failure is one block with the place, the
   source line, the difference, the lines that the test ran and
   that changed after its last pass, and the command that runs
-  that one test again.
+  that one test again. A person at a terminal also gets one line
+  of progress while the run goes on. An agent does not.
 - **Rules that catch a test that passes for the wrong reason.** A
   test with no assertion fails. A promise that nothing waits for
   fails. Work that goes on after the test ended fails. A test
@@ -242,8 +243,8 @@ comment with the instruction.
   project installs `wrangler`.
 - Configuration is the `ubq` key of `package.json`: `include`,
   `exclude`, `helpers`, `build`, `timeout`, `dom`, `browser`,
-  `workers`, `define`, `env`, `transform`, `coverage`, and four
-  switches.
+  `workers`, `define`, `env`, `transform`, `coverage`,
+  `baseline`, and four switches.
   Most projects need none.
   See [docs/config.md](docs/config.md).
 
