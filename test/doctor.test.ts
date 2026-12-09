@@ -315,8 +315,14 @@ test('doctor: a folder with no package.json, a browser test, a Workers project, 
   )
   assert.equal(
     find(doctor(), 'FIX  a test file imports'),
-    "FIX  a test file imports 'ubqtest/browser', and the project does not have playwright-core. Run: npm install --save-dev playwright-core, then: npx ubq browser install",
+    "FIX  a test file imports browser from 'ubqtest/browser', and the project does not have playwright-core. Run: npm install --save-dev playwright-core, then: npx ubq browser install",
   )
+  // A test that reads only the address of the server needs no driver.
+  writeFileSync(
+    join(p.dir, 'page.test.ts'),
+    "import { test } from 'ubqtest'\nimport { baseURL } from 'ubqtest/browser'\ntest('a', () => void baseURL)\n",
+  )
+  assert.equal(find(doctor(), 'FIX  a test file imports'), undefined)
   rmSync(join(p.dir, 'page.test.ts'))
 
   // More than one wrangler config, and no vitest config: one entry for each, a folder first.

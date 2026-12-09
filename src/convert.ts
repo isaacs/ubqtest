@@ -332,7 +332,7 @@ const TODO = {
     "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(), the request is page.request, and baseURL is an export of 'ubqtest/browser'. For a fixture of the project, call a function in the test.",
   pageHook:
     "A hook of ubq gets no page. Make a function that opens the page, and call it in each test: const open = async () => { const page = await browser(); await page.goto('/'); return page }. The page closes when its test ends.",
-  step: 'ubq has no steps. Put the code of the step in the test, with the name of the step in a comment.',
+  step: 'ubq has no steps. Put the code of the step in the test, with the name of the step in a comment. The command does that for a step that is a statement and has no return.',
   use: 'ubq has no test.use. browser(options) takes the options of a context, such as viewport and locale: const page = await browser({ locale: \'fr-FR\' }). The address of the pages is "browser": { "url": ... } in the ubq configuration.',
   skipIn:
     "This call skips the test while it runs. Use the option of test(): test(name, { skip: condition && 'the reason' }, fn).",
@@ -2277,6 +2277,42 @@ export const convertSource = (
   }
 
   // --- The rules ---
+  /** Each node of a function body that is not in a function in it. */
+  const ownNodes = (body: Node): Node[] => {
+    const found: Node[] = []
+    const walk = (n: Node): void => {
+      found.push(n)
+      if (!FUNCTION.has(n.type) && n.type !== 'FunctionDeclaration') for (const child of children(n)) walk(child)
+    }
+    for (const child of children(body)) walk(child)
+    return found
+  }
+  /**
+   * Playwright: `test.skip(condition, 'reason')` as a statement. In a
+   * test, it is `if (condition) skip('reason')` with the `skip` of the
+   * test. Out of a test, a hook does that for each test.
+   */
+  const skipCall = (n: Node): boolean => {
+    const callee = n.type === 'CallExpression' ? (n.callee as Node) : undefined
+    const args = (n.arguments ?? []) as Node[]
+    return (
+      callee?.type === 'MemberExpression' &&
+      roleOf(callee.object as Node) === 'test' &&
+      /^(skip|fixme)$/.test(String(nameOf(callee.property as Node))) &&
+      !callee.computed &&
+      args.length === 2 &&
+      // A text is the name of a test: test.skip('name', fn).
+      typeof args[0]!.value !== 'string' &&
+      args[0]!.type !== 'TemplateLiteral' &&
+      !args.some(a => a.type === 'SpreadElement' || FUNCTION.has(a.type))
+    )
+  }
+  /** True if the test function has such a statement, and gets `skip`. */
+  const wantsSkip = (fn: Node): boolean =>
+    !declares('skip') &&
+    ownNodes(fn.body as Node).some(n => n.type === 'ExpressionStatement' && skipCall(n.expression as Node))
+  /** The test functions whose parameters the command made again. */
+  const fixed = new Set<Node>()
   /**
    * Playwright: test(name, async ({ page }) => {}). The page is a
    * call of `browser()` now, at the start of the test. The context
@@ -2331,7 +2367,8 @@ export const convertSource = (
       }
     }
     const span = paramSpan(fn)!
-    replace(span[0], span[1], '()')
+    replace(span[0], span[1], wantsSkip(fn) ? '({ skip })' : '()')
+    fixed.add(fn)
     changes++
   }
 
@@ -2852,6 +2889,70 @@ export const convertSource = (
         return args
       }
       const name = args[0]?.type === 'Literal' || args[0]?.type === 'TemplateLiteral'
+      const parent = path.at(-2)
+      const statement = parent?.type === 'ExpressionStatement' ? parent : undefined
+      if (owner === 'test' && statement && skipCall(node) && !declares('skip')) {
+        const at = path.findLastIndex(n => FUNCTION.has(n.type) || n.type === 'FunctionDeclaration')
+        const fn = at < 0 ? undefined : path[at]!
+        const outer = fn && path[at - 1]
+        const call = outer?.type === 'CallExpression' ? (outer.callee as Node) : undefined
+        const condition = text(args[0]!)
+        const reason = text(args[1]!)
+        // The function of a test: test(name, fn), test.only(name, fn).
+        const ofTest =
+          call &&
+          (roleOf(call) === 'test' || (call.type === 'MemberExpression' && roleOf(call.object as Node) === 'test')) &&
+          !group(call) &&
+          !HOOKS.has(String(nameOf(call.property as Node | undefined)))
+        const empty = fn && /\(\s*\)/.exec(source.slice(fn.start, (fn.body as Node).start))
+        if (fn && ofTest && (fixed.has(fn) || (!(fn.params as Node[]).length && empty))) {
+          if (!fixed.has(fn)) {
+            replace(fn.start + empty!.index, fn.start + empty!.index + empty![0].length, '({ skip })')
+            fixed.add(fn)
+          }
+          replace(node.start, node.end, `if (${condition}) skip(${reason})`)
+          changes++
+          return []
+        }
+        // At the top of the file, or of a group: for each test there.
+        const top = path.at(-3)
+        const block = top?.type === 'BlockStatement' ? path.at(-5) : undefined
+        if (top?.type === 'Program' || (block?.type === 'CallExpression' && group(block.callee as Node))) {
+          const indent = indentAt(statement.start)
+          // The form of the statements of the file.
+          const end = /;\s*$/m.test(source) ? ';' : ''
+          replace(
+            node.start,
+            node.end,
+            `beforeEach(({ skip }) => {\n${indent}  if (${condition}) skip(${reason})${end}\n${indent}})`,
+          )
+          used.add('beforeEach')
+          changes++
+          return []
+        }
+      }
+      const stepFn = method === 'step' && owner === 'test' && args.length === 2 ? args[1]! : undefined
+      const awaited = parent?.type === 'AwaitExpression' ? path.at(-3) : undefined
+      const whole = awaited?.type === 'ExpressionStatement' ? awaited : !stepFn?.async ? statement : undefined
+      // A step that is a statement: its code, in a block, with the
+      // name in a comment.
+      if (
+        stepFn &&
+        whole &&
+        name &&
+        FUNCTION.has(stepFn.type) &&
+        !(stepFn.params as Node[]).length &&
+        (stepFn.body as Node).type === 'BlockStatement' &&
+        !/[\n\r]/.test(text(args[0]!)) &&
+        !ownNodes(stepFn.body as Node).some(n => n.type === 'ReturnStatement' || n.type === 'ThisExpression')
+      ) {
+        const body = stepFn.body as Node
+        const title = args[0]!.type === 'Literal' ? String(args[0]!.value) : text(args[0]!)
+        replace(whole.start, body.start, `// ${title}\n${indentAt(whole.start)}`)
+        replace(body.end, whole.end, '')
+        changes++
+        return body.body as Node[]
+      }
       const hint =
         owner !== 'test'
           ? undefined

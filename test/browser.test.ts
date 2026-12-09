@@ -198,14 +198,18 @@ test('address', async () => {
   for (let i = 0; i < 50 && alive(second); i++) spawnSync('node', ['-e', 'setTimeout(() => {}, 100)'])
   assert.equal(alive(second), false)
   p.configure({ browser: { url: `http://localhost:${port}`, command: ['node app/second.js', 'node app/quiet2.js'] } })
-  writeFileSync(join(p.dir, 'app/quiet2.js'), '')
+  // This command ends after the other one started.
+  rmSync(join(p.dir, 'second.pid'))
+  writeFileSync(
+    join(p.dir, 'app/quiet2.js'),
+    "import { existsSync, readFileSync } from 'node:fs'\nconst check = () => (existsSync('second.pid') && readFileSync('second.pid', 'utf8') ? process.exit(0) : setTimeout(check, 20))\ncheck()\n",
+  )
   assert.match(
     p.ubq('served.test.ts').err,
     /"ubq\.browser\.command" in package\.json \(node app\/quiet2\.js\) ended with exit code 0\./,
   )
   // The command that did not fail is stopped too.
   const left = +readFileSync(join(p.dir, 'second.pid'), 'utf8')
-  assert.notEqual(left, second)
   for (let i = 0; i < 50 && alive(left); i++) spawnSync('node', ['-e', 'setTimeout(() => {}, 100)'])
   assert.equal(alive(left), false)
 

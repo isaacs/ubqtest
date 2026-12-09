@@ -1359,10 +1359,17 @@ Things to check by hand:
 - **Tests run one at a time in a file**, and each test has a new
   context. Test files run at the same time, as the workers of
   Playwright do, but for `"parallel": false`.
-- **`test.step`, `test.setTimeout`, `test.slow`, and a
-  `test.skip(condition, reason)` in a test** have a TODO. A step is
-  code of the test with a comment. The time limit and the skip
-  are options of `test`.
+- **`test.step`.** A step that is a statement becomes its code
+  in a block, with the name of the step in a comment. A step
+  whose value the test uses, or with a `return`, has a TODO.
+- **`test.skip(condition, reason)`.** In a test it becomes `if
+  (condition) skip(reason)`, with the `skip` of the test:
+  `test(name, async ({ skip }) => { ... })`. At the top of a file
+  or of a group it becomes a hook: `beforeEach(({ skip }) => { if
+  (condition) skip(reason) })`. With no reason, or in a hook, it
+  has a TODO.
+- **`test.setTimeout` and `test.slow`** have a TODO. The time
+  limit is an option of `test`.
 - **Many files with one `test.extend`.** Write the result of
   `test.extend` again by hand, as a function with the same name
   that calls `test` of ubq. Then the test files do not change.

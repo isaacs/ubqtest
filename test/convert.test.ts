@@ -2541,7 +2541,7 @@ test.describe.parallel('at the same time', () => {
     [r?.framework, r?.todos.length, r?.code.join('\n')],
     [
       'playwright',
-      16,
+      14,
       `import { assert, describe, test } from 'ubqtest';
 import { browser } from 'ubqtest/browser';
 import type { Page } from 'playwright-core';
@@ -2641,19 +2641,16 @@ describe('the counter', () => {
     const page = await browser();
   });
 
-  test('steps', async () => {
+  test('steps', async ({ skip }) => {
     const page = await browser();
-    // TODO(ubq): This call skips the test while it runs. Use the option of
-    // test(): test(name, { skip: condition && 'the reason' }, fn).
-    test.skip(process.platform === 'win32', 'no links');
+    if (process.platform === 'win32') skip('no links');
     // TODO(ubq): Use the option of test(): test(name, { timeout: ms },
     // fn).
     test.setTimeout(60_000);
-    // TODO(ubq): ubq has no steps. Put the code of the step in the test,
-    // with the name of the step in a comment.
-    await test.step('open', async () => {
+    // open
+    {
       await page.goto('/');
-    });
+    }
   });
 });
 
@@ -5981,4 +5978,124 @@ test('a', async ({ baseURL }) => {
 })
 `)
   assert.equal(only?.code[1], "import { baseURL } from 'ubqtest/browser'")
+})
+
+test('Playwright Test: a step that is a statement, and a skip with a condition', () => {
+  const r = convert(`import { expect, test } from '@playwright/test';
+
+test.skip(process.env.X === 'a', 'not in a');
+
+test('steps', async ({ page }) => {
+  test.skip(page.url() === 'x', 'no x');
+  await test.step('open the page', async () => {
+    await page.goto('/');
+    expect(await page.title()).toBe('t');
+  });
+  const v = await test.step('value', async () => 1);
+  await test.step('returns', async () => {
+    return 1;
+  });
+  test.step('sync', () => {
+    expect(v).toBe(1);
+  });
+  test.step('not awaited', async () => {
+    expect(v).toBe(1);
+  });
+  await test.step(\`a \${v}\`, async function () {
+    expect(v).toBe(1);
+  });
+  await test.step('with a parameter', async step => {
+    expect(step).toBe(1);
+  });
+});
+
+test('no fixture', () => {
+  test.skip(!process.env.Y, \`no \${1}\`);
+  expect(1).toBe(1);
+});
+
+test.describe('g', () => {
+  test.fixme(process.env.Z === '1', 'broken');
+  test('in group', async ({ baseURL }) => {
+    if (baseURL) test.skip(true, 'never');
+    expect(1).toBe(1);
+  });
+  test('other fixture', async ({ browserName }) => {
+    test.skip(browserName === 'x', 'no x');
+  });
+});
+
+test.beforeEach(() => {
+  test.skip(process.env.Q === '1', 'hook');
+});
+test.skip(process.env.X === 'b');
+`)
+  const code = (r?.code ?? []).filter(line => !/^ *\/\/ (TODO|[a-z'(]+ [a-z]+ [a-zA-Z:().,']+ )/.test(line))
+  assert.deepEqual(code.slice(0, 48), [
+    "import { assert, beforeEach, describe, test } from 'ubqtest';",
+    "import { baseURL, browser } from 'ubqtest/browser';",
+    '',
+    'beforeEach(({ skip }) => {',
+    "  if (process.env.X === 'a') skip('not in a');",
+    '});',
+    '',
+    "test('steps', async ({ skip }) => {",
+    '  const page = await browser();',
+    "  if (page.url() === 'x') skip('no x');",
+    '  // open the page',
+    '  {',
+    "    await page.goto('/');",
+    "    assert.equal(await page.title(), 't');",
+    '  }',
+    "  const v = await test.step('value', async () => 1);",
+    "  await test.step('returns', async () => {",
+    '    return 1;',
+    '  });',
+    '  // sync',
+    '  {',
+    '    assert.equal(v, 1);',
+    '  }',
+    "  test.step('not awaited', async () => {",
+    '    assert.equal(v, 1);',
+    '  });',
+    '  // `a ${v}`',
+    '  {',
+    '    assert.equal(v, 1);',
+    '  }',
+    "  await test.step('with a parameter', async step => {",
+    '    assert.equal(step, 1);',
+    '  });',
+    '});',
+    '',
+    "test('no fixture', ({ skip }) => {",
+    '  if (!process.env.Y) skip(`no ${1}`);',
+    '  assert.equal(1, 1);',
+    '});',
+    '',
+    "describe('g', () => {",
+    '  beforeEach(({ skip }) => {',
+    "    if (process.env.Z === '1') skip('broken');",
+    '  });',
+    "  test('in group', async ({ skip }) => {",
+    "    if (baseURL) if (true) skip('never');",
+    '    assert.equal(1, 1);',
+    '  });',
+  ])
+  // A test with a fixture that stays, a hook, and a skip with no
+  // reason: no change.
+  assert.contains(code, "    test.skip(browserName === 'x', 'no x');")
+  assert.contains(code, "  test.skip(process.env.Q === '1', 'hook');")
+  // A file with its own name skip.
+  const own = convert(`import { test } from '@playwright/test'
+const skip = 1
+test.skip(skip === 1, 'x')
+test('a', () => {
+  test.skip(skip === 1, 'x')
+})
+`)
+  assert.contains(own?.code, "  test.skip(skip === 1, 'x')")
+  assert.equal(own?.code.includes('beforeEach(({ skip }) => {'), false)
+  // A file with no semicolons.
+  const plain = convert("import { test } from '@playwright/test'\ntest.skip(!process.env.A, 'no A')\n")
+  assert.deepEqual(plain?.code.slice(1), ['beforeEach(({ skip }) => {', "  if (!process.env.A) skip('no A')", '})'])
 })

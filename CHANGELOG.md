@@ -34,7 +34,8 @@
   the `browser.url` key, `browser.command` can be a list of
   commands, and the new key `"parallel": false` runs the test
   files one at a time. `ubq convert` changes the `baseURL` and
-  `request` fixtures of Playwright Test.
+  `request` fixtures of Playwright Test, a `test.step` that is a
+  statement, and `test.skip(condition, reason)`.
 - `ubq convert` writes `import.meta.dirname` for `__dirname` in a
   helper file that a converted test imports.
 

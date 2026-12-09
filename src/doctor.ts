@@ -202,7 +202,8 @@ export const doctor = (out: (text: string) => void): number => {
       )
   }
 
-  if (sources.some(source => source.includes('ubqtest/browser'))) {
+  // A file that imports only `baseURL` opens no page.
+  if (sources.some(source => /\{[^}]*\bbrowser\b[^}]*\}[^\n;]*['"]ubqtest\/browser['"]/.test(source))) {
     try {
       createRequire(join(root, 'package.json')).resolve('playwright-core')
       ok(
@@ -210,7 +211,7 @@ export const doctor = (out: (text: string) => void): number => {
       )
     } catch {
       fix(
-        "a test file imports 'ubqtest/browser', and the project does not have playwright-core. Run: npm install --save-dev playwright-core, then: npx ubq browser install",
+        "a test file imports browser from 'ubqtest/browser', and the project does not have playwright-core. Run: npm install --save-dev playwright-core, then: npx ubq browser install",
       )
     }
   }
