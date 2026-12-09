@@ -409,12 +409,15 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
   const pairs = db.prepare('select distinct file, hash from coverage').all() as { file: string; hash: string }[]
   const rowsOf = db.prepare('select tfile, test, ranges from coverage where file = ? and hash = ?')
   const update = db.prepare('update coverage set ranges = ?, hash = ? where tfile = ? and test = ? and file = ?')
+  const drop = db.prepare('delete from coverage where tfile = ? and test = ? and file = ?')
   db.exec('begin')
   for (const { file, hash } of pairs) {
     if (hashNow(file) === hash) continue
-    const rows = (rowsOf.all(file, hash) as { tfile: string; test: string; ranges: string }[]).filter(row =>
-      set.has(row.tfile),
-    )
+    const all = rowsOf.all(file, hash) as { tfile: string; test: string; ranges: string }[]
+    const rows = all.filter(row => set.has(row.tfile))
+    // No run of the tests runs again a file that a person ran by
+    // its path. Its coverage is of content that is gone.
+    for (const row of all) if (!set.has(row.tfile)) drop.run(row.tfile, row.test, file)
     // Only a file that a person ran by its path loaded this file.
     if (!rows.length) continue
     changed.add(file)

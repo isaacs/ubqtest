@@ -474,9 +474,11 @@ ubq mutate --diff       a mutation check of the lines that you changed (below)
 
 `ubq --changed` also runs each test again after a change to the
 dependencies or the `ubq` key in `package.json`, to
-`tsconfig.json`, or to the lock file. It does not see a change to
-a different file that no test loads as code, such as a JSON file
-that a test reads: run those tests by their file.
+`tsconfig.json`, or to the lock file. A JSON file that a test
+file imports counts as code that the test file runs (not on
+Bun). `ubq --changed` does not see a change to a file that a test
+reads with a function, such as `readFileSync`: run those tests by
+their file.
 
 `--diff` is the difference from the last git commit, with files
 that git does not have yet. `--diff=main` is the difference from
@@ -1412,11 +1414,12 @@ limits of older versions:
   Node 26.5 or later. It does not on Node 22, 25, or 26.0.
   An `import` finds it on each version.
 
-On Bun, `ubq` cannot run a CommonJS file of the project: a test
-file with `require('ubqtest')`, or a CommonJS source file that a
-test loads. The cause is a fault in Bun
+On Bun before 1.4.6, `ubq` cannot run a CommonJS file of the
+project: a test file with `require('ubqtest')`, or a CommonJS
+source file that a test loads. The cause is a fault in Bun
 ([oven-sh/bun#50205](https://github.com/oven-sh/bun/issues/50205)).
-Run such a project on Node or Deno.
+Bun 1.4.6 has the fix. With an older Bun, run such a project on
+Node or Deno.
 
 TypeScript runs with no build
 step, so the code must use only syntax that can be erased: no

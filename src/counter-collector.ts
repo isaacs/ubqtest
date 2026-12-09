@@ -120,6 +120,11 @@ export interface Counters {
    * the source file. Returns undefined with no map.
    */
   compiled(path: string, made: string): string | undefined
+  /**
+   * Notes a JSON module of the project that the process loaded. It
+   * has no code to count, and a change to it can change a test.
+   */
+  data?(path: string): void
 }
 
 /**
@@ -372,6 +377,8 @@ export const startCounters = (): Counters | undefined => {
   const built = new Map<string, SourceRegions[]>()
   /** Files that had their first snapshot. */
   const seen = new Set<string>()
+  /** The JSON modules that the process loaded, and the length of each. */
+  const data = new Map<string, number>()
   /** Count of project files that have no counters. */
   let unread = 0
   const shifts = new Map<string, Record<number, number[]>>()
@@ -404,6 +411,8 @@ export const startCounters = (): Counters | undefined => {
         const ranges = flatten([{ ranges: snapshot(regions.get(file)!, counts, all) }])
         if (ranges.length) addCoverage(files, [{ file, ranges }])
       }
+      // A test that ran after the load of a JSON module can use it.
+      for (const [file, length] of data) addCoverage(files, [{ file, ranges: [0, length, 1] }])
       return files
     },
   }
@@ -421,6 +430,14 @@ export const startCounters = (): Counters | undefined => {
     // `node_modules`, or outside the root through a link. In the
     // repository of ubq they are the project.
     wants: path => path.startsWith(root) && !path.includes(modules),
+    data(path) {
+      try {
+        data.set(rel(path), readFileSync(path, 'utf8').length)
+        // ubq: not measured: the runtime read the file before this
+      } catch {
+        // The runtime reports a file that it cannot read.
+      }
+    },
     // ubq: not measured: this module loads before the counters start
     compiled(path, made) {
       const file = rel(path)

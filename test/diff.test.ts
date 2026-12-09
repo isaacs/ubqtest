@@ -139,6 +139,41 @@ test('the coverage of a test file that is gone does not count, also before the n
   assert.deepEqual(p.lines('covers', 'src/shape.ts:9'), ['no test ran src/shape.ts:9'])
 })
 
+test('--changed runs the tests of a test file again after a change to a JSON file that it imports', () => {
+  const p = setup()
+  p.configure({ include: ['pass.ts', 'data.test.ts'] })
+  writeFileSync(join(p.dir, 'data.json'), '{\n  "n": 1\n}\n')
+  writeFileSync(
+    join(p.dir, 'data.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport data from './data.json' with { type: 'json' }\ntest('n', () => assert.equal(data.n, 1))\n",
+  )
+  assert.equal(p.ubq().code, 0)
+  assert.equal(p.ubq('--changed').err, 'ubq: no changes, no new tests, no failed tests\n')
+  assert.deepEqual(p.lines('covers', 'data.json:2'), ['data.test.ts > n', 'data.test.ts (while the file loads)'])
+  writeFileSync(join(p.dir, 'data.json'), '{\n  "n": 2\n}\n')
+  const r = p.ubq('--changed')
+  assert.match(r.out, /^changed: data\.json$/m)
+  // Not the tests of pass.ts.
+  assert.match(r.out, /^fail: 1 failed, 0 passed \(run 2/m)
+  assert.match(r.out, /since run 1, where it passed, these lines that it runs changed: data\.json:2$/m)
+})
+
+test('--changed removes the coverage of a file that a person ran by its path, if the content is gone', () => {
+  const p = setup()
+  writeFileSync(join(p.dir, 'src/only.ts'), 'export const one = (): number => 1\n')
+  writeFileSync(
+    join(p.dir, 'try.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { one } from './src/only.ts'\ntest('t', () => assert.equal(one(), 1))\n",
+  )
+  assert.equal(p.ubq('pass.ts', 'try.ts').code, 0)
+  writeFileSync(join(p.dir, 'src/only.ts'), '// A comment.\nexport const one = (): number => 1\n')
+  const old = 'src/only.ts  changed after the last run of its tests. Run them first: ubq --changed'
+  assert(p.lines('uncovered').includes(old))
+  // No run of the tests runs try.ts again.
+  assert.equal(p.ubq('--changed').err, 'ubq: no changes, no new tests, no failed tests\n')
+  assert(!p.lines('uncovered').includes(old))
+})
+
 test('--diff of uncovered and mutate: only the lines that differ from a git commit', () => {
   const p = setup()
   const git = (...args: string[]) => {

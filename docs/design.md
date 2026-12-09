@@ -283,7 +283,10 @@ Some files change each test, and no test loads them as code: the
 dependencies and the configuration in `package.json`,
 `tsconfig.json`, and the lock file. The store has a hash of them
 for each test file. If one differs, `--changed` runs the test
-file whole. With nothing to run, `--failed` and `--changed` exit
+file whole. A JSON module that a test process loads gets a
+coverage row for all of the file, on Node and Deno: a change to
+it is a change to code that ran. The store has no record of a
+file that a test reads with a function. With nothing to run, `--failed` and `--changed` exit
 with 0: the state is good. A change that no test runs exits with
 2.
 

@@ -17,6 +17,8 @@ export interface Counting {
   ): { source: string; js: boolean; format?: 'commonjs' | 'module' } | undefined
   /** The same for JavaScript that the runtime made from a JSX file, with a source map. */
   compiled?(path: string, made: string): string | undefined
+  /** Notes a JSON module of the project that the process loaded. */
+  data?(path: string): void
 }
 
 const FORMATS = new Set(['module', 'commonjs', 'module-typescript', 'commonjs-typescript'])
@@ -65,11 +67,15 @@ export const withCounters = <T extends Loaded>(
   if (!url.startsWith('file:')) return result
   // With a load hook, Deno 2.9 gives no format for a JSON file
   // that `require` loads, and then reads the file as JavaScript.
-  // ubq: not measured: this module loads before the counters start
-  if (deno && !result.format && url.endsWith('.json')) return { ...result, format: 'json' }
+  const json = deno && !result.format && url.endsWith('.json')
   // A mocked module instance has a query on its URL.
   const path = fileURLToPath(url.replace(/\?.*$/, ''))
   const counters = find(path)
+  if (json || result.format === 'json') {
+    counters?.data?.(path)
+    // ubq: not measured: this module loads before the counters start
+    return json ? { ...result, format: 'json' } : result
+  }
   if (!counters) return result
   if (deno) {
     // Deno gives the JavaScript that it made from TypeScript, with
