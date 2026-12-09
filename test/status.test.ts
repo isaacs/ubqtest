@@ -133,3 +133,21 @@ test('ubq status: runs whose process is gone, in the order of their numbers', ()
   ])
   assert.deepEqual(status(p.dir), ['no run in progress'])
 })
+
+test('the line of progress of a run, for a person at a terminal', async () => {
+  const { statusSink } = await import('../src/status.ts')
+  const lines: string[] = []
+  const sink = statusSink(2, line => void lines.push(line))
+  // A run number that no run of the store has.
+  const run = 1e9 + process.pid
+  sink({ type: 'run-start', run, time: Date.now(), command: ['ubq'] } as never)
+  sink({ type: 'test-end', id: 'a.test.ts > a', status: 'pass', ms: 1, asserts: 1 })
+  sink({ type: 'exit', file: 'a.test.ts' } as never)
+  await new Promise(done => setTimeout(done, 400))
+  // A write to stdout removes the line. The next text shows it again.
+  sink.clear()
+  sink({ type: 'run-end' } as never)
+  assert.equal(lines[0], 'ubq: 0 of 2 files ended: 0 failed, 0 passed, 0 s')
+  assert(lines.includes('ubq: 1 of 2 files ended: 0 failed, 1 passed, 0 s'))
+  assert.deepEqual(lines.slice(-2), ['', ''])
+})

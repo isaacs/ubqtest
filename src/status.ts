@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import type { Sink } from './events.ts'
 import { projectRoot } from './project.ts'
-import { clearTimeout, setTimeout, time } from './real.ts'
+import { clearInterval, clearTimeout, setInterval, setTimeout, time } from './real.ts'
 import { counted } from './counted.ts'
 
 /** The most time between a change and its write. */
@@ -36,9 +36,19 @@ const folder = (): string => join(projectRoot(), '.ubq', 'now')
  * Only for a stored run: its `run-start` has the number of the run.
  * The runner calls `start` when it starts the process of a file:
  * the file sends `file-start` only after its top-level code.
+ *
+ * With `show`, the run also has a line of progress, for a person
+ * at a terminal: `show` gets the text of the line a few times a
+ * second, and an empty text to remove the line. `clear` removes
+ * the line until the next text.
  */
-export const statusSink = (files: number): Sink & { start(file: string): void } => {
+export const statusSink = (
+  files: number,
+  show?: (line: string) => void,
+): Sink & { start(file: string): void; clear(): void } => {
   let now!: Now
+  let drawing: ReturnType<typeof setInterval> | undefined
+  const draw = (): void => show!(`ubq: ${summary(now)}, ${Math.round((time() - now.time) / 1000)} s`)
   let path = ''
   let timer: ReturnType<typeof setTimeout> | undefined
   const save = (): void => {
@@ -66,6 +76,10 @@ export const statusSink = (files: number): Sink & { start(file: string): void } 
       }
       mkdirSync(folder(), { recursive: true })
       path = join(folder(), `${event.run}.json`)
+      if (show) {
+        draw()
+        drawing = setInterval(draw, WRITE_MS).unref()
+      }
       return save()
     }
     switch (event.type) {
@@ -94,6 +108,8 @@ export const statusSink = (files: number): Sink & { start(file: string): void } 
         break
       case 'run-end':
         clearTimeout(timer)
+        clearInterval(drawing)
+        show?.('')
         rmSync(path, { force: true })
         return
       default:
@@ -105,6 +121,9 @@ export const statusSink = (files: number): Sink & { start(file: string): void } 
     start(file: string) {
       now.running[file] = { since: time() }
       later()
+    },
+    clear() {
+      show?.('')
     },
   })
 }
@@ -121,6 +140,14 @@ const alive = (pid: number): boolean => {
 }
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
+
+/** The counts of a run in progress: `3 of 8 files ended: 0 failed, 41 passed`. */
+const summary = (now: Now): string => {
+  const parts = [`${now.fail} failed`, `${now.pass} passed`]
+  if (now.errors) parts.unshift(counted`${now.errors} error|errors`)
+  if (now.skip) parts.push(`${now.skip} skipped`)
+  return `${now.ended} of ${now.files} ${now.files === 1 ? 'file' : 'files'} ended: ${parts.join(', ')}`
+}
 
 /** The status files of the runs in progress, and of runs whose process is gone. */
 const readRuns = (): Now[] => {
@@ -156,10 +183,7 @@ export const status = (out: (line: string) => void): number => {
       continue
     }
     out(`run ${now.run}: ${now.command.join(' ')} (pid ${now.pid}, ${seconds(at - now.time)})`)
-    const parts = [`${now.fail} failed`, `${now.pass} passed`]
-    if (now.errors) parts.unshift(counted`${now.errors} error|errors`)
-    if (now.skip) parts.push(`${now.skip} skipped`)
-    out(`${now.ended} of ${now.files} ${now.files === 1 ? 'file' : 'files'} ended: ${parts.join(', ')}`)
+    out(summary(now))
     for (const file of Object.keys(now.running).sort()) {
       const { since, test } = now.running[file]!
       out(`${file}, ${seconds(at - since)}${test ? `: ${test.id}, ${seconds(at - test.since)}` : ''}`)

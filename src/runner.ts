@@ -38,7 +38,7 @@ import { serverNote, type TestProcess, warmProcess } from './pool.ts'
 import { debugProcess, GRACE_MS, pausedStack, STOPPED, stuckMessage } from './probe.ts'
 import { projectRoot, rel } from './project.ts'
 import { textSink } from './sink-text.ts'
-import { colors } from './color.ts'
+import { colors, person } from './color.ts'
 import { type Checking, ownTypeErrors, TYPES } from './plain.ts'
 import { startBrowserServer } from './browser-server.ts'
 import { OWN_CONFIG, tsOptions } from './tsconfig.ts'
@@ -1158,7 +1158,10 @@ export const run = async (args: string[]): Promise<number> => {
   // The reader of stdout can go away (`ubq | head`). The run goes
   // on, so that the store has its results.
   process.stdout.on('error', () => {})
-  const write = (text: string): void => void process.stdout.write(text)
+  const write = (text: string): void => {
+    started?.clear()
+    process.stdout.write(text)
+  }
   const text = textSink(write)
   const sinks: Sink[] = [
     !baseline
@@ -1182,7 +1185,13 @@ export const run = async (args: string[]): Promise<number> => {
     store = openStore()
     start.run = store.newRun(start)
     stored = store.sink(start.run)
-    started = statusSink(files.length)
+    started = statusSink(
+      files.length,
+      person()
+        ? // ubq: not measured: no test has a terminal
+          line => process.stderr.write(`\r\x1b[K${line.slice(0, (process.stderr.columns || 80) - 1)}`)
+        : undefined,
+    )
     sinks.push(stored, started)
   } catch (error) {
     write(`note: this run is not stored: ${(error as Error).message}\n`)

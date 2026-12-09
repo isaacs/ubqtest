@@ -142,6 +142,14 @@ At a terminal, `FAIL`, `ERROR`, `TYPE`, `SURVIVED`, and `fail` are
 red, and `pass` is cyan. There is no color in a pipe or a file, in
 CI, with `NO_COLOR` set, or with `FORCE_COLOR=0`.
 
+For a person at a terminal, a run shows one line of progress on
+stderr while it runs, and removes the line at its end: `ubq: 3 of
+8 files ended: 0 failed, 41 passed, 2 s`. The line shows only if
+stdout and stderr are terminals, `CI` is not set, and no coding
+agent started the command (ubq reads the variables that the
+agents set, such as `CLAUDECODE`). The output of an agent does
+not have it.
+
 Console output of a test is captured. A failed test shows all of
 it in its failure block. The `console` of a test file shows also
 when the test passes, in a `LOG` block: a `console.log` in a test

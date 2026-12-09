@@ -96,3 +96,13 @@ test('in CI, with NO_COLOR, or with FORCE_COLOR=0, there is no color', () => {
   // FORCE_COLOR with a different value does not stop the color.
   assert(p.ubq({ FORCE_COLOR: '1' }, 'failures').includes('\x1b['))
 })
+
+test('a person is at the terminal: no agent, not in CI', async () => {
+  const { person } = await import('../src/color.ts')
+  assert.equal(person({}, true), true)
+  assert.equal(person({}, false), false)
+  assert.equal(person({ CI: 'true' }, true), false)
+  assert.equal(person({ TERM: 'dumb' }, true), false)
+  for (const name of ['CLAUDECODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'AI_AGENT'])
+    assert.equal(person({ [name]: '1' }, true), false)
+})

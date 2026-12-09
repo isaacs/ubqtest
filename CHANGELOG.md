@@ -16,6 +16,8 @@
   as a build.
 - `ubq covers` and `ubq uncovered` do not count the coverage of a
   test file that is gone.
+- A person at a terminal gets one line of progress while a run
+  goes on. An agent, a pipe, and CI do not get it.
 - Coverage on Bun: a file with a `const` type parameter in an
   interface or in a type gets counters, and a child process that a
   test starts with a new environment has coverage.

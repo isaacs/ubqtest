@@ -346,6 +346,11 @@ and that are different now.
 With `CI` set, stdout is all that a reader has, so the sink
 prints each failure and all captured output. In GitHub Actions,
 each failure is also an annotation. Color is only for a terminal.
+A person at a terminal gets one line of progress on stderr, with
+the counts of `ubq status`. The run removes it at its end. An
+agent does not get it: a pipe is not a terminal, and an agent
+that gives its commands a terminal sets a variable that ubq
+knows.
 
 | Exit code | Meaning |
 | --- | --- |

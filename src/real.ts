@@ -3,6 +3,7 @@
 // a test and the times in a report are real.
 export const setTimeout = globalThis.setTimeout
 export const clearTimeout = globalThis.clearTimeout
+export const setInterval = globalThis.setInterval
 export const clearInterval = globalThis.clearInterval
 export const clearImmediate = globalThis.clearImmediate
 export const setImmediate = globalThis.setImmediate

@@ -2,6 +2,7 @@
 // The `ubq` command: runs tests, and answers questions about stored
 // runs.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { SKILL_DIRS } from './agents.ts'
 import { doctor } from './doctor.ts'
 import { mutate } from './mutate.ts'
 import { testdirPath } from './fixtures.ts'
@@ -44,23 +45,6 @@ import { isBuild, isHelper } from './config.ts'
 import { run, UsageError } from './runner.ts'
 import { openStore, ubqVersion } from './store.ts'
 import { counted } from './counted.ts'
-
-/**
- * For each coding agent: its names for `ubq skill <agent>`, the
- * variables that it sets for the commands that it runs, and its
- * skill folder. The variables are the same list as pnpm.
- */
-const SKILL_DIRS: [names: string[], variables: string[], dir: string][] = [
-  [['claude'], ['CLAUDECODE', 'CLAUDE_CODE'], '.claude/skills'],
-  [['cursor'], ['CURSOR_AGENT'], '.cursor/skills'],
-  [['gemini'], ['GEMINI_CLI'], '.gemini/skills'],
-  [['copilot'], ['COPILOT_AGENT', 'COPILOT_CLI'], '.github/skills'],
-  [
-    ['codex', 'antigravity', 'agents'],
-    ['ANTIGRAVITY_AGENT', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'AI_AGENT'],
-    '.agents/skills',
-  ],
-]
 
 /** A line of code for one runtime or one system. */
 const ELSEWHERE =
