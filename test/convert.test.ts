@@ -6139,3 +6139,28 @@ test.describe('g', () => {
   )
   assert.equal(r?.todos.length, 2)
 })
+
+test('vitest: toHaveLength of a name whose value can be undefined', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+const top = event?.list
+it('a', () => {
+  const spans = event.spans?.filter(Boolean)
+  const all = event.spans.filter(Boolean)
+  expect(spans).toHaveLength(1)
+  expect(all).toHaveLength(1)
+  expect(top).toHaveLength(1)
+  expect(other).toHaveLength(1)
+  {
+    const all = event?.spans
+    expect(all).toHaveLength(2)
+  }
+})
+`)
+  assert.deepEqual(r?.code.filter(line => line.includes('assert')).slice(1), [
+    '  assert.equal(spans?.length, 1)',
+    '  assert.equal(all.length, 1)',
+    '  assert.equal(top?.length, 1)',
+    '  assert.equal(other.length, 1)',
+    '    assert.equal(all?.length, 2)',
+  ])
+})

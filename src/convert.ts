@@ -3869,10 +3869,22 @@ export const convertSource = (
     // `a?.b.length` is a type error if `b` can be undefined too. A
     // property can be optional: `a.b?.length` is correct for each
     // type of `b`, and fails as the old check did if `b` is undefined.
+    // So can a name whose value comes from `a?.b`.
+    const optionalName = (): boolean => {
+      for (let i = path.length - 1; i >= 0; i--) {
+        const body = path[i]!.body
+        for (const statement of Array.isArray(body) ? (body as Node[]) : [])
+          for (const one of statement.type === 'VariableDeclaration' ? (statement.declarations as Node[]) : [])
+            if (nameOf(one.id as Node) === nameOf(subject)) return (one.init as Node | null)?.type === 'ChainExpression'
+      }
+      return false
+    }
     if (
       !not &&
       !promise &&
-      (subject.type === 'ChainExpression' || (method === 'toHaveLength' && subject.type === 'MemberExpression'))
+      (subject.type === 'ChainExpression' ||
+        (method === 'toHaveLength' &&
+          (subject.type === 'MemberExpression' || (subject.type === 'Identifier' && optionalName()))))
     )
       rule = rule.replace('<$0>.', '<$0>?.')
     if (method === 'toEqual' && !not) toEqual++

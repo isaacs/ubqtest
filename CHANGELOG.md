@@ -27,7 +27,8 @@
   `runIf` and `skipIf` with the option `{ timeout: ms }` become
   the `skip` option in the same object.
 - `ubq convert` writes `a.b?.length` for `toHaveLength` of a
-  property: no type error if the property is optional.
+  property, and of a name whose value comes from `x?.y`: no type
+  error if the value can be undefined.
 - `browser({ pageErrors: 'allow' })`: an error that the page
   does not catch does not fail the test.
 - For tests of a server: `baseURL` from `'ubqtest/browser'` is
