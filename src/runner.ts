@@ -592,7 +592,9 @@ export const runFile = async (
       if (!workers) {
         if (process.platform === 'win32') debugProcess(child.pid!)
         else if (!process.versions.deno) child.kill('SIGUSR1')
-        for (let i = 0; i < 20 && !url; i++) await new Promise(r => setTimeout(r, 25))
+        // On a machine with much load, the inspector can take seconds
+        // to start. A runtime with no such inspector waits the full time.
+        for (let i = 0; i < 80 && !url; i++) await new Promise(r => setTimeout(r, 25))
       }
       const frames = url ? await pausedStack(url, child.pid!, projectRoot()) : []
       // With source counters, the columns are those of the changed source.

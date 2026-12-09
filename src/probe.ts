@@ -19,8 +19,11 @@ if (outer) OWN.push(fileURLToPath(outer))
 
 /** Time after the limit of a test before a watchdog acts. */
 export const GRACE_MS = 2000
-/** The longest time to wait for a stack. */
-export const PROBE_MS = 1500
+/**
+ * The longest time to wait for a stack. It takes less than 100 ms on
+ * a machine with no load.
+ */
+export const PROBE_MS = 5000
 
 /** A call frame of a `Debugger.paused` event of the inspector. */
 export interface CallFrame {
