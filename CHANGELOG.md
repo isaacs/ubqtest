@@ -1,5 +1,7 @@
 # Change Log
 
+## 1.5
+
 - `ubq --changed` finds each changed part of a file. Before, two
   changes far apart were one part, and each test that ran code
   between them ran.
