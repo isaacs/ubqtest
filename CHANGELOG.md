@@ -1,5 +1,12 @@
 # Change Log
 
+- `ubq --changed` finds each changed part of a file. Before, two
+  changes far apart were one part, and each test that ran code
+  between them ran.
+- `--baseline` goes with `--failed` and `--changed`.
+- `ubq covers` and `ubq uncovered` do not count the coverage of a
+  test file that is gone.
+
 ## 1.4
 
 - Tests of a server. `baseURL` from `'ubqtest/browser'` is the

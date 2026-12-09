@@ -726,7 +726,7 @@ More run commands:
 
 ```
 ubq --repeat <n> <selection>        run the tests n times, count the failures of each
-ubq --baseline <commit> <selection> show only the failures that the git commit does not have
+ubq --baseline <commit> <selection> show only the failures that the git commit does not have. Also with --failed or --changed
 ubq --max-time <ms> <selection>     stop the run after that time
 ```
 

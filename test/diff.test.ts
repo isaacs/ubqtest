@@ -89,6 +89,27 @@ test('--changed runs only the tests that ran the code that changed', () => {
   assert.deepEqual(p.lines('--changed').slice(-1), ['pass: 5 tests, 1 skipped'])
 })
 
+test('--changed with two changes in a file: not the tests that ran only the code between them', () => {
+  const p = setup()
+  assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')
+  p.edit('r: 1 }', 'r: 2 - 1 }')
+  p.edit('`no shape for ${s}`', "`no shape for ${s}` + ''")
+  // `unknown input` and `kind of s` ran lines 7 to 9 only.
+  assert.deepEqual(p.lines('--changed'), ['changed: src/shape.ts', 'pass: 3 tests, 3 not selected'])
+  // Their coverage has the places of the new content.
+  assert.deepEqual(p.lines('covers', 'src/shape.ts:9'), ['pass.ts > load', 'pass.ts > parse > unknown input'])
+  assert.deepEqual(p.lines('uncovered', 'src/shape.ts'), ['uncovered: none'])
+  assert.deepEqual(p.lines('--changed'), ['ubq: no changes, no new tests, no failed tests'])
+})
+
+test('the coverage of a test file that is gone does not count, also before the next run', () => {
+  const p = setup()
+  assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')
+  assert.deepEqual(p.lines('covers', 'src/shape.ts:9'), ['pass.ts > load', 'pass.ts > parse > unknown input'])
+  rmSync(join(p.dir, 'pass.ts'))
+  assert.deepEqual(p.lines('covers', 'src/shape.ts:9'), ['no test ran src/shape.ts:9'])
+})
+
 test('--diff of uncovered and mutate: only the lines that differ from a git commit', () => {
   const p = setup()
   const git = (...args: string[]) => {

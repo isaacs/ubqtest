@@ -75,8 +75,16 @@ class Source {
 }
 
 /** The coverage rows of a source file, one for each test that ran code in it. */
-const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string; ranges: number[] }[] =>
-  (
+const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string; ranges: number[] }[] => {
+  // The coverage of a test file that is gone is not coverage. The
+  // store has its rows until the next run ends.
+  const there = new Map<string, boolean>()
+  const exists = (tfile: string): boolean => {
+    let is = there.get(tfile)
+    if (is === undefined) there.set(tfile, (is = existsSync(join(projectRoot(), tfile))))
+    return is
+  }
+  return (
     db
       .prepare(
         // The rows of a different environment count if they are of
@@ -86,7 +94,10 @@ const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string
          order by tfile, test`,
       )
       .all(file, file, fileHash(file)) as { tfile: string; test: string; ranges: string }[]
-  ).map(r => ({ ...r, ranges: JSON.parse(r.ranges) as number[] }))
+  )
+    .filter(r => exists(r.tfile))
+    .map(r => ({ ...r, ranges: JSON.parse(r.ranges) as number[] }))
+}
 
 /** The environments with stored coverage of a different content of `file`. That coverage does not count. */
 export const oldEnvs = (db: DatabaseSync, file: string): string[] =>

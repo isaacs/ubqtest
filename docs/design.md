@@ -270,8 +270,8 @@ tests that do not match do not run. The summary counts them.
 each file whose last run had an error.
 
 `--changed` selects tests, not files. For each file that differs
-from its stored content, ubq finds the changed part, and selects
-the tests that ran a range in that part. A test file runs all its
+from its stored content, ubq finds the changed parts, and selects
+the tests that ran a range in one of them. A test file runs all its
 tests if it is new or changed, if the changed code ran while the
 file loaded, or if its coverage is not complete. A test that ran
 none of the changed code takes the same path through the same

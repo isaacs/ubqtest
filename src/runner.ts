@@ -51,7 +51,7 @@ import { shuffle } from './shuffle.ts'
 import { rootSlots, serveSlots } from './slots.ts'
 import { fileHash, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
 import { statusSink } from './status.ts'
-import { withSince } from './since.ts'
+import { lineDiff, withSince } from './since.ts'
 
 /** The one name pattern for test files. */
 const TEST_FILES = '**/*.test.{ts,mts,cts,tsx,js,mjs,cjs,jsx}'
@@ -284,29 +284,60 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
     process.exit(signal === 'SIGINT' ? 130 : 143)
   })
 
-/** The part of a file that changed: its start, and its end in the old and in the new content. */
-type Change = [from: number, oldTo: number, newTo: number]
+/** A part of a file that changed: its start and end in the old content, and in the new content. */
+type Change = [from: number, to: number, newFrom: number, newTo: number]
 
-const changeOf = (old: string, now: string): Change => {
-  const max = Math.min(old.length, now.length)
-  let from = 0
-  while (from < max && old[from] === now[from]) from++
-  let same = 0
-  while (same < max - from && old[old.length - 1 - same] === now[now.length - 1 - same]) same++
-  return [from, old.length - same, now.length - same]
+/** The offset where each line of a text starts, and its end. */
+const lineStarts = (text: string): number[] => {
+  const out = [0]
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) out.push(i + 1)
+  out.push(text.length)
+  return out
 }
 
-/** The ranges of the old content as ranges of the new content. For ranges that did not run the change. */
-const moved = (ranges: number[], [from, oldTo, newTo]: Change): number[] => {
-  const at = (offset: number, end: boolean): number =>
-    offset <= from
-      ? offset
-      : offset >= oldTo
-        ? offset + newTo - oldTo
-        : // ubq: not measured: the code after a range that did not run, ran
-          end
-          ? newTo
-          : from
+/** The parts that differ in two contents of a file, in their order. */
+const changesOf = (old: string, now: string): Change[] => {
+  const [a, b] = [lineStarts(old), lineStarts(now)]
+  return lineDiff(old.split('\n'), now.split('\n')).map(([from, to, newFrom, newTo]): Change => {
+    // The lines that differ, less the text that is the same at
+    // their start and at their end.
+    let [s, e, ns, ne] = [a[from]!, a[to]!, b[newFrom]!, b[newTo]!]
+    while (s < e && ns < ne && old[s] === now[ns]) {
+      s++
+      ns++
+    }
+    while (e > s && ne > ns && old[e - 1] === now[ne - 1]) {
+      e--
+      ne--
+    }
+    return [s, e, ns, ne]
+  })
+}
+
+/** True if a range with a count touches a change. */
+const ranChange = (ranges: number[], changes: Change[]): boolean => {
+  for (const [from, to] of changes) {
+    // New text with nothing removed has no length in the old
+    // content. A range that touches its place counts.
+    const edge = from === to ? 1 : 0
+    for (let i = 0; i < ranges.length; i += 3)
+      if (ranges[i + 2]! > 0 && ranges[i]! < to + edge && ranges[i + 1]! > from - edge) return true
+  }
+  return false
+}
+
+/** The ranges of the old content as ranges of the new content. For ranges that did not run a change. */
+const moved = (ranges: number[], changes: Change[]): number[] => {
+  const at = (offset: number, end: boolean): number => {
+    let shift = 0
+    for (const [from, to, newFrom, newTo] of changes) {
+      if (offset <= from) break
+      // ubq: not measured: the code after a range that did not run, ran
+      if (offset < to) return end ? newTo : newFrom
+      shift = newTo - to
+    }
+    return offset + shift
+  }
   const out: number[] = []
   for (let i = 0; i < ranges.length; i += 3) {
     const start = Math.max(at(ranges[i]!, false), out.at(-2) ?? 0)
@@ -376,20 +407,15 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
     } catch {
       // The file went away.
     }
-    const change = old === undefined || text === undefined ? undefined : changeOf(old, text)
+    const changes = old === undefined || text === undefined ? undefined : changesOf(old, text)
     for (const row of rows) {
       // Coverage that is not complete cannot show that a test did
       // not run the change.
       if (!full.has(row.tfile)) whole.add(row.tfile)
       if (whole.has(row.tfile)) continue
       const ranges = JSON.parse(row.ranges) as number[]
-      let ran = !change
-      // New text with nothing removed has no length in the old
-      // content. A range that touches its place counts.
-      const edge = change && change[0] === change[1] ? 1 : 0
-      for (let i = 0; !ran && i < ranges.length; i += 3)
-        ran = ranges[i + 2]! > 0 && ranges[i]! < change![1] + edge && ranges[i + 1]! > change![0] - edge
-      if (!ran) update.run(JSON.stringify(moved(ranges, change!)), hashNow(file), row.tfile, row.test, file)
+      const ran = !changes || ranChange(ranges, changes)
+      if (!ran) update.run(JSON.stringify(moved(ranges, changes!)), hashNow(file), row.tfile, row.test, file)
       // Code that ran while the test file loaded can change each test.
       else if (!row.test) whole.add(row.tfile)
       else ids.set(row.tfile, (ids.get(row.tfile) ?? new Set()).add(row.test))
@@ -916,8 +942,7 @@ export const run = async (args: string[]): Promise<number> => {
     if (!baselineRef || baselineRef.startsWith('--'))
       throw new UsageError('--baseline needs a git commit, such as: ubq --baseline HEAD')
     selection = selection.toSpliced(base, 2)
-    if (repeat || selection.some(a => a.startsWith('--')))
-      throw new UsageError('--baseline takes files and test IDs, and no other option')
+    if (repeat) throw new UsageError('--baseline does not go with --repeat')
   }
   const flags = selection.filter(a => a.startsWith('--'))
   const rest = selection.filter(a => !a.startsWith('--'))
@@ -1089,7 +1114,8 @@ export const run = async (args: string[]): Promise<number> => {
   // The baseline runs first, so that the text of this run can leave
   // out the failures that the baseline has too.
   let baseline: Baseline | undefined
-  if (baselineRef) baseline = await runBaseline(baselineRef, rest.length ? files.map(f => f.file) : undefined)
+  if (baselineRef)
+    baseline = await runBaseline(baselineRef, rest.length || flags.length ? files.map(f => f.file) : undefined)
 
   const t0 = performance.now()
   const start: RunStart = {

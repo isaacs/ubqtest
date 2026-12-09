@@ -316,14 +316,13 @@ test('--baseline shows only the failures that the commit does not have', () => {
     'ubq: --baseline needs a git commit, and git does not know: nope. Examples: ubq --baseline HEAD, ubq --baseline main\n',
   ])
   assert.deepEqual(err('--baseline'), [4, 'ubq: --baseline needs a git commit, such as: ubq --baseline HEAD\n'])
-  assert.deepEqual(err('--baseline', 'HEAD', '--failed'), [
-    4,
-    'ubq: --baseline takes files and test IDs, and no other option\n',
-  ])
-  assert.deepEqual(err('--baseline', 'HEAD', '--repeat', '2'), [
-    4,
-    'ubq: --baseline takes files and test IDs, and no other option\n',
-  ])
+  assert.deepEqual(err('--baseline', 'HEAD', '--repeat', '2'), [4, 'ubq: --baseline does not go with --repeat\n'])
+  assert.deepEqual(err('--baseline', 'HEAD', '--nope'), [4, 'ubq: unknown option: --nope\n'])
+  // With --failed: the baseline runs the files of the failed tests.
+  assert.match(
+    p.ubq('--baseline', 'HEAD', '--failed').out,
+    /\nbaseline HEAD \(\w+\): 3 new failures, 1 failed in the baseline too, 0 fixed, 2 tests of the baseline did not run\n/,
+  )
 
   // A file error in the commit and in the working tree. With packed
   // refs, the run reads the commit from the file of packed refs.
