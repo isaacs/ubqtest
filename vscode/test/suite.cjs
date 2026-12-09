@@ -66,6 +66,13 @@ exports.run = async () => {
   // The command runs the tests that ran the line of the cursor, and
   // ends when the run ends.
   editor.selection = new vscode.Selection(2, 2, 2, 2)
+  // With no action for the line, the command only shows a message.
+  // The server can give the action some time after it gives the hover.
+  await wait(async () =>
+    (
+      await command('code actions', 'vscode.executeCodeActionProvider', uri, new vscode.Range(2, 2, 2, 2))
+    )?.some(action => action.command?.command === 'ubq.run'),
+  )
   await command('run the tests of the line', 'ubq.runLine')
 
   // The command goes to the test that ran the code of the cursor.
