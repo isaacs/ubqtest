@@ -230,6 +230,15 @@ test('the notes for a config of Playwright Test: the address of the pages, and o
   // Only the address of the server.
   writeFileSync(join(dir, 'playwright.config.ts'), "export default { webServer: { url: 'http://localhost:1' } }")
   assert.match(playwrightNotes(dir, parse, children)[0]!, /"browser": \{"url":"http:\/\/localhost:1"\}$/)
+  // More than one server, and one worker.
+  writeFileSync(
+    join(dir, 'playwright.config.ts'),
+    "export default { workers: 1, use: { baseURL: 'http://localhost:2' }, webServer: [{ command: 'node proxy.js', port: 3 }, { command: 'npm start', url: 'http://localhost:2' }] }",
+  )
+  assert.deepEqual(playwrightNotes(dir, parse, children), [
+    'ubq does not read playwright.config.ts. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": {"url":"http://localhost:2","command":["node proxy.js","npm start"]}',
+    'playwright.config.ts has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false',
+  ])
   // A file that is not code.
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default {')
   assert.deepEqual(playwrightNotes(dir, parse, children), [])

@@ -455,7 +455,7 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
     } catch {
       continue
     }
-    const browser: { url?: string; command?: string } = {}
+    const browser: { url?: string; command?: string | string[] } = {}
     const text = (node: Node | undefined): string | undefined => {
       try {
         const value = node && plain(node)
@@ -466,10 +466,17 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
     }
     /** The address of the server, if the config has no base URL. */
     let server: string | undefined
+    /** True if the config runs the test files one at a time. */
+    let serial = false
     const walk = (node: Node): void => {
       browser.url ??= text(get(node, 'baseURL'))
-      server ??= text(get(get(node, 'webServer'), 'url'))
-      browser.command ??= text(get(get(node, 'webServer'), 'command'))
+      // One server, or a list of servers.
+      const servers = get(node, 'webServer')
+      const list = servers?.type === 'ArrayExpression' ? (servers.elements as Node[]) : [servers]
+      server ??= list.map(one => text(get(one, 'url'))).find(Boolean)
+      const commands = list.map(one => text(get(one, 'command'))).filter(one => one !== undefined)
+      if (commands.length) browser.command ??= commands.length === 1 ? commands[0] : commands
+      serial ||= get(node, 'workers')?.value === 1
       for (const child of children(node)) walk(child)
     }
     walk(program)
@@ -479,6 +486,10 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
         ? `ubq does not read ${file}. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": ${JSON.stringify(browser)}`
         : `ubq does not read ${file}. If the tests load pages from a server, add its address to "ubq" in package.json: "browser": { "url": "http://localhost:3000", "command": "npm run dev" }`,
     )
+    if (serial)
+      notes.push(
+        `${file} has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false`,
+      )
     if (/firefox|webkit|safari/i.test(source))
       notes.push(`${file} names a browser that is not Chromium. ubq runs the tests in Chromium only. Tell the user.`)
   }

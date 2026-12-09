@@ -226,7 +226,9 @@ comment with the instruction.
   Deno child, the test process must be Node.
 - Tests of front-end code run in a real browser, with Playwright
   and Chromium: `import { browser } from 'ubqtest/browser'`. The
-  project installs `playwright-core`.
+  project installs `playwright-core`. For tests of a server, the
+  `browser` key names its address and the commands that start
+  it, and a test reads the address as `baseURL`.
 - Component tests run with the DOM of jsdom or of happy-dom: the
   `dom` key, on Node and Bun. The project installs the package.
   On Node, a `.tsx` test file needs the `transform` key.

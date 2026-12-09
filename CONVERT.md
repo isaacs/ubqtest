@@ -1339,12 +1339,11 @@ Things to check by hand:
   of the page. The `request` fixture of Playwright Test did not.
   A test with only `request` opens a page now: if that costs too
   much time, use `fetch`.
-- **Other fixtures.** A test that gets `browser`,
-  `browserName`, or a fixture that the project made with
-  `test.extend` has a TODO. For a
-  fixture of the project, call a function in the test, with
-  `cleanup()` for its end. For a project with many test files
-  that use one `test.extend`, see "Many files with one
+- **Other fixtures.** A test that gets `browser`, `browserName`,
+  or a fixture that the project made with `test.extend` has a
+  TODO. For a fixture of the project, call a function in the
+  test, with `cleanup()` for its end. For a project with many
+  test files that use one `test.extend`, see "Many files with one
   `test.extend`" below.
 - **`playwright.config`.** ubq does not read it. The command
   prints a note with the `"browser"` key for `baseURL` and
@@ -1354,8 +1353,14 @@ Things to check by hand:
   argument of `browser()`. ubq runs the tests in Chromium only: if
   the config has a project for Firefox or WebKit, tell the user.
   For more than one `webServer`, `"command"` is a list of
-  commands. With `workers: 1`, or with test files that share one
-  server and cannot run at the same time, add `"parallel": false`.
+  commands. With `workers: 1`, the command prints a second note:
+  if the test files share one server and cannot run at the same
+  time, add `"parallel": false`.
+- **Something still open at the end of a file.** Playwright Test
+  ends its workers with a connection or a timer still open. ubq
+  reports a file error: "the tests ended, but the process did not
+  exit", with the kind of thing that is open. Close it in the
+  test or the helper that opened it, with `cleanup()`.
 - **Tests run one at a time in a file**, and each test has a new
   context. Test files run at the same time, as the workers of
   Playwright do, but for `"parallel": false`.

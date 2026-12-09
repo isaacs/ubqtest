@@ -139,7 +139,9 @@ Each test file runs in its own process. The tests of a file run
 one at a time, in the order of the file. Files run at the same
 time, in a random order. A run with a failure prints the seed of
 that order, and `--seed <n>` gives the same order again. A fixed
-order would hide a file that depends on a different file.
+order would hide a file that depends on a different file. The
+`parallel` key with `false` runs the files one at a time, for
+test files that share one server or one database.
 
 The runner starts one more test process at the same time than the
 machine has CPUs, because a test that waits for a timer or a

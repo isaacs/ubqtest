@@ -310,7 +310,8 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 - Tests of a file run one at a time, in the order of the file.
   Test files run in parallel, each in its own process, in a random
   order. A run with a failure prints the seed. `ubq --seed <n>`
-  repeats the order.
+  repeats the order. `"parallel": false` in the `ubq` key runs
+  the files one at a time.
 - `fakeClock` replaces the global timers and `Date`. On Node, it
   also replaces a name that a file imported from `node:timers` or
   `node:timers/promises`. On Bun and Deno, such a name keeps the

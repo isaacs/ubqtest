@@ -59,7 +59,7 @@ needs Bun 1.4 or later.
 
 For code that runs in a browser, the guide has "Tests in a
 browser": `browser()` from `'ubqtest/browser'` gives a Playwright
-`Page`. For a test of a component with the DOM of jsdom or of
+`Page`, and `baseURL` is the address of the server of the tests. For a test of a component with the DOM of jsdom or of
 happy-dom, and with Testing Library, the guide has "Tests with a
 DOM": the `dom` key of the configuration (`npx ubq guide dom`).
 

@@ -1,46 +1,43 @@
 # Change Log
 
-- `assert.eventually(fn, pattern, { timeout: ms })`: a time limit
-  other than 2000 ms. `ubq convert` writes it for `vi.waitFor`
-  and `vi.waitUntil` with a longer limit, and for a check of
-  Playwright with a `timeout` option.
-- `ubq convert` writes a pattern for more matchers of `expect`:
-  `expect.not.stringContaining` and `expect.not.objectContaining`
-  become a function, `stringContaining('')` becomes `any.string`
-  (before, the file did not convert), a whole object in
-  `arrayContaining` becomes a function with `isMatchOnly`, and a
-  function that builds its result from constants with matchers
-  gives a pattern, also through an import. `stringContaining` of
-  a value that is not a literal becomes a function.
-  `arrayContaining` takes a name as an element, and a list that
-  is not an array literal, and a matcher that is its element
-  gets its form (before, `expect.any(Object)` stayed there). A
-  spread `...(c && { ... })` in an
-  expected object is a pattern.
-- `ubq convert` changes `vi.waitFor` with a `toContain` check to
-  `assert.eventually`.
-- `ubq convert` changes `test.each` and `test.skipIf` on a test
-  function that a helper gives as a parameter with the name
-  `test`. Before, the call stayed, and failed in the run.
-- `ubq convert` makes a loop for `it.each(table)` with a table
-  that the file does not show, if the test takes names of a row.
-  `runIf` and `skipIf` with the option `{ timeout: ms }` become
-  the `skip` option in the same object.
-- `ubq convert` writes `a.b?.length` for `toHaveLength` of a
-  property, and of a name whose value comes from `x?.y`: no type
-  error if the value can be undefined.
+- Tests of a server. `baseURL` from `'ubqtest/browser'` is the
+  `browser.url` key. `browser.command` can be a list of commands,
+  for more than one server. The new key `"parallel": false` runs
+  the test files one at a time, for test files that share one
+  server. The request object of a page (`page.request`) does not
+  have the 2000 ms limit of the page.
 - `browser({ pageErrors: 'allow' })`: an error that the page
   does not catch does not fail the test.
-- For tests of a server: `baseURL` from `'ubqtest/browser'` is
-  the `browser.url` key, `browser.command` can be a list of
-  commands, and the new key `"parallel": false` runs the test
-  files one at a time. `ubq convert` changes the `baseURL` and
-  `request` fixtures of Playwright Test, a `test.step` that is a
-  statement, `test.skip(condition, reason)`, and
-  `test.describe.configure({ mode: 'serial' })`. The word
-  "browser" in a comment does not stop the rule for `page`.
-- `ubq convert` writes `import.meta.dirname` for `__dirname` in a
+- `assert.eventually(fn, pattern, { timeout: ms })`: a time limit
+  other than 2000 ms.
+- `ubq convert`, for Playwright Test: the `baseURL` and `request`
+  fixtures, a `test.step` that is a statement,
+  `test.skip(condition, reason)`, `test.describe.configure({
+  mode: 'serial' })`, and a check with a `timeout` option. The
+  note for `playwright.config` names each `webServer` command,
+  and the `parallel` key for `workers: 1`. The word "browser" in
+  a comment does not stop the rule for `page`. The conversion
+  guide has a section for many files with one `test.extend`.
+- `ubq convert` writes a pattern for more matchers of `expect`:
+  `expect.not.stringContaining`, `expect.not.objectContaining`,
+  `stringContaining` of a value that is not a literal, and
+  `stringContaining('')` (before, the file did not convert). In
+  `arrayContaining`: a whole object, a name, a matcher, and a
+  list that is not an array literal. A function or an import
+  that builds its result from values with matchers gives a
+  pattern. A spread `...(c && { ... })` is a pattern.
+- `ubq convert`, for vitest and jest: `vi.waitFor` with a
+  `toContain` check or a longer limit, `test.each` and
+  `test.skipIf` on a test function that a helper gives as a
+  parameter, `it.each(table)` with a table that the file does not
+  show, and `runIf` and `skipIf` with `{ timeout: ms }`.
+- `ubq convert` makes fewer type errors and load errors:
+  `a.b?.length` for `toHaveLength` of a value that can be
+  undefined, and `import.meta.dirname` for `__dirname` in a
   helper file that a converted test imports.
+- The report of a test in a loop that does not return has the
+  line of the loop more often on a machine with much load. `ubq
+  doctor` asks for `playwright-core` only if a test opens a page.
 
 ## 1.3
 
