@@ -1284,6 +1284,8 @@ install`. After the conversion, remove `@playwright/test`.
 | --- | --- |
 | `test(name, async ({ page }) => { ... })` | `test(name, async () => { const page = await browser() ... })` |
 | `async ({ page, context }) =>` | `const page = await browser()`, `const context = page.context()` |
+| `async ({ request }) =>` | `const request = (await browser()).request` (`page.request` in a test with `page`) |
+| `async ({ baseURL }) =>` | `import { baseURL } from 'ubqtest/browser'`: the `browser.url` key |
 | `test.describe(name, fn)`, `test.describe.serial`, `test.describe.parallel` | `describe(name, fn)` |
 | `await expect(locator).toHaveText('a')`, `toHaveText(/a/)` | `await assert.eventually(() => locator.textContent(), 'a')` |
 | `await expect(locator).toHaveText(['a', 'b'])` | `await assert.eventually(() => locator.allTextContents(), ['a', 'b'])` |
@@ -1333,9 +1335,13 @@ Things to check by hand:
   The command puts `const page = await browser()` in each test
   that had `page`. Change that line to `const page = await
   open()`.
-- **Other fixtures.** A test that gets `request`, `browser`,
+- **`request`.** The request object of a page shares the cookies
+  of the page. The `request` fixture of Playwright Test did not.
+  A test with only `request` opens a page now: if that costs too
+  much time, use `fetch`.
+- **Other fixtures.** A test that gets `browser`,
   `browserName`, or a fixture that the project made with
-  `test.extend` has a TODO. For `request`, use `fetch`. For a
+  `test.extend` has a TODO. For a
   fixture of the project, call a function in the test, with
   `cleanup()` for its end. For a project with many test files
   that use one `test.extend`, see "Many files with one
@@ -1347,9 +1353,12 @@ Things to check by hand:
   `viewport` and `locale` of `use` or of `test.use`, are the
   argument of `browser()`. ubq runs the tests in Chromium only: if
   the config has a project for Firefox or WebKit, tell the user.
+  For more than one `webServer`, `"command"` is a list of
+  commands. With `workers: 1`, or with test files that share one
+  server and cannot run at the same time, add `"parallel": false`.
 - **Tests run one at a time in a file**, and each test has a new
   context. Test files run at the same time, as the workers of
-  Playwright do.
+  Playwright do, but for `"parallel": false`.
 - **`test.step`, `test.setTimeout`, `test.slow`, and a
   `test.skip(condition, reason)` in a test** have a TODO. A step is
   code of the test with a comment. The time limit and the skip

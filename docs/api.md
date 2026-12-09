@@ -41,6 +41,7 @@ the order of the alphabet.
     - [Names that `test` does not have](#names-that-test-does-not-have)
   - [`testdir`](#testdir)
 - [`ubqtest/browser`](#ubqtest-browser)
+  - [`baseURL`](#baseurl)
   - [`browser`](#browser)
   - [`BrowserOptions`](#browseroptions)
     - [`BrowserOptions.pageErrors`](#browseroptions-pageerrors)
@@ -801,6 +802,17 @@ const testdir: (files?: Files) => string;
 ## `ubqtest/browser`
 
 Import from `'ubqtest/browser'`.
+
+### `baseURL`
+
+Import from `'ubqtest/browser'`. The `browser.url` key of the
+configuration: the address of the server of the tests. Undefined
+if the configuration has no such key. For a test that sends a
+request to the server: fetch(baseURL + '/api').
+
+```ts
+const baseURL: string | undefined;
+```
 
 ### `browser`
 

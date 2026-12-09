@@ -237,7 +237,7 @@ comment with the instruction.
   project installs `wrangler`.
 - Configuration is the `ubq` key of `package.json`: `include`,
   `exclude`, `helpers`, `build`, `timeout`, `dom`, `browser`,
-  `workers`, `define`, `env`, `transform`, `coverage`, and three
+  `workers`, `define`, `env`, `transform`, `coverage`, and four
   switches.
   Most projects need none.
   See [docs/config.md](docs/config.md).

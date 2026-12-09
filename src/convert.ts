@@ -329,7 +329,7 @@ const TODO = {
   eventually:
     "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
   fixture:
-    "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(). For request, use fetch. For a fixture of the project, call a function in the test.",
+    "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(), the request is page.request, and baseURL is an export of 'ubqtest/browser'. For a fixture of the project, call a function in the test.",
   pageHook:
     "A hook of ubq gets no page. Make a function that opens the page, and call it in each test: const open = async () => { const page = await browser(); await page.goto('/'); return page }. The page closes when its test ends.",
   step: 'ubq has no steps. Put the code of the step in the test, with the name of the step in a comment.',
@@ -725,6 +725,7 @@ export const convertSource = (
   const libraryValues: string[] = []
   /** True if a test of the file gets its page from `browser()`. */
   let usesBrowser = false
+  let usesBaseURL = false
   /** The names of the browsers of the Playwright library in the file: `chromium`. */
   const launchers = new Set<string>()
   /** The imports of `cloudflare:test`, and what becomes of their names. */
@@ -2278,7 +2279,8 @@ export const convertSource = (
   // --- The rules ---
   /**
    * Playwright: test(name, async ({ page }) => {}). The page is a
-   * call of `browser()` now, at the start of the test.
+   * call of `browser()` now, at the start of the test. The context
+   * and the request come from the page. `baseURL` is an import.
    */
   const pageFixtures = (call: Node, fn: Node, path: Node[]): void => {
     const body = fn.body as Node
@@ -2293,30 +2295,37 @@ export const convertSource = (
     if (
       !names ||
       body.type !== 'BlockStatement' ||
-      names.some(([key, value]) => !value || (key !== 'page' && key !== 'context')) ||
+      names.some(([key, value]) => !value || !/^(page|context|request|baseURL)$/.test(key!)) ||
       // A name of the file hides the import.
-      mentions(program, 'browser')
+      (names.some(([key]) => key !== 'baseURL') && mentions(program, 'browser')) ||
+      (local('baseURL') && declares('baseURL'))
     )
       return todo(path, TODO.fixture)
     const lines: string[] = []
     if (local('page')) lines.push(`const ${local('page')} = await browser()`)
-    if (local('context'))
-      lines.push(
-        `const ${local('context')} = ${local('page') ? `${local('page')}.context()` : '(await browser()).context()'}`,
-      )
+    // With no page of the test, the first of these opens one. A
+    // context has the same request object as its page.
+    const page = local('page') ?? '(await browser())'
+    if (local('context')) lines.push(`const ${local('context')} = ${page}.context()`)
+    if (local('request')) lines.push(`const ${local('request')} = ${local('page') ?? local('context') ?? page}.request`)
+    if (local('baseURL')) {
+      usesBaseURL = true
+      if (local('baseURL') !== 'baseURL') lines.push(`const ${local('baseURL')} = baseURL`)
+    }
+    const opens = lines.some(line => line.includes('browser()'))
     const inner = body.body as Node[]
     const indent = inner.length ? indentAt(inner[0]!.start) : `${indentAt(call.start)}  `
     // The form of the statements of the file.
     const end = /;\s*$/m.test(source) ? ';' : ''
+    if (opens) usesBrowser = true
     if (lines.length) {
-      usesBrowser = true
       edits.push({
         start: body.start + 1,
         end: body.start + 1,
         text:
           lines.map(line => `\n${indent}${line}${end}`).join('') + (inner.length ? '' : `\n${indentAt(call.start)}`),
       })
-      if (!fn.async && !madeAsync.has(fn)) {
+      if (opens && !fn.async && !madeAsync.has(fn)) {
         edits.push({ start: fn.start, end: fn.start, text: 'async ' })
         madeAsync.add(fn)
       }
@@ -4762,8 +4771,11 @@ export const convertSource = (
   // The page of a test, and the names of the Playwright library
   // that the file had from `@playwright/test`.
   const more = [
-    usesBrowser &&
-      (commonJs ? "const { browser } = require('ubqtest/browser')" : "import { browser } from 'ubqtest/browser'"),
+    (usesBrowser || usesBaseURL) &&
+      (commonJs ? "const { NAMES } = require('ubqtest/browser')" : "import { NAMES } from 'ubqtest/browser'").replace(
+        'NAMES',
+        [usesBaseURL && 'baseURL', usesBrowser && 'browser'].filter(Boolean).join(', '),
+      ),
     libraryTypes.length && `import type { ${libraryTypes.join(', ')} } from 'playwright-core'`,
     libraryValues.length && `import { ${libraryValues.join(', ')} } from 'playwright-core'`,
   ]

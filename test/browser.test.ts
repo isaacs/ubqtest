@@ -1,6 +1,6 @@
 // `ubqtest/browser`: a page of a real browser, and `assert.eventually`.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -165,6 +165,44 @@ check()`,
   assert.deepEqual([two.last, two.err], ['pass: 6 tests, 1 skipped', ''], two.out)
   assert.equal(existsSync(join(p.dir, 'server.pid')), true)
   assert.equal(stopped(), true)
+
+  // A list of commands, and a test with no page that reads the address.
+  writeFileSync(
+    join(p.dir, 'app/second.js'),
+    "import { writeFileSync } from 'node:fs'\nwriteFileSync('second.pid', String(process.pid))\nsetInterval(() => {}, 1000)\n",
+  )
+  writeFileSync(
+    join(p.dir, 'address.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { baseURL } from 'ubqtest/browser'
+test('address', async () => {
+  assert.equal(baseURL, 'http://localhost:${port}')
+  assert.match(await (await fetch(baseURL + '/b')).text(), /served \\/b/)
+})
+`,
+  )
+  p.configure({ browser: { url: `http://localhost:${port}`, command: ['node app/second.js', 'node app/server.js'] } })
+  const list = p.ubq('address.test.ts')
+  assert.equal(list.last, 'pass: 1 test', list.out + list.err)
+  assert.equal(stopped(), true)
+  const second = +readFileSync(join(p.dir, 'second.pid'), 'utf8')
+  // ubq: not measured: the process of the second command ended
+  const alive = (): boolean => {
+    try {
+      process.kill(second, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  for (let i = 0; i < 50 && alive(); i++) spawnSync('node', ['-e', 'setTimeout(() => {}, 100)'])
+  assert.equal(alive(), false)
+  p.configure({ browser: { url: `http://localhost:${port}`, command: ['node app/second.js', 'node app/quiet2.js'] } })
+  writeFileSync(join(p.dir, 'app/quiet2.js'), '')
+  assert.match(
+    p.ubq('served.test.ts').err,
+    /"ubq\.browser\.command" in package\.json \(node app\/quiet2\.js\) ended with exit code 0\./,
+  )
 
   p.configure({ browser: { url: `http://localhost:${port}`, command: 'node app/absent.js' } })
   const bad = p.ubq('served.test.ts')

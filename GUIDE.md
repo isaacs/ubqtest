@@ -981,9 +981,17 @@ Which page `page.goto('/path')` loads:
   page cannot load TypeScript: build first, or use a server.
 - With `"ubq": { "browser": { "url": "http://localhost:5173" } }`
   in `package.json`: the path at that URL. Add `"command": "npm
-  run dev"` and `ubq` starts the server for a run that has a
-  browser test, if nothing answers at the URL, and stops it after
-  the run. `node <test file>` does not start the server.
+  run dev"` and `ubq` starts the server for a run with a test
+  file that imports `'ubqtest/browser'`, if nothing answers at
+  the URL, and stops it after the run. `"command"` can be a list
+  of commands, for more than one server. `node <test file>` does
+  not start the server.
+- A test with no page reads the URL: `import { baseURL } from
+  'ubqtest/browser'`, then `fetch(baseURL + '/api')`. It is
+  undefined with no `browser.url`. For the request object of
+  Playwright, with its cookies: `(await browser()).request`.
+- If the test files share one server and cannot run at the same
+  time, add `"parallel": false` to the `ubq` key.
 - A full URL always works: `page.goto('https://example.com')`.
 
 A different browser version, or a shared download:
@@ -1261,6 +1269,7 @@ Most projects need none. The keys of the `ubq` key of
 | `bunInspectorCoverage` | `true` records coverage for a plain `bun <test file>`, with places that can be wrong. If the Bun version gives no places, the run says so on stderr. `ubq <test file>` on Bun does not need it. |
 | `dom` | The DOM of jsdom or of happy-dom: `ubq guide dom`. |
 | `browser` | `ubq guide browser`. |
+| `parallel` | `false` runs the test files one at a time: for test files that share one server or one database. |
 | `workers` | `ubq guide workers`. |
 | `define` | Global values that the source reads, as the `define` of vite gives them: `"define": { "__DEBUG__": true }`. |
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |

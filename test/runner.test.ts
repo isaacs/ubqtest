@@ -343,3 +343,27 @@ test('own console', () => {
   )
   assert.equal(plain.stdout, 'true\n')
 })
+
+test('the parallel key: false runs the test files one at a time', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  // Each file fails if a different file runs at the same time.
+  for (const name of ['a', 'b', 'c'])
+    writeFileSync(
+      join(p.dir, `${name}.test.ts`),
+      `import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { assert, test } from 'ubqtest'
+test('alone', async () => {
+  assert.equal(existsSync('lock'), false)
+  writeFileSync('lock', '')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  rmSync('lock')
+})
+`,
+    )
+  p.configure({ parallel: false })
+  const r = p.ubq()
+  assert.equal(r.last, 'pass: 3 tests', r.out)
+  p.configure({ parallel: 1 })
+  assert.match(p.ubq().err, /"ubq\.parallel" in package\.json must be true or false/)
+})

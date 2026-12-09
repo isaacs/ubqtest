@@ -30,6 +30,11 @@
   property: no type error if the property is optional.
 - `browser({ pageErrors: 'allow' })`: an error that the page
   does not catch does not fail the test.
+- For tests of a server: `baseURL` from `'ubqtest/browser'` is
+  the `browser.url` key, `browser.command` can be a list of
+  commands, and the new key `"parallel": false` runs the test
+  files one at a time. `ubq convert` changes the `baseURL` and
+  `request` fixtures of Playwright Test.
 - `ubq convert` writes `import.meta.dirname` for `__dirname` in a
   helper file that a converted test imports.
 

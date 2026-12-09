@@ -21,7 +21,9 @@ export interface Config {
   /** True adds inspector coverage on Bun, with places from a guess. */
   bunInspectorCoverage?: boolean
   /** The server of the pages for `ubqtest/browser`. */
-  browser?: { url: string; command?: string }
+  browser?: { url: string; command?: string | string[] }
+  /** False runs the test files one at a time. */
+  parallel?: boolean
   /** Test files that run in workerd, each group with its wrangler config. */
   workers?: { config: string; include: string[]; vars?: Record<string, unknown> }[]
   /** Global values that the source reads, as the `define` of vite gives them. */
@@ -56,7 +58,7 @@ const browser = (v: unknown): boolean => {
   return (
     typeof url === 'string' &&
     URL.canParse(url) &&
-    (command === undefined || (typeof command === 'string' && !!command)) &&
+    (command === undefined || (typeof command === 'string' && !!command) || globs(command)) &&
     !Object.keys(more).length
   )
 }
@@ -101,8 +103,9 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   bunInspectorCoverage: [v => typeof v === 'boolean', 'true or false'],
   browser: [
     browser,
-    'an object with "url", and "command" if ubq must start the server, such as { "url": "http://localhost:5173", "command": "npm run dev" }',
+    'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), such as { "url": "http://localhost:5173", "command": "npm run dev" }',
   ],
+  parallel: [v => typeof v === 'boolean', 'true or false'],
   workers: [
     workers,
     'a list of objects with "config" and "include", and "vars" for test values, such as [{ "config": "wrangler.jsonc", "include": ["test/**/*.test.ts"] }]',

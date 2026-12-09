@@ -2541,7 +2541,7 @@ test.describe.parallel('at the same time', () => {
     [r?.framework, r?.todos.length, r?.code.join('\n')],
     [
       'playwright',
-      17,
+      16,
       `import { assert, describe, test } from 'ubqtest';
 import { browser } from 'ubqtest/browser';
 import type { Page } from 'playwright-core';
@@ -2623,11 +2623,8 @@ describe('the counter', () => {
     assert.equal(tab.url(), 'about:blank');
   });
 
-  // TODO(ubq): ubq has no fixtures. The page is: const page = await
-  // browser(), from 'ubqtest/browser'. The context is page.context(). For
-  // request, use fetch. For a fixture of the project, call a function in
-  // the test.
-  test('request', async ({ request }) => {
+  test('request', async () => {
+    const request = (await browser()).request;
     assert((await request.get('/api')).ok());
   });
 
@@ -2669,14 +2666,14 @@ describe('in order', () => {
 const helper = async (page: Page) => page.title();
 
 // TODO(ubq): ubq has no fixtures. The page is: const page = await
-// browser(), from 'ubqtest/browser'. The context is page.context(). For
-// request, use fetch. For a fixture of the project, call a function in the
-// test.
+// browser(), from 'ubqtest/browser'. The context is page.context(), the
+// request is page.request, and baseURL is an export of 'ubqtest/browser'.
+// For a fixture of the project, call a function in the test.
 test('a function with no block', async ({ page }) => page.goto('/'));
 // TODO(ubq): ubq has no fixtures. The page is: const page = await
-// browser(), from 'ubqtest/browser'. The context is page.context(). For
-// request, use fetch. For a fixture of the project, call a function in the
-// test.
+// browser(), from 'ubqtest/browser'. The context is page.context(), the
+// request is page.request, and baseURL is an export of 'ubqtest/browser'.
+// For a fixture of the project, call a function in the test.
 test('a second argument', async ({ page }, info) => {
   assert.equal(info.title, 'a second argument');
 });
@@ -2689,8 +2686,9 @@ test('not async', async () => {
 });
 describe('at the same time', () => {
   // TODO(ubq): ubq has no fixtures. The page is: const page = await
-  // browser(), from 'ubqtest/browser'. The context is page.context(). For
-  // request, use fetch. For a fixture of the project, call a function in
+  // browser(), from 'ubqtest/browser'. The context is page.context(), the
+  // request is page.request, and baseURL is an export of
+  // 'ubqtest/browser'. For a fixture of the project, call a function in
   // the test.
   test('other names', async ({ page, ...rest }) => {
     assert(rest);
@@ -2742,9 +2740,9 @@ test('a name of the file', async ({ page }) => {
       `import { assert, test } from 'ubqtest'
 const browser = 1
 // TODO(ubq): ubq has no fixtures. The page is: const page = await
-// browser(), from 'ubqtest/browser'. The context is page.context(). For
-// request, use fetch. For a fixture of the project, call a function in the
-// test.
+// browser(), from 'ubqtest/browser'. The context is page.context(), the
+// request is page.request, and baseURL is an export of 'ubqtest/browser'.
+// For a fixture of the project, call a function in the test.
 test('a name of the file', async ({ page }) => {
   await assert.eventually(() => page.title(), 'x')
 })`,
@@ -5908,4 +5906,79 @@ it('a', () => {
 `)
   assert.equal(r?.code[2], '  assert.matchOnly(v, { frames: any.arrayWith(any.object, /a/) })')
   assert.equal(r?.todos.length, 0)
+})
+
+test('Playwright Test: the baseURL and request fixtures', () => {
+  const r = convert(`import { expect, test } from '@playwright/test';
+
+test('a', async ({ baseURL }) => {
+  const r = await fetch(\`\${baseURL}/x\`);
+  expect(r.status).toBe(200);
+});
+test('b', async ({ request, baseURL: url }) => {
+  const r = await request.get(\`\${url}/x\`);
+  expect(r.status()).toBe(200);
+});
+test('c', async ({ page, request, context }) => {
+  await page.goto('/');
+});
+test('d', async ({ context, request }) => {
+  expect(1).toBe(1);
+});
+test('e', ({ baseURL }) => {
+  expect(baseURL).toBe('x');
+});
+test('f', async ({ browserName }) => {
+  expect(browserName).toBe('x');
+});
+`)
+  const code = (r?.code ?? []).filter(line => !line.startsWith('//'))
+  assert.deepEqual(code, [
+    "import { assert, test } from 'ubqtest';",
+    "import { baseURL, browser } from 'ubqtest/browser';",
+    '',
+    "test('a', async () => {",
+    '  const r = await fetch(`${baseURL}/x`);',
+    '  assert.equal(r.status, 200);',
+    '});',
+    "test('b', async () => {",
+    '  const request = (await browser()).request;',
+    '  const url = baseURL;',
+    '  const r = await request.get(`${url}/x`);',
+    '  assert.equal(r.status(), 200);',
+    '});',
+    "test('c', async () => {",
+    '  const page = await browser();',
+    '  const context = page.context();',
+    '  const request = page.request;',
+    "  await page.goto('/');",
+    '});',
+    "test('d', async () => {",
+    '  const context = (await browser()).context();',
+    '  const request = context.request;',
+    '  assert.equal(1, 1);',
+    '});',
+    // No page: the function stays as it is.
+    "test('e', () => {",
+    "  assert.equal(baseURL, 'x');",
+    '});',
+    "test('f', async ({ browserName }) => {",
+    "  assert.equal(browserName, 'x');",
+    '});',
+  ])
+  assert.equal(r?.todos.length, 1)
+  // A file with its own baseURL, and a file with only baseURL.
+  const own = convert(`import { expect, test } from '@playwright/test'
+const baseURL = 'http://localhost:1'
+test('a', async ({ baseURL }) => {
+  expect(baseURL).toBe('x')
+})
+`)
+  assert.equal(own?.todos.length, 1)
+  const only = convert(`import { expect, test } from '@playwright/test'
+test('a', async ({ baseURL }) => {
+  expect(baseURL).toBe('x')
+})
+`)
+  assert.equal(only?.code[1], "import { baseURL } from 'ubqtest/browser'")
 })

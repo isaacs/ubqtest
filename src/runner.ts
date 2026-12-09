@@ -991,8 +991,7 @@ export const run = async (args: string[]): Promise<number> => {
   if (problem) throw new UsageError(problem)
 
   // The server of the pages, for test files that use the browser.
-  const server = await startBrowserServer(files.map(f => f.file))
-  if (server) {
+  for (const server of await startBrowserServer(files.map(f => f.file))) {
     addGroup(server)
     process.on('exit', () => killGroup(server))
   }
@@ -1170,7 +1169,9 @@ export const run = async (args: string[]): Promise<number> => {
     const queue = [...ordered]
     // One more than the CPUs: a test that waits for a timer or for a
     // child process uses no CPU while it waits.
-    const jobs = Math.min(availableParallelism() + 1, queue.length)
+    // With `"parallel": false`, the test files share something, such
+    // as one server, and run one at a time.
+    const jobs = config().parallel === false ? 1 : Math.min(availableParallelism() + 1, queue.length)
     await Promise.all(
       Array.from({ length: jobs }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {

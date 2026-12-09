@@ -20,6 +20,14 @@ import { current, moreCoverage } from './state.ts'
  */
 const STATIC = 'http://project.localhost/'
 
+/**
+ * Import from `'ubqtest/browser'`. The `browser.url` key of the
+ * configuration: the address of the server of the tests. Undefined
+ * if the configuration has no such key. For a test that sends a
+ * request to the server: fetch(baseURL + '/api').
+ */
+export const baseURL: string | undefined = config().browser?.url
+
 /** The time limit of an action on a page. `assert.eventually` has the same limit. */
 const ACTION_MS = 2000
 
