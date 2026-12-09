@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, test } from 'ubqtest'
-import { project } from './setup.ts'
+import { cli, project } from './setup.ts'
 
 const bun = spawnSync('bun', ['--version']).status === 0
 
@@ -116,3 +116,31 @@ test('the command on bun', () => {
   assert.equal(p.ubq().last, 'pass: 1 test')
   assert.deepEqual(lines(p.ubq('covers', 'lib/cli.ts:7').out), ['test/bun.test.ts > the command on bun'])
 })
+
+test(
+  'with the runner on Bun, a child with a new environment has coverage too',
+  { skip: !bun && 'bun is not installed' },
+  () => {
+    const p = make()
+    writeFileSync(
+      join(p.dir, 'test/env.test.ts'),
+      `import { spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }
+test('a function of Node', () => {
+  assert.equal(spawnSync('node', ['lib/cli.ts'], { env }).status, 2)
+})
+test('a function of Bun', () => {
+  assert.equal(Bun.spawnSync(['node', 'lib/cli.ts'], { env }).exitCode, 2)
+})
+`,
+    )
+    const r = spawnSync('bun', [cli], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, CI: '' } })
+    assert.match(r.stdout, /^pass: 2 tests/m)
+    assert.deepEqual(lines(p.ubq('covers', 'lib/cli.ts:4').out), [
+      'test/env.test.ts > a function of Bun',
+      'test/env.test.ts > a function of Node',
+    ])
+  },
+)

@@ -1114,7 +1114,8 @@ test('the command prints its version', () => {
   killed on Windows, can lose the counts of its last 200 ms.
 - ubq adds a module to `NODE_OPTIONS` and `BUN_OPTIONS` in the
   environment of the test process, so that each child loads it. A
-  child with a new environment gets it too, if the runner is Node.
+  child with a new environment gets it too, if the runner is Node
+  or Bun.
 - An error stack that the child prints has the correct lines. The
   columns can be too large, because the code has counters.
 

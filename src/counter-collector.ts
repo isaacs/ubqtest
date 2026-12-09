@@ -38,9 +38,8 @@ const parse = (): typeof import('./instrument.ts').instrument | undefined => {
         .instrument
       // ubq: not measured: this module loads before the counters start
     } catch {
-      // From the source of ubq, Deno 2.9 cannot load the parser in
-      // a load hook. A file with no cache entry then runs with no
-      // counters. The program must run in each case.
+      // A file with no cache entry then runs with no counters. The
+      // program must run in each case.
       noParser = true
     } finally {
       loadingParser = false
@@ -94,6 +93,16 @@ const parserKeys: [file: string, root: string][] = []
  * get counters from a parser that is not there yet.
  */
 let loadingParser = false
+
+/**
+ * Loads the parser now, on Deno from the source of ubq. Deno 2.9
+ * does not find the packages of the parser after the process has
+ * a resolve hook.
+ */
+export const parserBeforeHooks = (): void => {
+  // ubq: not measured: this module loads before the counters start
+  if (process.versions.deno && INSTRUMENT.endsWith('.ts')) parse()
+}
 
 export interface Counters {
   /** True for a file of the project that can have counters. */

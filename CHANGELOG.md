@@ -16,6 +16,9 @@
   as a build.
 - `ubq covers` and `ubq uncovered` do not count the coverage of a
   test file that is gone.
+- Coverage on Bun: a file with a `const` type parameter in an
+  interface or in a type gets counters, and a child process that a
+  test starts with a new environment has coverage.
 
 ## 1.4
 

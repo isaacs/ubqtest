@@ -66,6 +66,8 @@ const ownLine = (Base: never) =>
     start: number
     value: unknown
     parseMaybeImportAttributes(node: unknown): void
+    tsParseConstModifier: unknown
+    tsParseTypeParameters(parseModifiers: unknown): unknown
   }) {
     parseMaybeImportAttributes(node: unknown): void {
       if (this.value === 'assert' && /[\n\r\u2028\u2029]/.test(this.input.slice(this.lastTokEnd, this.start))) return
@@ -76,6 +78,11 @@ const ownLine = (Base: never) =>
     // `<T extends object>() => ...` in a `.tsx` file, and reports
     // the forms that it does not take.
     reportReservedArrowTypeParam(): void {}
+    // The plugin refuses a `const` type parameter in a method of
+    // an interface or of a type, and in a function type.
+    tsParseTypeParameters(parseModifiers: unknown): unknown {
+      return super.tsParseTypeParameters(parseModifiers ?? this.tsParseConstModifier)
+    }
   }
 const parser = Parser.extend(tsPlugin() as never, ownLine as never)
 // In a `.tsx` or `.jsx` file, `<` can start an element. In a `.ts`
@@ -107,8 +114,8 @@ const noTypes = (source: string): string | undefined => {
  * it. Bun reads JSX in a `.js` file, so such a file gets a second
  * try with the JSX parser.
  *
- * The parser does not know all type syntax: a `const` type
- * parameter in an interface or in a type is an error. A TypeScript
+ * The parser does not know all type syntax: an import type with
+ * attributes is an error. A TypeScript
  * file that the parser refuses gets a second try with its types
  * removed. Each position stays the same, and the tree has no type
  * nodes.

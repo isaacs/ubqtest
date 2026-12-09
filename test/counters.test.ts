@@ -140,6 +140,13 @@ test('a TypeScript file that fails also with its types removed gives the first e
   )
 })
 
+test('a const type parameter parses in each place', async () => {
+  const { parse } = await import('../src/instrument.ts')
+  const source =
+    'interface A {\n  m<const T>(a: T): T\n  new <const T>(a: T): A\n}\ntype B = { m<const T>(a: T): T }\ntype C = <const T>(a: T) => T\nfunction f<const T>(a: T): T {\n  return a\n}\n'
+  assert.equal((parse(source, 'a.ts').body as unknown[]).length, 4)
+})
+
 test('an arrow function with one type parameter parses in a .tsx file', async () => {
   const { parse } = await import('../src/instrument.ts')
   const body = parse('const f = <T extends object>(v: T): T => v\nconst el = <a>{f}</a>\n', 'a.tsx').body as {

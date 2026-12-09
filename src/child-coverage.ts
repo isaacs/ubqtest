@@ -81,18 +81,39 @@ const STARTED = Symbol.for('ubqtest.child')
  * A process can give its child a new environment, with none of the
  * variables of this file. Then the child has no coverage, with no
  * sign. This adds the variables, and the change of `ubq mutate`, to
- * each environment that a spawn function of Node gets. Bun and Deno do not have these functions
- * in this form: there, a child gets the variables only if it gets
- * the environment of its parent.
+ * each environment that a spawn function of Node or of Bun gets.
+ * Deno does not have these functions in a form that a module can
+ * change: there, a child gets the variables only if it gets the
+ * environment of its parent.
  */
 export const patchSpawn = (): void => {
   // The change of `ubq mutate` for the processes that a test starts.
   const MUTANT = 'UBQ_CHILD_MUTANT'
 
   const shared = globalThis as { [PATCHED]?: boolean }
-  if (shared[PATCHED] || process.versions.bun || process.versions.deno) return
+  if (shared[PATCHED] || process.versions.deno) return
   // ubq: not measured: child-preload.ts runs it before counters start
   shared[PATCHED] = true
+  /** The arguments of a spawn function, with the variables in the environment of its options. */
+  const withEnv = (args: unknown[]): unknown[] => {
+    const at = args.findIndex(arg => !!arg && typeof arg === 'object' && !Array.isArray(arg))
+    const options = args[at] as { env?: Env } | undefined
+    if (!process.env[ENV] || !options?.env) return args
+    const env: Env = { ...options.env }
+    env[ENV] ??= process.env[ENV]
+    withPreload(env)
+    if (process.env[MUTANT]) env[MUTANT] ??= process.env[MUTANT]
+    return args.with(at, { ...options, env })
+  }
+  // On Bun, each spawn function of Node ends in one of these two.
+  const bun = (globalThis as { Bun?: Record<string, (...args: unknown[]) => unknown> }).Bun
+  if (bun) {
+    for (const name of ['spawn', 'spawnSync']) {
+      const real = bun[name]!
+      bun[name] = (...args: unknown[]) => real.apply(bun, withEnv(args))
+    }
+    return
+  }
   // spawn, exec, execFile, and fork end in this method.
   const proto = ChildProcess.prototype as unknown as {
     spawn(options: { envPairs?: string[]; file?: string; args?: string[] }): unknown
@@ -124,16 +145,7 @@ export const patchSpawn = (): void => {
       const list = process.env[ENV]
       // spawnSync and execFileSync have the arguments of the program as a list.
       if (list && typeof args[0] === 'string' && Array.isArray(args[1])) args[1] = forDeno(args[0], args[1] as string[])
-      const at = args.findIndex(arg => !!arg && typeof arg === 'object' && !Array.isArray(arg))
-      const options = args[at] as { env?: Env } | undefined
-      if (list && options?.env) {
-        const env: Env = { ...options.env }
-        env[ENV] ??= list
-        withPreload(env)
-        if (process.env[MUTANT]) env[MUTANT] ??= process.env[MUTANT]
-        args[at] = { ...options, env }
-      }
-      return real(...args)
+      return real(...withEnv(args))
     }
   }
   nodeModule.syncBuiltinESMExports()

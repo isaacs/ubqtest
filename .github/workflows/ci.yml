@@ -88,8 +88,7 @@ jobs:
       - name: Test on Bun
         if: matrix.runtime == 'bun'
         run: bun src/cli.ts
-      # Deno runs the built runner. From the source, Deno 2.9 does not
-      # load the parser of the counters.
+      # Deno runs the built runner: one job must run the bundle.
       - name: Test on Deno
         if: matrix.runtime == 'deno'
         run: deno run -A dist/cli.js

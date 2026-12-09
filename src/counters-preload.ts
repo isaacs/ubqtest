@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { announce } from './child-coverage.ts'
 import { setDefines } from './config.ts'
 import { setDom } from './dom.ts'
-import { startCounters } from './counter-collector.ts'
+import { parserBeforeHooks, startCounters } from './counter-collector.ts'
 import { builtin, withCounters } from './load-hook.ts'
 
 const deno = !!process.versions.deno
@@ -46,6 +46,7 @@ const isFile = (url: string): boolean => {
     return false
   }
 }
+parserBeforeHooks()
 registerHooks({
   resolve(specifier, context, next) {
     if (!/^\.\.?(\/|$)/.test(specifier)) return next(specifier, context)
