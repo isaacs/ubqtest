@@ -201,9 +201,9 @@ has no preload, so it uses V8 precise coverage with counts, and
 the store marks the file as `partial`: code that ran before the
 library loaded is not complete. A snapshot of V8 at each test end
 cost 0.43 ms in a real test process, which is why counters are
-the default below the runner. `UBQ_COVERAGE=v8` selects the V8
-collector for a run on Node, and the tests of ubq compare the two
-collectors.
+the default below the runner. `node --import ubqtest/preload`
+starts V8 coverage before a plain program loads, and the tests of
+ubq compare the two collectors with it.
 
 **Bun and Deno.** Bun gives coverage positions in its compiled
 JavaScript, not in the source, and Deno does the same. So both

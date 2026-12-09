@@ -18,6 +18,9 @@
   test file that is gone.
 - A person at a terminal gets one line of progress while a run
   goes on. An agent, a pipe, and CI do not get it.
+- `UBQ_COVERAGE=v8` is gone. A run with it had no load hook, so
+  it did not have each feature of a run. The runner on Node has
+  one collector: source counters.
 - Coverage on Bun: a file with a `const` type parameter in an
   interface or in a type gets counters, and a child process that a
   test starts with a new environment has coverage.

@@ -28,16 +28,7 @@ export const ubqVersion = (): string => {
   return (JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as { version: string }).version
 }
 
-export const RUN_ENV = [
-  'NODE_OPTIONS',
-  'NODE_ENV',
-  'TZ',
-  'LANG',
-  'LC_ALL',
-  'UBQ_COVERAGE',
-  'UBQ_COVERAGE_CHECK',
-  'UBQ_BROWSER',
-]
+export const RUN_ENV = ['NODE_OPTIONS', 'NODE_ENV', 'TZ', 'LANG', 'LC_ALL', 'UBQ_COVERAGE_CHECK', 'UBQ_BROWSER']
 
 /** The option that ubq adds to `NODE_OPTIONS` for a test process. */
 const PRELOAD_OPTION = /(^|\s+)--import \S*[\\/]child-preload\.[jt]s\b/g

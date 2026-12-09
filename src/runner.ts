@@ -24,7 +24,6 @@ import { conditionsEnv, config, domOf, nodeOptions, UsageError } from './config.
 import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
 import { uncoveredRanges } from './query.ts'
-import { startCoverage } from './coverage.ts'
 import {
   EVENT_VERSION,
   type Failure,
@@ -60,12 +59,8 @@ const TEST_FILES = '**/*.test.{ts,mts,cts,tsx,js,mjs,cjs,jsx}'
 const EXT = import.meta.url.endsWith('.ts') ? '.ts' : '.js'
 const BUN_PRELOAD = new URL(`./bun-preload${EXT}`, import.meta.url)
 
-/**
- * On Node, the runner collects coverage with source counters.
- * `UBQ_COVERAGE=v8` goes back to the V8 collector.
- */
-const V8 = process.env.UBQ_COVERAGE === 'v8'
-const NODE_PRELOAD = new URL(`./${V8 ? 'preload' : 'counters-preload'}${EXT}`, import.meta.url)
+/** On Node, the runner collects coverage with source counters. */
+const NODE_PRELOAD = new URL(`./counters-preload${EXT}`, import.meta.url)
 
 /** The arguments that make a test process collect full coverage. */
 export const coverageArgs = (): string[] =>
@@ -645,7 +640,7 @@ export const runFile = async (
       }
       const frames = url ? await pausedStack(url, child.pid!, projectRoot()) : []
       // With source counters, the columns are those of the changed source.
-      const stack = V8 ? frames : frames.map(placeFromCache)
+      const stack = frames.map(placeFromCache)
       // The events and the stderr of a process of the server come
       // through the server. With no stack, the report tells if the
       // server answers.
@@ -1068,7 +1063,7 @@ export const run = async (args: string[]): Promise<number> => {
   } catch (error) {
     throw new UsageError((error as Error).message)
   }
-  if (!lone && !V8 && !existsSync(join(projectRoot(), '.ubq', 'counters')))
+  if (!lone && !existsSync(join(projectRoot(), '.ubq', 'counters')))
     prepareAll(files.map(f => join(projectRoot(), f.file)))
   const checking = config().skipTypecheck
     ? undefined
@@ -1097,7 +1092,6 @@ export const run = async (args: string[]): Promise<number> => {
     nodeModule.enableCompileCache?.(cacheDir)
     // On Bun, the load plugin must exist before the test file loads.
     if (process.versions.bun) await import(BUN_PRELOAD.href)
-    else if (V8) startCoverage(true)
     else await import(NODE_PRELOAD.href)
     process.env.UBQ_FILE = file
     setDom(file)

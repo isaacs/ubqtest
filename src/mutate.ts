@@ -47,8 +47,6 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
     throw new UsageError(
       'ubq mutate needs a source file, a line of one, or --diff: ubq mutate src/a.ts, ubq mutate src/a.ts:12, or ubq mutate --diff',
     )
-  if (process.env.UBQ_COVERAGE === 'v8')
-    throw new UsageError('ubq mutate needs source counters. Remove UBQ_COVERAGE=v8.')
   const { mutants } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
   const root = projectRoot()
   const known = coveredFiles(db)

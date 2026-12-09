@@ -736,7 +736,7 @@ What the store is, and what to expect from it:
 
 A run record has the variables of the environment that can change
 a result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,
-`UBQ_COVERAGE`, `UBQ_COVERAGE_CHECK`, and `UBQ_BROWSER`, and the
+`UBQ_COVERAGE_CHECK`, and `UBQ_BROWSER`, and the
 version of ubq. If they differ from the run before, `ubq failures` and `ubq show` print a line that names them:
 `environment: TZ=UTC. In run 7: TZ not set`.
 

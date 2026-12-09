@@ -226,12 +226,6 @@ test('fails with no change', () => {
     [p.ubq('mutate', 'lib/nope.ts').code, p.ubq('mutate', 'lib/nope.ts').err],
     [4, 'ubq: no test loaded lib/nope.ts. Run the tests first: ubq\n'],
   )
-  const v8 = spawnSync('node', [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mutate', 'lib/a.ts'], {
-    cwd: p.dir,
-    encoding: 'utf8',
-    env: { ...process.env, UBQ_COVERAGE: 'v8' },
-  })
-  assert.deepEqual([v8.status, v8.stderr], [4, 'ubq: ubq mutate needs source counters. Remove UBQ_COVERAGE=v8.\n'])
 })
 
 test('a change that removes a "!", in code that runs while the test file loads', () => {

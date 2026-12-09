@@ -221,10 +221,6 @@ test('a loop that does not return is stopped, with the line of the loop', () => 
   const one = own(['busy.ts'])
   assert.deepEqual([one.code, one.err, one.out.at(-1)], [1, '', 'fail: 1 error, 1 failed, 1 passed'])
   assert(own(['failures']).out.includes('FAIL busy.ts > loops forever'))
-  // The V8 collector, in a test process and in the process of the runner.
-  const v8 = { UBQ_COVERAGE: 'v8' }
-  assert.deepEqual(ubq(['busy.ts', 'pass.ts'], v8).out.slice(2, 4), ['  at busy.ts:5:3', '  > while (true) x += n'])
-  assert.equal(ubq(['pass.ts'], v8).code, 0)
 })
 
 test('processes that a test file leaves behind are stopped', () => {
