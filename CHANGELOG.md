@@ -1,5 +1,7 @@
 # Change Log
 
+## 1.4
+
 - Tests of a server. `baseURL` from `'ubqtest/browser'` is the
   `browser.url` key. `browser.command` can be a list of commands,
   for more than one server. The new key `"parallel": false` runs
