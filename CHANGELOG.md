@@ -3,7 +3,15 @@
 - `ubq --changed` finds each changed part of a file. Before, two
   changes far apart were one part, and each test that ran code
   between them ran.
-- `--baseline` goes with `--failed` and `--changed`.
+- `ubq --changed` runs each test again after a change to the
+  dependencies or the `ubq` key in `package.json`, to
+  `tsconfig.json`, or to the lock file. The store has a new
+  column for this, so the first run starts a new store.
+- `ubq --failed` with no failed test, and `ubq --changed` with no
+  change, exit with 0. Before, with 2.
+- `--baseline` goes with `--failed` and `--changed`. The new
+  `baseline` key names a command that prepares the checkout, such
+  as a build.
 - `ubq covers` and `ubq uncovered` do not count the coverage of a
   test file that is gone.
 

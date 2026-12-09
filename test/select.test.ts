@@ -35,7 +35,7 @@ test('--failed runs the tests that failed in their last run', () => {
   p.set('pass')
   assert.equal(p.ubq('--failed').last, 'pass: 1 test, 2 not selected')
   // Now no test has a failure as its last result.
-  assert.deepEqual([p.ubq('--failed').code, p.ubq('--failed').err], [2, 'ubq: no failed tests\n'])
+  assert.deepEqual([p.ubq('--failed').code, p.ubq('--failed').err], [0, 'ubq: no failed tests\n'])
   assert.equal(p.ubq('--failed', 'flip.ts').code, 4)
   assert.equal(p.ubq('--nope').code, 4)
   rmSync(p.dir, { recursive: true })
@@ -47,7 +47,7 @@ test('--changed runs the test files that loaded a changed file', () => {
   p.set('pass')
   assert.equal(p.ubq('flip.ts', 'pass.ts').last, 'pass: 8 tests, 1 skipped')
   const none = p.ubq('--changed')
-  assert.equal(none.code, 2)
+  assert.equal(none.code, 0)
   assert.match(none.err, /^ubq: no changes, no new tests, no failed tests$/m)
 
   // Only pass.ts loads src/shape.ts.
@@ -58,7 +58,7 @@ test('--changed runs the test files that loaded a changed file', () => {
       '\n',
     ),
   )
-  assert.equal(p.ubq('--changed').code, 2)
+  assert.equal(p.ubq('--changed').code, 0)
 
   // A change to a test file, and a new test file.
   appendFileSync(join(p.dir, 'flip.ts'), '\n// a change\n')
@@ -67,7 +67,7 @@ test('--changed runs the test files that loaded a changed file', () => {
   const both = p.ubq('--changed')
   assert.deepEqual(both.out.split('\n').slice(0, 2), ['changed: flip.ts', 'new: test/new.test.ts'])
   assert.equal(both.last, 'pass: 6 tests')
-  assert.equal(p.ubq('--changed').code, 2)
+  assert.equal(p.ubq('--changed').code, 0)
   assert.equal(p.ubq('--changed', '--failed').code, 4)
   rmSync(p.dir, { recursive: true })
 })
@@ -161,7 +161,7 @@ test('a wrong ubq key in package.json is an error that names the keys', () => {
   }
   assert.deepEqual(err({ testMatch: ['x'] }), [
     4,
-    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, hangRerun, bunInspectorCoverage, browser, parallel, workers, define, transform, env, skipTypecheck, coverage, dom\n',
+    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, env, skipTypecheck, coverage, dom\n',
   ])
   assert.deepEqual(err({ include: 'test' }), [
     4,
@@ -294,7 +294,7 @@ test('at the root of a monorepo with no tests, ubq runs each workspace', () => {
       .split('\n')
       .filter(l => /^(pass|fail|workspaces)/.test(l))
       .join('|'),
-    'fail: 1 failed, 0 passed|workspaces: 1 of 1 failed: packages/b. Run ubq in the folder of a workspace for its tests.',
+    'fail: 1 failed, 0 passed|workspaces: 1 of 3 failed: packages/b. Run ubq in the folder of a workspace for its tests.',
   )
   writeFileSync(
     join(p.dir, 'packages/b/one.test.ts'),

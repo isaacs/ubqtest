@@ -24,6 +24,8 @@ export interface Config {
   browser?: { url: string; command?: string | string[] }
   /** False runs the test files one at a time. */
   parallel?: boolean
+  /** A command that prepares the checkout of `--baseline`, such as a build. */
+  baseline?: string
   /** Test files that run in workerd, each group with its wrangler config. */
   workers?: { config: string; include: string[]; vars?: Record<string, unknown> }[]
   /** Global values that the source reads, as the `define` of vite gives them. */
@@ -106,6 +108,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), such as { "url": "http://localhost:5173", "command": "npm run dev" }',
   ],
   parallel: [v => typeof v === 'boolean', 'true or false'],
+  baseline: [v => typeof v === 'string' && !!v, 'a command, such as "npm run build"'],
   workers: [
     workers,
     'a list of objects with "config" and "include", and "vars" for test values, such as [{ "config": "wrangler.jsonc", "include": ["test/**/*.test.ts"] }]',

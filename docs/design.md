@@ -279,6 +279,14 @@ code, so its result is the same. `--changed` also runs each test
 that failed in its last run, because a test that stopped at a
 failure has no complete coverage.
 
+Some files change each test, and no test loads them as code: the
+dependencies and the configuration in `package.json`,
+`tsconfig.json`, and the lock file. The store has a hash of them
+for each test file. If one differs, `--changed` runs the test
+file whole. With nothing to run, `--failed` and `--changed` exit
+with 0: the state is good. A change that no test runs exits with
+2.
+
 Only the test files that a plain `ubq` runs count for `--failed`,
 `--changed`, and `ubq check`. After `ubq` passes with no file
 changed, no command names an old failure.
@@ -503,3 +511,11 @@ A tool that starts a process for each file cannot be as fast as
   would fail tests that did nothing wrong.
 - **No command that runs each runtime.** A CI matrix runs `ubq`
   on each one, and `ubq merge` joins the coverage.
+- **No repeats of `--repeat` at the same time.** Two processes of
+  one test file at the same time can fail for that reason only: a
+  port, a file. A flaky result from the tool is worse than a slow
+  one.
+- **No list of the tests that only one run of `ubq diff` has.**
+  The store cannot tell a test that is gone from a test that the
+  run did not select. `ubq diff` gives the counts. `ubq review`
+  lists the removed tests, from git.

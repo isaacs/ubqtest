@@ -6,7 +6,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from './sqlite.ts'
-import { UsageError } from './config.ts'
+import { config, UsageError } from './config.ts'
 import { projectRoot } from './project.ts'
 import { stateDir } from './store.ts'
 import { counted } from './counted.ts'
@@ -65,6 +65,16 @@ export const runBaseline = async (ref: string, files: string[] | undefined): Pro
     // The commit has none of the selected files: all the tests are new.
     if (!existsSync(join(root, 'package.json')) || present?.length === 0) return result
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('UBQ_')))
+    // The checkout has only the files of the commit. The command
+    // of the `baseline` key makes the others, such as a build.
+    const prepare = config().baseline
+    if (prepare) {
+      const r = spawnSync(prepare, { cwd: root, env, shell: true, encoding: 'utf8' })
+      if (r.status !== 0)
+        throw new UsageError(
+          `the command of "ubq.baseline" did not work in the checkout of ${ref} (exit code ${r.status}): ${prepare}\n${(r.stdout + r.stderr).trim().split('\n').slice(-12).join('\n')}`,
+        )
+    }
     const [code, stderr] = await new Promise<[number | null, string]>(done => {
       const child = spawn(process.execPath, [CLI, ...(present ?? [])], {
         cwd: root,

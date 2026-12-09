@@ -134,7 +134,9 @@ A test file is also a plain program: `node test/parse.test.ts`,
 the lines of one command.
 
 Exit codes: 0 pass (also if each test skipped), 1 failure, 2 no
-tests matched, 4 wrong command or configuration.
+tests matched, 4 wrong command or configuration. `ubq --failed`
+with no failed test, and `ubq --changed` with no change, exit
+with 0.
 
 ## What a run does
 

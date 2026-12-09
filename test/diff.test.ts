@@ -102,6 +102,35 @@ test('--changed with two changes in a file: not the tests that ran only the code
   assert.deepEqual(p.lines('--changed'), ['ubq: no changes, no new tests, no failed tests'])
 })
 
+test('--changed runs each test again after a change to the dependencies or the configuration', () => {
+  const p = setup()
+  const pkg = (more: object, ubq: object = {}) =>
+    writeFileSync(
+      join(p.dir, 'package.json'),
+      JSON.stringify({ type: 'module', ...more, ubq: { include: ['pass.ts'], ...ubq } }),
+    )
+  const ran = () => p.lines('--changed').filter(line => !line.startsWith('skip '))
+  const none = ['ubq: no changes, no new tests, no failed tests']
+  assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')
+  // Not the scripts, and not a key that only names files.
+  pkg({ scripts: { test: 'ubq' } }, { exclude: ['nope.ts'] })
+  assert.deepEqual(p.lines('--changed'), none)
+  pkg({ devDependencies: { left: '1.0.0' } })
+  assert.deepEqual(ran(), ['changed: package.json', 'pass: 5 tests, 1 skipped'])
+  assert.deepEqual(p.lines('--changed'), none)
+  pkg({ devDependencies: { left: '1.0.0' } }, { timeout: 4000 })
+  assert.deepEqual(ran(), ['changed: package.json', 'pass: 5 tests, 1 skipped'])
+  // A new lock file, and one with a different content.
+  writeFileSync(join(p.dir, 'package-lock.json'), '{}')
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  writeFileSync(join(p.dir, 'package-lock.json'), '{ "lockfileVersion": 3 }')
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  assert.deepEqual(p.lines('--changed'), none)
+  // A project with no package.json.
+  rmSync(join(p.dir, 'package.json'))
+  assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')
+})
+
 test('the coverage of a test file that is gone does not count, also before the next run', () => {
   const p = setup()
   assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')

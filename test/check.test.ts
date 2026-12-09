@@ -91,7 +91,7 @@ test('ubq check: failed tests, file errors, and new test files', () => {
   p.configure({ exclude: ['test/broken.*'] })
   assert.equal(p.ubq('check').last, 'fail: 11 failed tests')
   p.configure({ exclude: ['test/b*'] })
-  assert.equal(p.ubq('--failed').code, 2)
+  assert.equal(p.ubq('--failed').code, 0)
   p.configure()
 
   rmSync(p.file('test/bad.test.ts'))

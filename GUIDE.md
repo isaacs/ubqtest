@@ -100,7 +100,9 @@ fewer than 5 ranges. `ubq uncovered` also exits with 1 if it
 lists code.
 
 Exit codes: 0 pass (also if each test skipped), 1 failure, 2 no
-tests matched, 4 wrong command or configuration.
+tests matched, 4 wrong command or configuration. `ubq --failed`
+with no failed test, and `ubq --changed` with no change, exit
+with 0.
 
 A failure block has the test ID, the message, the location, the
 source line, the difference, and the command that runs the test
@@ -470,6 +472,12 @@ ubq uncovered --diff    lists the code that you changed and that no test runs: w
 ubq mutate --diff       a mutation check of the lines that you changed (below)
 ```
 
+`ubq --changed` also runs each test again after a change to the
+dependencies or the `ubq` key in `package.json`, to
+`tsconfig.json`, or to the lock file. It does not see a change to
+a different file that no test loads as code, such as a JSON file
+that a test reads: run those tests by their file.
+
 `--diff` is the difference from the last git commit, with files
 that git does not have yet. `--diff=main` is the difference from
 a different commit.
@@ -729,6 +737,12 @@ ubq --repeat <n> <selection>        run the tests n times, count the failures of
 ubq --baseline <commit> <selection> show only the failures that the git commit does not have. Also with --failed or --changed
 ubq --max-time <ms> <selection>     stop the run after that time
 ```
+
+The checkout of `--baseline` has only the files of the commit:
+no build output, no `.env`, no submodule. If the tests need such
+files, the `baseline` key names a command that makes them. ubq
+runs it in the checkout before the tests: `"ubq": { "baseline":
+"npm run build" }`. `--baseline` does not go with `--repeat`.
 
 With `--max-time`, each file that runs at that time stops, with
 the processes that its tests started. Files that did not start
@@ -1272,6 +1286,7 @@ Most projects need none. The keys of the `ubq` key of
 | `dom` | The DOM of jsdom or of happy-dom: `ubq guide dom`. |
 | `browser` | `ubq guide browser`. |
 | `parallel` | `false` runs the test files one at a time: for test files that share one server or one database. |
+| `baseline` | A command that `ubq --baseline` runs in its checkout before the tests, such as `"npm run build"`. |
 | `workers` | `ubq guide workers`. |
 | `define` | Global values that the source reads, as the `define` of vite gives them: `"define": { "__DEBUG__": true }`. |
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |

@@ -1,7 +1,7 @@
 // The run store: one SQLite file at `.ubq/runs.db` in the project.
 import { clearTimeout, setTimeout } from './real.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
 import type { Failure, RunStart, Sink, TestId, UbqEvent } from './events.ts'
 import { projectRoot, stateDir } from './project.ts'
@@ -13,7 +13,7 @@ const hash = (algorithm: 'sha1', data: string | Buffer): string =>
 
 export { stateDir }
 
-const SCHEMA_VERSION = 10
+const SCHEMA_VERSION = 11
 const KEEP_RUNS = 50
 const COMMIT_MS = 50
 
@@ -146,7 +146,8 @@ create table test_file (
   tfile text primary key,
   run integer not null,
   coverage text not null,
-  hash text not null
+  hash text not null,
+  inputs text not null
 ) without rowid;
 create index coverage_file on coverage (file);
 create table other_coverage (
@@ -227,6 +228,51 @@ export const fileHash = (file: string): string => {
     return hash('sha1', readFileSync(join(projectRoot(), file)))
   } catch {
     return ''
+  }
+}
+
+const LOCKS = [
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'bun.lock',
+  'bun.lockb',
+  'deno.lock',
+]
+/** The keys of `package.json` that can change the result of a test. */
+const PACKAGE_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'type', 'imports', 'exports']
+/** The keys of the configuration that only name files. */
+const FILE_KEYS = new Set(['include', 'exclude', 'helpers', 'build'])
+
+/**
+ * The files that can change the result of each test, and that no
+ * test loads as code, each with a hash: the dependencies and the
+ * configuration in `package.json` (not the keys that only name
+ * files), `tsconfig.json`, and the lock
+ * file of the project or of the first folder above it with one.
+ * The store has them for each test file, as JSON. `--changed` runs
+ * a test file again if one is different.
+ */
+export const inputs = (): Record<string, string> => {
+  const root = projectRoot()
+  const out: Record<string, string> = {}
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, unknown>
+    const ubq = Object.entries((pkg.ubq as object | undefined) ?? {}).filter(([key]) => !FILE_KEYS.has(key))
+    out['package.json'] = hash('sha1', JSON.stringify([...PACKAGE_KEYS.map(key => pkg[key] ?? null), ubq]))
+  } catch {
+    // No package.json, or one that is not JSON.
+  }
+  const config = fileHash('tsconfig.json')
+  if (config) out['tsconfig.json'] = config
+  for (let dir = root; ; dir = dirname(dir)) {
+    const lock = LOCKS.find(name => existsSync(join(dir, name)))
+    if (lock) {
+      const file = relative(root, join(dir, lock)).replaceAll('\\', '/')
+      out[file] = fileHash(file)
+    }
+    if (lock || dirname(dir) === dir) return out
   }
 }
 
@@ -340,7 +386,10 @@ export const openStore = (): Store => {
         'insert or replace into coverage (tfile, test, file, run, ranges, hash) values (?, ?, ?, ?, ?, ?)',
       )
       const addOutput = db.prepare('insert into output (run, file, test, stream, text) values (?, ?, ?, ?, ?)')
-      const setFile = db.prepare('insert or replace into test_file (tfile, run, coverage, hash) values (?, ?, ?, ?)')
+      const setFile = db.prepare(
+        'insert or replace into test_file (tfile, run, coverage, hash, inputs) values (?, ?, ?, ?, ?)',
+      )
+      let inputsNow: string | undefined
       const addTypeError = db.prepare('insert into type_error (run, error) values (?, ?)')
       const endRun = db.prepare(
         'update run set ms = ?, pass = ?, fail = ?, errors = ?, skip = ?, unselected = ?, code = ? where id = ?',
@@ -423,7 +472,7 @@ export const openStore = (): Store => {
             )
             if (old.length) replacedLoads.set(event.file, old)
             dropTestCov.run(event.file, '')
-            setFile.run(event.file, run, event.coverage, hashOf(event.file))
+            setFile.run(event.file, run, event.coverage, hashOf(event.file), (inputsNow ??= JSON.stringify(inputs())))
             break
           }
           case 'test-start':

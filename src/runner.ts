@@ -49,7 +49,7 @@ import { hangReruns } from './hang.ts'
 import { repeater } from './repeat.ts'
 import { shuffle } from './shuffle.ts'
 import { rootSlots, serveSlots } from './slots.ts'
-import { fileHash, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
+import { fileHash, inputs, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
 import { statusSink } from './status.ts'
 import { lineDiff, withSince } from './since.ts'
 
@@ -372,17 +372,35 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
   // run of all tests does not run it.
   const set = testSet()
   const known = (
-    db.prepare('select tfile, coverage, hash from test_file').all() as {
+    db.prepare('select tfile, coverage, hash, inputs from test_file').all() as {
       tfile: string
       coverage: string
       hash: string
+      inputs: string
     }[]
   ).filter(k => set.has(k.tfile))
+  // The dependencies and the configuration: a change there can
+  // change each test.
+  const inputsNow = inputs()
+  const differs = new Map<string, string[]>()
+  const inputsChanged = (stored: string): string[] => {
+    let names = differs.get(stored)
+    if (!names) {
+      const then = JSON.parse(stored) as Record<string, string>
+      names = [...new Set([...Object.keys(then), ...Object.keys(inputsNow)])].filter(
+        name => then[name] !== inputsNow[name],
+      )
+      differs.set(stored, names)
+    }
+    return names
+  }
   /** Test files whose coverage has all the code that they ran. */
   const full = new Set<string>()
-  for (const { tfile, coverage, hash } of known) {
+  for (const { tfile, coverage, hash, inputs } of known) {
+    const names = inputsChanged(inputs)
+    for (const name of names) changed.add(name)
     if (hashNow(tfile) !== hash) changed.add(tfile)
-    else if (coverage !== 'none') {
+    else if (!names.length && coverage !== 'none') {
       if (coverage === 'full') full.add(tfile)
       continue
     }
@@ -973,7 +991,7 @@ export const run = async (args: string[]): Promise<number> => {
       store.close()
       if (!files.length) {
         process.stderr.write('ubq: no failed tests\n')
-        return 2
+        return 0
       }
     } else {
       const { files: affected, changed, fresh } = selectChanged(store)
@@ -994,7 +1012,9 @@ export const run = async (args: string[]): Promise<number> => {
             ? `ubq: no tests for changes in ${changed.join(', ')}\n`
             : 'ubq: no changes, no new tests, no failed tests\n',
         )
-        return 2
+        // Nothing to do is a good state. A change that no test
+        // runs is not.
+        return changed.length ? 2 : 0
       }
       const list = (files: string[]): string =>
         files.slice(0, 10).join(', ') + (files.length > 10 ? `, and ${files.length - 10} more` : '')

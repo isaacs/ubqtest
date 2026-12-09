@@ -1,6 +1,6 @@
 // Results from more than one run: history, diff, --repeat, and --baseline.
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, test } from 'ubqtest'
 import { shuffle } from '../src/shuffle.ts'
@@ -345,6 +345,20 @@ test('--baseline shows only the failures that the commit does not have', () => {
   const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: p.dir, encoding: 'utf8' }).stdout.trim()
   p.ubq('two.test.ts')
   assert.match(p.ubq('history', 'two.test.ts > square').out, new RegExp(`  ${commit.slice(0, 7)}  fail `))
+
+  // The command of the `baseline` key runs in the checkout, before
+  // its tests.
+  p.configure({ baseline: `node -e "require('fs').writeFileSync('../../../prepared.txt', process.cwd())"` })
+  p.ubq('--baseline', 'HEAD', 'two.test.ts')
+  assert.match(readFileSync(join(p.dir, 'prepared.txt'), 'utf8'), /\.ubq[\\/]baseline[\\/]\w+$/)
+  const stop = 'node -e "console.log(\'no build\'); process.exit(3)"'
+  p.configure({ baseline: stop })
+  const stopped = p.ubq('--baseline', 'HEAD', 'two.test.ts')
+  assert.deepEqual(
+    [stopped.code, stopped.err],
+    [4, `ubq: the command of "ubq.baseline" did not work in the checkout of HEAD (exit code 3): ${stop}\nno build\n`],
+  )
+  p.configure()
 
   // A commit with a wrong config: its run does not work.
   writeFileSync(join(p.dir, 'package.json'), JSON.stringify({ type: 'module', ubq: { nope: 1 } }))

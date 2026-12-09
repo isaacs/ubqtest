@@ -153,6 +153,7 @@ One row for each test file, from its last run.
 | `run` | integer | The last run of the file. |
 | `coverage` | text | `full`: coverage started before the file loaded. `partial`: it started later, so functions that never ran, and the top-level code of modules, are not known. `none`: the runtime has no coverage. |
 | `hash` | text | The content hash of the test file. |
+| `inputs` | text | JSON: a hash for each file that can change the result of each test and that no test loads as code. The names are `package.json` (its dependencies and its configuration), `tsconfig.json`, and the lock file. `ubq --changed` runs the test file again if one is different. |
 
 ## Failures
 
