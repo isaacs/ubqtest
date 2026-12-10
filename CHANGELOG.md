@@ -1,5 +1,7 @@
 # Change Log
 
+## 1.6
+
 - A test file with a fixture at its top level can call `test`
   after an `await` (not on Deno). Before, that was an error.
 - On Bun and Deno, `fakeClock` replaces a timer that a project
