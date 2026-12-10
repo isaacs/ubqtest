@@ -952,7 +952,9 @@ readonly now: number;
 
 #### `FakeClock.restore`
 
-Puts the real timers and clocks back. The end of the test does this too.
+Puts the real timers and clocks back, and drops each timer that
+waits. The end of the test does this too, and then a timer that
+waits fails the test.
 
 ```ts
 restore(): void;

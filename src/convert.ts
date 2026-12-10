@@ -500,7 +500,7 @@ const VI: Record<string, string> = {
   runOnlyPendingTimers: RUN_PENDING_SYNC,
   runOnlyPendingTimersAsync: RUN_PENDING,
   useRealTimers:
-    'Delete this call. The clock of fakeClock() ends when its test ends. To end it before that: clock.restore().',
+    'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails.',
   stubGlobal: "Use stub(globalThis, 'name', value). It puts the old value back when the test ends.",
   stubEnv: "Use env({ NAME: 'value' }). It puts the variable back when the test ends.",
   unstubAllGlobals: 'Delete this call. stub() puts back each value when the test ends.',
@@ -1527,28 +1527,31 @@ export const convertSource = (
   /**
    * `vi.useRealTimers()`, `vi.unstubAllGlobals()`, `vi.unstubAllEnvs()`:
    * the clock of fakeClock(), and each value of stub() and env(),
-   * end when the test ends.
+   * end when the test ends. With `clock`, the name `clock` is a
+   * clock at the call: `vi.useRealTimers()` is `clock.restore()`
+   * there, which also drops each timer that waits.
    */
-  const realTimers = (node: Node): boolean => {
+  const realTimers = (node: Node, clock: boolean): boolean => {
     const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
+    const name = callee?.type === 'MemberExpression' ? String(nameOf(callee.property as Node)) : ''
     return (
       callee?.type === 'MemberExpression' &&
       roleOf(callee.object as Node) === 'vi' &&
-      /^(useRealTimers|unstubAllGlobals|unstubAllEnvs)$/.test(String(nameOf(callee.property as Node)))
+      (name === 'useRealTimers' ? !clock : /^unstubAll(Globals|Envs)$/.test(name))
     )
   }
   /** A function that does nothing but put spies and the timers back. */
-  const restoresOnly = (fn: Node | undefined): boolean => {
+  const restoresOnly = (fn: Node | undefined, clock: boolean): boolean => {
     if (!fn || !FUNCTION.has(fn.type)) return false
     const body = fn.body as Node
-    if (body.type !== 'BlockStatement') return restoresAll(body) || realTimers(body)
+    if (body.type !== 'BlockStatement') return restoresAll(body) || realTimers(body, clock)
     const statements = body.body as unknown as Node[]
     return (
       statements.length > 0 &&
       statements.every(
         statement =>
           statement.type === 'ExpressionStatement' &&
-          (restoresAll(statement.expression as Node) || realTimers(statement.expression as Node)),
+          (restoresAll(statement.expression as Node) || realTimers(statement.expression as Node, clock)),
       )
     )
   }
@@ -2813,7 +2816,7 @@ export const convertSource = (
       return undefined
     }
     if (role === 'hook') {
-      if (restoresOnly(args[0]) && removeStatement(path)) return []
+      if (restoresOnly(args[0], hasClock(path)) && removeStatement(path)) return []
       const restore = restoreCall(args[0])
       if (restore)
         todo(
@@ -3340,7 +3343,7 @@ export const convertSource = (
         if (!removeStatement(path)) todo(path, TODO.restore)
         else if (!(inHook(path) || lastInFunction(path))) todo(path, TODO.restored)
         return []
-      } else if (realTimers(node) && (inHook(path) || lastInFunction(path)) && removeStatement(path)) {
+      } else if (realTimers(node, hasClock(path)) && (inHook(path) || lastInFunction(path)) && removeStatement(path)) {
         // ubq does this when each test ends.
         return []
       } else if (clockCalls.has(node)) {

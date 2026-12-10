@@ -1091,6 +1091,9 @@ Things to check by hand:
   it. Else a TODO stays at the hook or at the function.
 - **Fake timers.** Make the clock in the test that uses it, or
   in a `beforeEach` hook. The clock goes back when the test ends.
+  A test that ends with a timer that waits on its clock fails.
+  `clock.restore()` drops each timer that waits, as
+  `vi.useRealTimers()` does.
 
   | vitest | ubq |
   | --- | --- |
@@ -1103,7 +1106,7 @@ Things to check by hand:
   | `vi.runAllTimersAsync()` | `await clock.runAll()` |
   | `vi.runOnlyPendingTimers()` | `clock.runPendingSync()` |
   | `vi.runOnlyPendingTimersAsync()` | `await clock.runPending()` |
-  | `vi.useRealTimers()` | delete it, or `clock.restore()` before the end of the test |
+  | `vi.useRealTimers()` | `clock.restore()` |
 
   The command makes these changes for `vi.useFakeTimers()` with
   no argument, as a statement of a test or of a `beforeEach` or
@@ -1115,9 +1118,13 @@ Things to check by hand:
   as the time of `vi.setSystemTime`, and
   `advanceTimersToNextTimer`.
 
-  The command deletes `vi.useRealTimers()` in a hook, and as the
-  last statement of a function. At other places it becomes
-  `clock.restore()`, or a TODO stays if no clock is there.
+  `vi.useRealTimers()` becomes `clock.restore()` at each place
+  where the name `clock` is a clock. With no clock there, the
+  command deletes the call in a hook and as the last statement of
+  a function, and a TODO stays at other places. An `afterEach`
+  hook does not have the clock that a test makes: if such a test
+  then ends with a timer that waits, it fails. Put
+  `clock.restore()` at the end of that test.
 
   A timer of 0 ms runs after 1 ms, as in Node. So
   `clock.tick(0)` does not run a `setTimeout(fn, 0)`, and

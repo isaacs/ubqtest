@@ -947,7 +947,7 @@ describe.runIf(a)('c', () => {})
     '  s.calls.length = 0',
     '  spy.clear()',
     ...todo(
-      'Delete this call. The clock of fakeClock() ends when its test ends. To end it before that: clock.restore().',
+      'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails.',
       '  ',
     ),
     '  vi.useRealTimers()',
@@ -4024,6 +4024,7 @@ it('c', () => {
   vi.useFakeTimers()
   vi.advanceTimersByTime(5)
   expect(1).toBe(1)
+  vi.useRealTimers()
 })
 it('no clock', () => {
   vi.advanceTimersByTime(5)
@@ -4034,12 +4035,15 @@ it('no clock', () => {
   assert.deepEqual(
     r?.code.filter(line => !line.trimStart().startsWith('//')),
     [
-      "import { assert, beforeAll, beforeEach, describe, fakeClock, test, type FakeClock } from 'ubqtest'",
+      "import { afterEach, assert, beforeAll, beforeEach, describe, fakeClock, test, type FakeClock } from 'ubqtest'",
       "import { vi } from 'vitest'",
       "describe('each', () => {",
       '  let clock: FakeClock',
       '  beforeEach(() => {',
       '    clock = fakeClock()',
+      '  })',
+      '  afterEach(() => {',
+      '    clock.restore()',
       '  })',
       "  test('a', async () => {",
       '    clock.tickSync(99)',
@@ -4073,6 +4077,7 @@ it('no clock', () => {
       '  const clock = fakeClock()',
       '  clock.tickSync(5)',
       '  assert.equal(1, 1)',
+      '  clock.restore()',
       '})',
       "test('no clock', () => {",
       '  vi.advanceTimersByTime(5)',

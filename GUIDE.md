@@ -180,6 +180,10 @@ with the `ubq show` command.
 - `assert.rejects` or `assert.eventually` with no `await` fails.
 - An assertion, a timer callback, or a promise of a test that runs
   after the test ended fails that test.
+- A test that ends with a timer that waits on its `fakeClock`
+  fails. Clear the timer, or run it with `clock.runAll()`. To drop
+  each timer, call `clock.restore()`. A timer with `unref()` and
+  the timer of `AbortSignal.timeout` do not count.
 - A test that changes `process.env` or the working directory and
   does not put the change back fails. Use `env()` and `cleanup()`.
 - A test that takes more than its time limit fails (default 5000

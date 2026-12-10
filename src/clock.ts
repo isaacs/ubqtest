@@ -45,7 +45,11 @@ export interface FakeClock {
   runPending(): Promise<void>
   /** As `runPending`, with no wait: no promise callback runs before the call returns. */
   runPendingSync(): void
-  /** Puts the real timers and clocks back. The end of the test does this too. */
+  /**
+   * Puts the real timers and clocks back, and drops each timer that
+   * waits. The end of the test does this too, and then a timer that
+   * waits fails the test.
+   */
   restore(): void
   /** The same as `restore()`, for `using clock = fakeClock()`. */
   [Symbol.dispose](): void
@@ -64,6 +68,8 @@ interface Timer {
   args: unknown[]
   /** For `setInterval`: the time between calls. */
   every?: number
+  /** True after `unref()`: the timer does not keep a process alive. */
+  loose?: boolean
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -97,7 +103,17 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   if (!Number.isFinite(start)) throw new TypeError('fakeClock: now must be a number or a Date')
   // Before each change, so that a call after the end of its test
   // changes nothing.
-  cleanup(() => clock.restore())
+  cleanup(() => {
+    if (restored) return
+    // A real timer that a test leaves keeps the process alive, which
+    // is an error of the file. A fake one must not hide that.
+    const left = [...timers.values()].filter(timer => !timer.loose).length
+    clock.restore()
+    if (left)
+      throw new Error(
+        `the test ended with ${left} ${left === 1 ? 'timer that waits' : 'timers that wait'} on its fake clock. Clear ${left === 1 ? 'it' : 'them'}, or run ${left === 1 ? 'it' : 'them'} with clock.runAll(). To drop ${left === 1 ? 'it' : 'them'}, call clock.restore().`,
+      )
+  })
   let now = start
   // The time of `Date` minus `now`. Only set() changes it.
   let offset = 0
@@ -111,6 +127,7 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   // finite number, is 1 ms.
   const time = (ms: unknown): number =>
     Number.isFinite(ms) && (ms as number) >= 1 && (ms as number) <= 2 ** 31 - 1 ? (ms as number) : 1
+  let restored = false
   const add = (fn: unknown, delay: number, args: unknown[], every?: number): Any => {
     if (typeof fn !== 'function') throw new TypeError('The "callback" argument must be of type function')
     const timer: Timer = { id: ++ids, at: now + delay, fn: fn as Timer['fn'], args }
@@ -118,9 +135,15 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     timers.set(timer.id, timer)
     // The form of a Node timer object.
     const handle = {
-      ref: () => handle,
-      unref: () => handle,
-      hasRef: () => true,
+      ref: () => {
+        timer.loose = false
+        return handle
+      },
+      unref: () => {
+        timer.loose = true
+        return handle
+      },
+      hasRef: () => !timer.loose,
       refresh: () => {
         timer.at = now + delay
         return handle
@@ -231,11 +254,12 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   replace(process, 'hrtime', hrtime)
   replace(AbortSignal, 'timeout', (ms: number) => {
     const controller = new AbortController()
+    // As the real one, this timer does not keep a process alive.
     add(
       () => controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')),
       time(ms),
       [],
-    )
+    ).unref()
     return controller.signal
   })
   // `import { setTimeout } from 'node:timers'` has its own names.
@@ -270,7 +294,6 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     timer.fn(...timer.args)
   }
 
-  let restored = false
   /** The time after a tick of `ms`. */
   const after = (ms: number): number => {
     if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')

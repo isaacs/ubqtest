@@ -4,6 +4,11 @@
   after an `await` (not on Deno). Before, that was an error.
 - On Bun and Deno, `fakeClock` replaces a timer that a project
   file imports from `node:timers` or `node:timers/promises`.
+- A test that ends with a timer that waits on its `fakeClock`
+  fails. Before, the clock dropped the timer with no message.
+  `clock.restore()` drops each timer. `ubq convert` makes
+  `vi.useRealTimers()` a `clock.restore()` where a clock is in
+  scope.
 - `mockImport`: text in a string that looks like an import of a
   mock stays as it is, and does not cause an error. On Bun, a
   mock replaces a module that an ES module loads with `require`.

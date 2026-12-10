@@ -2,7 +2,10 @@
 import * as timers from 'node:timers'
 import * as timersPromises from 'node:timers/promises'
 import { promisify } from 'node:util'
-import { assert, fakeClock, spy, test } from 'ubqtest'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { assert, cleanup, fakeClock, spy, test } from 'ubqtest'
+import { project } from './setup.ts'
 
 const realDate = Date
 const realSetTimeout = setTimeout
@@ -172,6 +175,8 @@ test('restore puts the real clock back, and the end of a test does it too', asyn
   const clock = fakeClock({ now: 5 })
   assert.throws(() => fakeClock(), /a fake clock is active/)
   clock.restore()
+  // A second call does nothing.
+  clock.restore()
   assert.deepEqual(
     [Date, setTimeout, timersNow().timersSetTimeout === realSetTimeout || true],
     [realDate, realSetTimeout, true],
@@ -216,7 +221,10 @@ test('a timer of the fake clock has the methods of a Node timer', async () => {
   const done = spy()
   const count = (): number => done.calls.length
   const timer = setTimeout(done, 10) as unknown as NodeJS.Timeout
-  assert.deepEqual([timer.ref(), timer.unref(), timer.hasRef()], [timer, timer, true])
+  assert.deepEqual(
+    [timer.hasRef(), timer.unref(), timer.hasRef(), timer.ref(), timer.hasRef()],
+    [true, timer, false, timer, true],
+  )
   await clock.tick(5)
   // The time starts again.
   assert.equal(timer.refresh(), timer)
@@ -342,4 +350,46 @@ test('promisify of a timer of node:timers gives a timer of the clock', async () 
   assert.equal(done.calls.length, 0)
   await clock.tick(1)
   assert.equal(done.calls.length, 1)
+})
+
+test('a test that ends with a timer that waits on its fake clock fails', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'left.test.ts'),
+    `import { assert, fakeClock, test } from 'ubqtest'
+test('one timer', () => {
+  fakeClock()
+  setTimeout(() => {}, 1000)
+  assert(true)
+})
+test('two timers', () => {
+  fakeClock()
+  setTimeout(() => {}, 1000)
+  setInterval(() => {}, 1000)
+  assert(true)
+})
+test('a timer with unref, a signal, a timer that the test clears, and a restore', () => {
+  const clock = fakeClock()
+  setTimeout(() => {}, 1000).unref()
+  AbortSignal.timeout(1000)
+  clearTimeout(setTimeout(() => {}, 1000))
+  assert.equal(clock.timers, 2)
+  clock.restore()
+  const second = fakeClock()
+  setTimeout(() => {}, 1000)
+  assert.equal(second.timers, 1)
+  second.restore()
+})
+`,
+  )
+  const r = p.ubq('left.test.ts')
+  assert.deepEqual(
+    r.out.split('\n').filter(line => line.includes('fake clock') || line.startsWith('fail:')),
+    [
+      '  a cleanup function failed: Error: the test ended with 1 timer that waits on its fake clock. Clear it, or run it with clock.runAll(). To drop it, call clock.restore().',
+      '  a cleanup function failed: Error: the test ended with 2 timers that wait on its fake clock. Clear them, or run them with clock.runAll(). To drop them, call clock.restore().',
+      'fail: 2 failed, 1 passed (run 1: ubq failures 1)',
+    ],
+  )
 })
