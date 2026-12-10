@@ -8,6 +8,8 @@ import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { isBuild, isHelper, UsageError } from './config.ts'
+import { convertSource } from './convert.ts'
+import { patternImports, restorePlan } from './convert-restore.ts'
 import { changedLines, diffOption } from './git.ts'
 import type { Node } from './instrument.ts'
 import { projectRoot } from './project.ts'
@@ -16,6 +18,7 @@ import { stale, testFiles, testsOfLines } from './query.ts'
 import { snapshotEntries } from './snapshot.ts'
 import { openStore } from './store.ts'
 import { counted } from './counted.ts'
+import { globalsTool } from './vitest-config.ts'
 
 // The source is `.ts`, and the bundle is `.js`.
 const INSTRUMENT = import.meta.url.endsWith('.ts') ? './instrument.ts' : './instrument.js'
@@ -33,6 +36,8 @@ interface Defined {
   skip?: string
   /** The source of each assertion call, with its space made one space. */
   asserts: string[]
+  /** For each assertion: its syntax tree as text. Two forms of the same code have the same one. */
+  shapes: string[]
   /** The source of the test function, for a test with a new name. */
   body: string
 }
@@ -52,6 +57,12 @@ const atCommit = (commit: string, file: string): string => git('show', `${commit
 const now = (file: string): string => readFileSync(join(projectRoot(), file), 'utf8')
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** The syntax tree of a node as text, with no positions and no quote marks of the source. */
+const shapeOf = (node: Node): string =>
+  JSON.stringify(node, (key, value: unknown) =>
+    key === 'start' || key === 'end' || key === 'loc' || key === 'raw' || typeof value === 'bigint' ? undefined : value,
+  )
 
 /**
  * The tests that a test file defines, by test ID, and the text of
@@ -127,11 +138,26 @@ const parsed = (
     }
     return undefined
   }
-  const assertsIn = (node: Node, found: string[]): string[] => {
-    if (node.type === 'CallExpression') {
+  /** The nodes of each `expect(value).a.b()` chain that is an assertion. */
+  const chained = new Set<Node>()
+  /** True if the node is a chain that starts with an `expect()` call, or that call. */
+  const expects = (node: Node): boolean => {
+    const chain: Node[] = []
+    for (let n = node; ;) {
+      chain.push(n)
+      const next = (n.type === 'CallExpression' ? n.callee : n.object) as Node
+      if (n.type === 'CallExpression' && role(next) === 'expect') break
+      if (next.type !== 'MemberExpression' && next.type !== 'CallExpression') return false
+      n = next
+    }
+    for (const n of chain) chained.add(n)
+    return true
+  }
+  const assertsIn = (node: Node, found: Node[]): Node[] => {
+    if (node.type === 'CallExpression' && !chained.has(node)) {
       const callee = node.callee as Node
       const target = callee.type === 'MemberExpression' ? (callee.object as Node) : callee
-      if (role(target) === 'assert' || role(callee) === 'expect') found.push(oneLine(text(node)))
+      if (role(target) === 'assert' || expects(node)) found.push(node)
     }
     for (const child of children(node)) assertsIn(child, found)
     return found
@@ -163,10 +189,12 @@ const parsed = (
         const own = (modifier === 'skip' ? 'skip' : undefined) ?? skipOf(args.length > 2 ? args[1] : undefined) ?? skip
         const id = `${prefix} > ${name}`
         if (kind === 'describe') return visit(fn, id, own)
+        const asserts = assertsIn(fn, [])
         out.set(id, {
           line: lineOf(node.start),
           ...(own && { skip: own }),
-          asserts: assertsIn(fn, []),
+          asserts: asserts.map(one => oneLine(text(one))),
+          shapes: asserts.map(shapeOf),
           body: oneLine(text(fn)),
         })
         return
@@ -184,6 +212,20 @@ const minus = (a: string[], b: string[]): string[] => {
   const left = [...b]
   return a.filter(item => {
     const at = left.indexOf(item)
+    if (at < 0) return true
+    left.splice(at, 1)
+    return false
+  })
+}
+
+/**
+ * The assertions of `a` that `b` does not have, by their syntax
+ * trees: a change of only the format of the code is no change.
+ */
+const lost = (a: Defined, b: Defined): string[] => {
+  const left = [...b.shapes]
+  return a.asserts.filter((_, i) => {
+    const at = left.indexOf(a.shapes[i]!)
     if (at < 0) return true
     left.splice(at, 1)
     return false
@@ -298,9 +340,53 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     store.close()
   }
 
+  const texts = new Map<string, string>()
+  /** The text of a file at the base. */
+  const baseText = (path: string): string => {
+    if (!texts.has(path)) texts.set(path, atCommit(base, path))
+    return texts.get(path)!
+  }
+  /** The plans of `ubq convert` for the code files of the diff, as they were at the base. */
+  let plans: { drop: Map<string, Set<number>>; patterned: Map<string, Set<string>> } | undefined
+  /**
+   * The tests of a test file of a different tool, as `ubq convert`
+   * makes them from its text at the base. Empty if the command
+   * cannot convert the file.
+   */
+  const made = (path: string, text: string): Map<string, Defined> => {
+    const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
+    const root = projectRoot()
+    const full = join(root, path)
+    try {
+      if (!plans) {
+        const sources = new Map(
+          files.flatMap(([b]): [string, string][] =>
+            b !== undefined && CODE.test(b) ? [[join(root, b), baseText(b)]] : [],
+          ),
+        )
+        plans = { drop: restorePlan(sources, parse, children), patterned: patternImports(sources, parse, children) }
+      }
+      const tools = globalsTool(dirname(full), root)
+      const result = convertSource(
+        text,
+        full,
+        parse,
+        children,
+        [],
+        plans.drop.get(full),
+        tools.length === 1 ? tools[0] : undefined,
+        plans.patterned.get(full),
+      )
+      if (result) return parsed(path, result.code, true).tests
+    } catch {
+      // The command cannot read the file.
+    }
+    return new Map()
+  }
+
   for (const [before, after] of files) {
     const name = after ?? before!
-    const textBefore = before === undefined ? undefined : atCommit(base, before)
+    const textBefore = before === undefined ? undefined : baseText(before)
     const textNow = after === undefined ? undefined : now(after)
 
     // A snapshot that changed, or that went away.
@@ -359,30 +445,48 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
       for (const reason of minus(reasons(is?.comments ?? []), reasons(then?.comments ?? [])))
         items.push([`not measured: ${name}: ${reason || '(no reason)'}`])
     // A file that had no ubq tests and has them now: a test file
-    // of a different tool before. Its tests are compared by ID, and
-    // its assertions by count: the forms differ.
+    // of a different tool before. Its tests are compared by ID.
+    // Its assertions are compared with those that `ubq convert`
+    // makes from the old file: a difference is a change that a
+    // person or an agent made after the command. If the command
+    // cannot convert the file, the assertions are compared by
+    // count: the forms differ.
     if (then && !then.tests.size && is?.tests.size) {
       const tool = parsed(before!, textBefore!, true).tests
-      if (!tool.size) converted++
-      const ids = new Set([...tool.keys()].map(oldId => after + oldId.slice(before!.length)))
-      const added = [...is.tests].filter(([id]) => !ids.has(id))
+      const exact = made(before!, textBefore!)
+      const source = exact.size ? exact : tool
+      // An `expect` call that the command left is an assertion in
+      // the two texts.
+      const current = exact.size ? parsed(after!, textNow!, true).tests : is.tests
+      if (!source.size) converted++
+      const ids = new Set([...source.keys()].map(oldId => after + oldId.slice(before!.length)))
+      const added = [...current].filter(([id]) => !ids.has(id))
       // A test with a new name: the same letters and digits, such
       // as a name that had ` > ` in it.
       const letters = (id: string): string => id.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
-      for (const [oldId, t] of tool) {
+      for (const [oldId, t] of source) {
         const id = after + oldId.slice(before!.length)
-        const match = is.tests.has(id) ? -1 : added.findIndex(([newId]) => letters(newId) === letters(id))
-        const [newId, n] = match < 0 ? [id, is.tests.get(id)] : added.splice(match, 1)[0]!
+        const match = current.has(id) ? -1 : added.findIndex(([newId]) => letters(newId) === letters(id))
+        const [newId, n] = match < 0 ? [id, current.get(id)] : added.splice(match, 1)[0]!
         if (!n) {
-          items.push([`removed: ${id} (${before}:${t.line} in ${base.slice(0, 7)}, before the conversion)`])
+          // The line of the test in the old file.
+          const line = tool.get(oldId)?.line
+          items.push([
+            `removed: ${id} (${before}${line ? `:${line}` : ''} in ${base.slice(0, 7)}, before the conversion)`,
+          ])
           continue
         }
         const at = `${after}:${n.line}`
         const label = newId === id ? id : `${newId} (was ${id.slice(after!.length + 3)})`
         if (n.skip && !t.skip) items.push([`skipped: ${label} (${at}), skip: ${n.skip}`])
-        if (n.asserts.length < t.asserts.length)
+        const gone = exact.size ? lost(t, n) : []
+        if (n.asserts.length < t.asserts.length || gone.length)
           items.push([
-            `fewer assertions: ${label} (${at}), ${t.asserts.length} before the conversion, ${n.asserts.length} now`,
+            n.asserts.length < t.asserts.length
+              ? `fewer assertions: ${label} (${at}), ${t.asserts.length} before the conversion, ${n.asserts.length} now`
+              : `assertions changed: ${label} (${at}), - what ubq convert makes of the old test, + now`,
+            ...lines('-', gone),
+            ...lines('+', exact.size ? lost(n, t) : []),
           ])
       }
       continue

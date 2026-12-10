@@ -478,7 +478,10 @@ for each different report.
 look at: a removed test, a new skip, fewer or changed assertions,
 a changed snapshot, an assertion that cannot fail, a new `not
 measured` comment. It reads the source at the base commit and
-now. An agent that must make tests pass can make a test weaker,
+now. For a file that had the tests of a different tool at the
+base, it compares the assertions with those that `ubq convert`
+makes from the old file. The command always gives the same text,
+so each difference is a change by hand. An agent that must make tests pass can make a test weaker,
 and such a change is short in a diff.
 
 ### Speed

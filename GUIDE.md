@@ -582,14 +582,23 @@ and now, and the store. It lists, with the most serious first:
 - `not measured`: a new `// ubq: not measured:` comment.
 
 A test file that had the tests of a different tool at the base
-commit (vitest, jest, node:test, bun:test, mocha) is compared by
-test ID: a test that went away is `removed`, a new skip is
-`skipped`, and a test with fewer assertion calls than the old
-`expect()`, `expectTypeOf()`, and `assert` calls is `fewer
-assertions`. The forms of the assertions differ, so review compares
-only their count. Tests with names that are not plain text, such as
-those of `it.each` and of a loop, are not compared. Review cannot
-read the tests of tap, tape, and ava: a note says so.
+commit is compared by test ID: a test that went away is
+`removed`, and a new skip is `skipped`. For the assertions,
+review makes the text that `ubq convert` gives for the old file,
+and compares each test of the file with that text. An assertion
+that is not as the command made it is a change by a person or an
+agent after the command: a new expected value, a weaker assertion,
+or the code for a `TODO(ubq)`. Such a test is `fewer assertions`
+or `assertions changed`, with the calls of the command (`-`) and
+the calls now (`+`). A change of only the format of the code is
+no change. Review compares only the assertions, not the other
+code of a test.
+
+If the command cannot convert the old file, review compares only
+the count of the assertion calls. Tests with names that are not
+plain text, such as those of `it.each` and of a loop, are not
+compared. A note names the count of files with no test that
+review can compare.
 
 An item about assertions says if the test runs code that changed:
 `The test runs code that changed: src/math.ts:12`. An expected

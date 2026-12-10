@@ -378,12 +378,41 @@ describe('g', () => {
   it.each([1, 2])('row %s', n => expect(n).toBe(n))
   it('a > b: new name', () => expect(1).toBe(1))
   it('a > b: new name and weaker', () => expect(1).toBe(1))
+  it('new value', () => {
+    expect(1 + 1).toBe(2)
+    expect({ a: 1, b: 'x' }).toEqual({ a: 1, b: 'x' })
+  })
+  it('new format', () => {
+    expect({ a: 1, b: 'x' }).toEqual({ a: 1, b: 'x' })
+    expect(() => f('a')).toThrow()
+  })
+  it('by hand', () => {
+    expectTypeOf(1).toBeNumber()
+    expect(1).toBe(1)
+  })
 })
 `,
   )
-  // A test file of tap: review cannot read its tests.
-  writeFileSync(p.file('test/loop.test.ts'), "import t from 'tap'\nt.test('a', t => {\n  t.ok(1)\n  t.end()\n})\n")
-  p.configure({ exclude: ['test/old.test.ts', 'test/loop.test.ts'] })
+  // A test file of tap.
+  writeFileSync(
+    p.file('test/tap.test.ts'),
+    "import t from 'tap'\nt.test('a', t => {\n  t.equal(1, 1)\n  t.end()\n})\nt.test('gone', t => {\n  t.end()\n})\n",
+  )
+  // A tool that the command does not know: the assertions are
+  // compared by count.
+  writeFileSync(
+    p.file('test/own.test.ts'),
+    "import { assert, test } from './tool.ts'\ntest('a', () => {\n  assert.same(1, 1)\n  assert.same(2, 2)\n})\ntest('b', () => assert.same(1, 1))\n",
+  )
+  // A file with the globals of its tool: the config file shows
+  // the tool.
+  writeFileSync(p.file('vitest.config.ts'), 'export default {}\n')
+  writeFileSync(p.file('test/globals.test.ts'), "it('a', () => {\n  expect(1).toBe(1)\n})\n")
+  // A file that no parser can read.
+  writeFileSync(p.file('test/loop.test.ts'), "import t from 'tap'\nt.test('a', t => {\n")
+  p.configure({
+    exclude: ['test/old.test.ts', 'test/loop.test.ts', 'test/tap.test.ts', 'test/own.test.ts', 'test/globals.test.ts'],
+  })
   p.git('add', '.')
   p.git('commit', '-q', '-m', 'tests of vitest')
   writeFileSync(
@@ -399,8 +428,40 @@ describe('g', () => {
   for (const n of [1, 2]) test(\`row \${n}\`, () => assert.equal(n, n))
   test('a, b: new name', () => assert.equal(1, 1))
   test('a, b: new name and weaker', () => {})
+  test('new value', () => {
+    assert.equal(1 + 1, 3)
+    assert({ a: 1, b: 'x' })
+  })
+  test("new format", () => {
+    assert.deepEqual(
+      { a: 1, b: "x" },
+      {
+        a: 1,
+        b: "x",
+      },
+    );
+    assert.throws(() => f("a"), Error);
+  })
+  test('by hand', () => {
+    assert.type<number, number>()
+    assert.equal(1, 1)
+  })
 })
 `,
+  )
+  writeFileSync(
+    p.file('test/globals.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('a', () => {\n  assert.equal(1, 1)\n})\n",
+  )
+  // A new file that is not code.
+  writeFileSync(p.file('notes.txt'), 'notes\n')
+  writeFileSync(
+    p.file('test/tap.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('a', () => assert.equal(1, 2))\n",
+  )
+  writeFileSync(
+    p.file('test/own.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('a', () => assert.equal(1, 1))\ntest('b', () => assert.equal(1, 2))\n",
   )
   writeFileSync(p.file('test/loop.test.ts'), "import { assert, test } from 'ubqtest'\ntest('a', () => assert(1))\n")
   const r = p.review()
@@ -410,12 +471,27 @@ describe('g', () => {
       1,
       [
         'removed: test/old.test.ts > g > gone (test/old.test.ts:4 in HASH, before the conversion)',
+        'removed: test/tap.test.ts > gone (test/tap.test.ts in HASH, before the conversion)',
         'skipped: test/old.test.ts > g > now skipped (test/old.test.ts:7), skip: later',
         'fewer assertions: test/old.test.ts > g > weaker (test/old.test.ts:4), 2 before the conversion, 1 now',
+        '  - expectTypeOf(1).toBeNumber()',
         'fewer assertions: test/old.test.ts > g > a, b: new name and weaker (was g > a > b: new name and weaker) (test/old.test.ts:11), 1 before the conversion, 0 now',
+        '  - assert.equal(1, 1)',
+        'fewer assertions: test/own.test.ts > a (test/own.test.ts:2), 2 before the conversion, 1 now',
+        'assertions changed: test/old.test.ts > g > new value (test/old.test.ts:12), - what ubq convert makes of the old test, + now',
+        '  - assert.equal(1 + 1, 2)',
+        "  - assert.deepEqual({ a: 1, b: 'x' }, { a: 1, b: 'x' })",
+        '  + assert.equal(1 + 1, 3)',
+        "  + assert({ a: 1, b: 'x' })",
+        'assertions changed: test/old.test.ts > g > by hand (test/old.test.ts:26), - what ubq convert makes of the old test, + now',
+        '  - expectTypeOf(1).toBeNumber()',
+        '  + assert.type<number, number>()',
+        'assertions changed: test/tap.test.ts > a (test/tap.test.ts:2), - what ubq convert makes of the old test, + now',
+        '  - assert.equal(1, 1)',
+        '  + assert.equal(1, 2)',
         'cannot fail: assert(1) (test/loop.test.ts:2)',
         'note: 1 file had no ubq tests at the last commit, and has them now. ubq review found no test of a different tool with a name that is plain text in these files, so it did not compare their tests. Compare the count of tests that pass with the count of the old tool.',
-        'review: 5 changes to review, since the last commit',
+        'review: 10 changes to review, since the last commit',
         '',
       ],
     ],

@@ -3,6 +3,11 @@
 - `ubq doctor` and the `transform` key read the config that a
   package names in the `tsconfig` key of its `package.json`, for
   a tsconfig that extends the package.
+- `ubq review` compares the assertions of a converted test file
+  with those that `ubq convert` makes from the old file. It shows
+  each assertion that a person or an agent changed after the
+  command. Before, it compared only the count. It also reads the
+  tests of tap, tape, and ava this way.
 
 ## 1.6
 
