@@ -8,6 +8,10 @@
   each assertion that a person or an agent changed after the
   command. Before, it compared only the count. It also reads the
   tests of tap, tape, and ava this way.
+- On Windows, the pipe of `ubq server` has a random name, which
+  is in a file in `.ubq/`. Before, a different user of the
+  machine could know the name, and make a pipe with that name
+  after the server died.
 
 ## 1.6
 

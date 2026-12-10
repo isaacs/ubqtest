@@ -74,7 +74,9 @@ test('a run with the server gives the same text, with test processes of the serv
 
   // A second server cannot listen, and ends.
   const second = p.ubq('server', '--foreground')
-  assert.deepEqual([second.code, second.err.startsWith('ubq server: listen EADDRINUSE')], [4, true])
+  // On Windows, it finds the file with the name of the pipe.
+  const taken = process.platform === 'win32' ? 'EEXIST' : 'listen EADDRINUSE'
+  assert.deepEqual([second.code, second.err.startsWith(`ubq server: ${taken}`)], [4, true])
 
   assert.equal(p.ubq('server', 'stop').out, 'server: stopped\n')
   for (let i = 0; i < 100 && existsSync(join(p.dir, '.ubq/server.sock')); i++) await sleep(20)

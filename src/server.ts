@@ -3,6 +3,7 @@
 // the counters of a source file when the file changes. A runner
 // that finds the server gets its test processes from it.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { chmodSync, openSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
@@ -71,7 +72,8 @@ export const serverCommand = async (args: string[], out: (text: string) => void)
     out(describe(running))
     return 0
   }
-  if (!socketAddress()) throw new UsageError(`the path of the project is too long for a socket: ${socketPath()}`)
+  if (process.platform !== 'win32' && !socketAddress())
+    throw new UsageError(`the path of the project is too long for a socket: ${socketPath()}`)
   // The server died and left its socket.
   rmSync(socketPath(), { force: true })
   const log = openSync(join(stateDir(), 'server.log'), 'a')
@@ -207,20 +209,13 @@ const serve = (): Promise<number> =>
       }
       socket.on('data', onData)
     })
-    server.listen(socketAddress(), () => {
-      // Only this user can ask for a test process. On Windows, the
-      // file is not the socket: it tells a runner that a server started.
-      if (process.platform === 'win32') writeFileSync(socketPath(), '')
-      else chmodSync(socketPath(), 0o600)
-      fill()
-      active()
-    })
-    server.on('error', error => {
+    const fail = (error: Error): void => {
       process.stderr.write(`ubq server: ${error.message}\n`)
       // The watcher keeps the process alive.
       watcher?.close()
       done(4)
-    })
+    }
+    server.on('error', fail)
 
     // A file that changed has no counters in the cache. The first
     // test process that loads it would have to load the parser.
@@ -244,6 +239,21 @@ const serve = (): Promise<number> =>
       // ubq: not measured: each runtime of the tests can watch a tree
     } catch {
       // This runtime cannot watch a folder with its subfolders.
+    }
+
+    // On Windows, the file is not the socket: it has the name of the
+    // pipe. A second server finds the file, and ends.
+    const pipe = `\\\\.\\pipe\\ubq-${randomBytes(16).toString('hex')}`
+    try {
+      if (process.platform === 'win32') writeFileSync(socketPath(), pipe, { flag: 'wx' })
+      server.listen(process.platform === 'win32' ? pipe : socketAddress(), () => {
+        // Only this user can ask for a test process.
+        if (process.platform !== 'win32') chmodSync(socketPath(), 0o600)
+        fill()
+        active()
+      })
+    } catch (error) {
+      fail(error as Error)
     }
 
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, stop)

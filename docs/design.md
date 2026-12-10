@@ -437,7 +437,11 @@ The server gives out a process only if the environment of the
 runner equals the environment that the process started with. It
 stops if the runtime or the version of ubq differs, and after 30
 minutes with no use. Its socket is in `.ubq/`, with access for
-its user only, so two worktrees have two servers.
+its user only, so two worktrees have two servers. Windows has no
+socket file. The server has a named pipe with a random name
+there, and a file in `.ubq/` has the name. A user who cannot read
+the project folder cannot find the pipe, and cannot make a pipe
+that a runner connects to.
 
 The gain is for small runs, `--repeat`, and `ubq mutate`. A run
 of many files is not faster: the server must start a new process

@@ -1,7 +1,6 @@
 // The client side of the background server: a runner asks the
 // server for a test process that is already started.
-import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { join, relative } from 'node:path'
 import type { Readable } from 'node:stream'
@@ -17,9 +16,16 @@ export const socketPath = (): string => join(projectRoot(), '.ubq', 'server.sock
  */
 export const socketAddress = (): string | undefined => {
   // Windows has no socket file. The server has a named pipe there,
-  // and the file at `socketPath` only tells that a server started.
-  if (process.platform === 'win32')
-    return `\\\\.\\pipe\\ubq-${createHash('sha1').update(projectRoot()).digest('hex').slice(0, 16)}`
+  // and the file at `socketPath` has the name of the pipe. The name
+  // is random: a different user cannot make a pipe with that name
+  // and get the environment that a runner sends.
+  if (process.platform === 'win32') {
+    try {
+      return readFileSync(socketPath(), 'utf8')
+    } catch {
+      return undefined
+    }
+  }
   const path = relative(process.cwd(), socketPath())
   return path.length < 100 ? path : undefined
 }
