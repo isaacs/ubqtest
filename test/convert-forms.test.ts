@@ -1209,3 +1209,146 @@ test('mock.method of node:test, and the hooks of node:test', () => {
     ],
   )
 })
+
+test('a name of the old tool that a declaration in a function or a block hides', () => {
+  const convert = (source: string[]) => convertSource(source.join('\n'), 'a.ts', parse, children, [])?.code.split('\n')
+  assert.deepEqual(
+    convert([
+      "import { expect, test, vi } from 'vitest'",
+      "test('a', () => {",
+      '  const expect = (n: number) => ({ toBe: (m: number) => n === m })',
+      '  expect(1).toBe(1)',
+      '  if (expect(1).toBe(2)) {',
+      '    function vi() {}',
+      '    vi.fn()',
+      '  }',
+      '  vi.fn()',
+      '})',
+      "test('b', () => {",
+      '  const { vi } = other',
+      '  class expect {}',
+      '  vi.fn(expect)',
+      '})',
+      '',
+    ]),
+    [
+      "import { spy, test } from 'ubqtest'",
+      "test('a', () => {",
+      '  const expect = (n: number) => ({ toBe: (m: number) => n === m })',
+      '  expect(1).toBe(1)',
+      '  if (expect(1).toBe(2)) {',
+      '    function vi() {}',
+      '    vi.fn()',
+      '  }',
+      '  spy()',
+      '})',
+      "test('b', () => {",
+      '  const { vi } = other',
+      '  class expect {}',
+      '  vi.fn(expect)',
+      '})',
+      '',
+    ],
+  )
+  // The test object of tap is a parameter, and a variable hides it.
+  assert.deepEqual(
+    convert([
+      "import t from 'tap'",
+      "t.test('a', async t => {",
+      '  t.equal(1, 1)',
+      '  {',
+      '    const t = other',
+      '    t.equal(1, 1)',
+      '  }',
+      '})',
+      '',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "test('a', async () => {",
+      '  assert.equal(1, 1)',
+      '  {',
+      '    const t = other',
+      '    t.equal(1, 1)',
+      '  }',
+      '})',
+      '',
+    ],
+  )
+})
+
+test('a comment between the arguments of a changed call stays', () => {
+  const convert = (source: string[]) => convertSource(source.join('\n'), 'a.ts', parse, children, [])?.code.split('\n')
+  assert.deepEqual(
+    convert([
+      "import { expect, test } from 'vitest'",
+      "test('a', () => {",
+      '  expect(/* actual */ f(1)).toBe(/* wanted */ 2)',
+      '  expect(f(1) /* actual */).toBe(2 /* wanted */)',
+      "  expect(f('//'), 'a // b').toBe(2 // two */",
+      '  )',
+      '  expect(f(1)).toBe(2',
+      '    // last',
+      '  )',
+      '  expect(',
+      '    // the value',
+      '    f(1), // actual',
+      '  ).toEqual(',
+      '    /* the sum */ 3 /* wanted */,',
+      '    // last',
+      '  )',
+      '})',
+      '',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "test('a', () => {",
+      '  assert.equal(/* actual */ f(1), /* wanted */ 2)',
+      '  assert.equal(f(1) /* actual */, 2 /* wanted */)',
+      "  assert.equal(f('//'), 2 /* two * / */)",
+      '  assert.equal(f(1), 2 /* last */)',
+      '  assert.deepEqual(',
+      '    // the value',
+      '    f(1), // actual',
+      '    /* the sum */',
+      '    3 /* wanted */,',
+      '    // last',
+      '  )',
+      '})',
+      '',
+    ],
+  )
+})
+
+test('an assertion in a function declaration is not an assertion of the file', () => {
+  const convert = (source: string[]) => convertSource(source.join('\n'), 'a.ts', parse, children, [])?.code.split('\n')
+  assert.deepEqual(
+    convert(["import t from 'tap'", 'function check(t, n) {', '  t.ok(n)', '}', "t.test('a', async () => {})", '']),
+    [
+      "import { assert, test } from 'ubqtest'",
+      'function check(t, n) {',
+      '  assert(n)',
+      '}',
+      "test('a', async () => {})",
+      '',
+    ],
+  )
+  assert.deepEqual(
+    convert([
+      "import { expect, test } from 'vitest'",
+      'function check(n) {',
+      '  expect(n).toBe(1)',
+      '}',
+      "test('a', () => {})",
+      '',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      'function check(n) {',
+      '  assert.equal(n, 1)',
+      '}',
+      "test('a', () => {})",
+      '',
+    ],
+  )
+})

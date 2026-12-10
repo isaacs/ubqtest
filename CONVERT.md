@@ -113,6 +113,12 @@ count of type errors in other files: those are not yours.
   testCase of tests)`, and `const spy = vi.fn()` becomes `const
   spyFn = spy()`. If the file has that name from the old tool
   too, a TODO says to change the name by hand.
+- A variable, a function, or a class in a function or a block
+  can have a name of the old tool: `const expect = chai.expect`
+  in a test. Code that uses that name there does not change.
+- A comment between the arguments of a call stays, next to its
+  argument. A `//` comment becomes a `/* */` comment if the new
+  call is on one line.
 - `it` becomes `test`. `describe` stays.
 - An assertion with a certain form in ubq gets that form. The
   tables below list them.

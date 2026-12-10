@@ -12,6 +12,11 @@
   is in a file in `.ubq/`. Before, a different user of the
   machine could know the name, and make a pipe with that name
   after the server died.
+- `ubq convert`: a comment between the arguments of a changed
+  call stays. A name of the old tool that a variable of a
+  function or a block hides, such as a local `expect`, does not
+  get the rules of the old tool. An assertion in a function
+  declaration gets no TODO that says it is in no test.
 
 ## 1.6
 

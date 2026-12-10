@@ -948,9 +948,45 @@ export const convertSource = (
     todos.set(at, (todos.get(at) ?? new Set()).add(message))
   }
   const roleOf = (node: Node | undefined): Role | undefined =>
-    node?.type === 'Identifier' ? roles.get((node as unknown as { name: string }).name) : undefined
+    node?.type === 'Identifier' && !hidden.has(node) ? roles.get((node as unknown as { name: string }).name) : undefined
   const nameOf = (node: Node | undefined): string | undefined =>
     node?.type === 'Identifier' ? (node as unknown as { name: string }).name : undefined
+  /** The names that a pattern declares. */
+  const declared = (pattern: Node | null | undefined): string[] =>
+    !pattern
+      ? []
+      : pattern.type === 'Identifier'
+        ? [nameOf(pattern)!]
+        : pattern.type === 'ObjectPattern'
+          ? (pattern.properties as Node[]).flatMap(p => declared((p.value ?? p.argument) as Node))
+          : pattern.type === 'ArrayPattern'
+            ? (pattern.elements as (Node | null)[]).flatMap(declared)
+            : // `a = 1`, `...rest`
+              declared((pattern.left ?? pattern.argument) as Node | undefined)
+  /**
+   * The places of a name of the old tool that a declaration in a
+   * function or a block hides: `const expect = ...` in a test. The
+   * name is not that of the old tool there.
+   */
+  const hidden = new Set<Node>()
+  {
+    const local = new Map<Node, Set<string>>()
+    const collect = (node: Node, scope: Node): void => {
+      if (scope !== program && /^(VariableDeclarator|FunctionDeclaration|ClassDeclaration)$/.test(node.type))
+        for (const name of declared(node.id as Node | null))
+          if (roles.has(name)) local.set(scope, (local.get(scope) ?? new Set()).add(name))
+      const inner = SCOPE.test(node.type) ? node : scope
+      for (const child of children(node)) collect(child, inner)
+    }
+    collect(program, program)
+    const mark = (node: Node, names: Set<string>): void => {
+      const own = local.get(node)
+      if (own) names = new Set([...names, ...own])
+      if (names.has(nameOf(node)!)) hidden.add(node)
+      for (const child of children(node)) mark(child, names)
+    }
+    if (local.size) mark(program, new Set())
+  }
   /** A path of names, also with `?.` and `!`: code that can run two times. */
   const purePath = (node: Node): boolean =>
     node.type === 'ChainExpression' || node.type === 'TSNonNullExpression'
@@ -1004,12 +1040,12 @@ export const convertSource = (
     const indent = parts
       .map((part, i) => /\n([ \t]*)$/.exec(source.slice(i ? parts[i - 1]!.end : node.start, part.start))?.[1])
       .find(found => found !== undefined)
-    if (
+    const lines =
       indent !== undefined &&
       pieces[0]!.endsWith('(') &&
       pieces.at(-1) === ')' &&
       pieces.slice(1, -1).every(piece => piece === ', ')
-    ) {
+    if (lines) {
       pieces[0] += `\n${indent}`
       for (let i = 0; i < parts.length; i++) {
         if (i) pieces[i] = `,\n${indent}`
@@ -1017,6 +1053,44 @@ export const convertSource = (
         if (by) shifts.push({ start: parts[i]!.start, end: parts[i]!.end, by })
       }
       pieces[parts.length] = `,\n${indentAt(node.start)})`
+    }
+    // A comment between the arguments stays, next to its argument.
+    // The text of a string is not a comment.
+    const strings: Node[] = []
+    const find = (n: Node): void => {
+      if (parts.includes(n)) return
+      if (/^(Literal|TemplateLiteral|JSXText)$/.test(n.type)) strings.push(n)
+      else children(n).forEach(find)
+    }
+    find(node)
+    const block = (c: string): string => (c.startsWith('//') ? `/* ${c.slice(2).trim().replaceAll('*/', '* /')} */` : c)
+    for (let i = 0; i <= parts.length; i++) {
+      const start = i ? parts[i - 1]!.end : node.start
+      let gap = source.slice(start, i < parts.length ? parts[i]!.start : node.end)
+      if (!gap.includes('/')) continue
+      for (const s of strings)
+        if (s.start >= start && s.end <= start + gap.length)
+          gap = gap.slice(0, s.start - start) + ' '.repeat(s.end - s.start) + gap.slice(s.end - start)
+      // After the argument before it, on its line. Or before the
+      // next argument.
+      const after: string[] = []
+      const before: string[] = []
+      for (const m of gap.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g)) {
+        const head = gap.slice(0, m.index)
+        const comment = m[0].trimEnd()
+        if (i && !head.includes('\n') && (comment.startsWith('//') || !head.trim() || i === parts.length))
+          after.push(comment)
+        else before.push(comment)
+      }
+      const piece = pieces[i]!
+      if (lines) {
+        const cut = piece.lastIndexOf('\n')
+        let head = piece.slice(0, cut)
+        for (const c of after) head = c.startsWith('//') ? `${head} ${c}` : ` ${c}${head}`
+        for (const c of before) head += `\n${indent}${c}`
+        pieces[i] = head + piece.slice(cut)
+      } else if (i === parts.length) pieces[i] = [...after, ...before].map(c => ` ${block(c)}`).join('') + piece
+      else pieces[i] = after.map(c => ` ${block(c)}`).join('') + piece + before.map(c => `${block(c)} `).join('')
     }
     replace(node.start, parts[0]!.start, pieces[0]!)
     for (let i = 1; i < parts.length; i++) replace(parts[i - 1]!.end, parts[i]!.start, pieces[i]!)
@@ -1132,6 +1206,8 @@ export const convertSource = (
   /** The edit that starts that test. */
   let rootHead: { start: number; end: number; text: string } | undefined
   const rootAssert = (path: Node[]): void => {
+    // An assertion in a function runs when the function runs.
+    if (path.some(n => n.type === 'FunctionDeclaration')) return
     if (!rootSeen && !wrapRoot) todo(path, TODO.rootAssert)
     rootSeen = true
   }
@@ -4807,18 +4883,6 @@ export const convertSource = (
    */
   type Binding = { at: number; keep: boolean; places: Map<number, string> }
   const scopes = new Map<Node, Map<string, Binding>>()
-  /** The names that a pattern declares. */
-  const declared = (pattern: Node | null | undefined): string[] =>
-    !pattern
-      ? []
-      : pattern.type === 'Identifier'
-        ? [nameOf(pattern)!]
-        : pattern.type === 'ObjectPattern'
-          ? (pattern.properties as Node[]).flatMap(p => declared((p.value ?? p.argument) as Node))
-          : pattern.type === 'ArrayPattern'
-            ? (pattern.elements as (Node | null)[]).flatMap(declared)
-            : // `a = 1`, `...rest`
-              declared((pattern.left ?? pattern.argument) as Node | undefined)
   const declare = (node: Node, scope: Node, path: Node[]): void => {
     path = [...path, node]
     const inner = SCOPE.test(node.type) ? node : scope
