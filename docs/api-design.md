@@ -276,6 +276,13 @@ for a place that cannot await. `clock.set(time)` changes `Date` and
 runs no timer. `runAll` fails after 10000 timers: an interval never
 ends. The time limit of the test uses the real clock.
 
+**A timer that a test leaves on its clock fails the test.** A real
+timer in that place keeps the process alive, which is an error of
+the file, so a fake one must not hide it. `clock.restore()` drops
+each timer, for a test that leaves one on purpose. A timer with
+`unref()` and the timer of `AbortSignal.timeout` do not count, as
+with the real ones.
+
 ## Fixtures and cleanup
 
 A fixture is a function that a test calls. It sets something up, and
