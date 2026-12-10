@@ -1,26 +1,23 @@
 // The fake clock.
-import { createRequire } from 'node:module'
 import * as timers from 'node:timers'
 import * as timersPromises from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { assert, fakeClock, spy, test } from 'ubqtest'
 
 const realDate = Date
 const realSetTimeout = setTimeout
 
-// On Node, a name that a file imported from `node:timers` changes
-// when the clock starts. On Bun and Deno it does not, so there the
-// test reads the module again.
-const late = !!(process.versions.bun || process.versions.deno)
-const require = createRequire(import.meta.url)
+// A name that a file imported from `node:timers` changes when the
+// clock starts.
 const timersNow = (): {
   timersSetTimeout: typeof timers.setTimeout
   sleep: typeof timersPromises.setTimeout
   scheduler: typeof timersPromises.scheduler
-} => {
-  const t: typeof timers = late ? require('node:timers') : timers
-  const p: typeof timersPromises = late ? require('node:timers/promises') : timersPromises
-  return { timersSetTimeout: t.setTimeout, sleep: p.setTimeout, scheduler: p.scheduler }
-}
+} => ({
+  timersSetTimeout: timers.setTimeout,
+  sleep: timersPromises.setTimeout,
+  scheduler: timersPromises.scheduler,
+})
 
 test('tick runs the timers that are due, in the order of their times', async () => {
   const clock = fakeClock({ now: 1000 })
@@ -262,7 +259,7 @@ test('a time below 1 ms, or not a finite number, is 1 ms, as in Node', async () 
 test('the promise timers, a signal, and process.hrtime', async () => {
   const clock = fakeClock({ now: 0 })
   const { sleep } = timersNow()
-  const promises: typeof timersPromises = late ? require('node:timers/promises') : timersPromises
+  const promises = timersPromises
   // A signal that is aborted before the call, and one that aborts in the wait.
   await assert.rejects(sleep(10, undefined, { signal: AbortSignal.abort() }), { name: 'AbortError' })
   const controller = new AbortController()
@@ -335,4 +332,14 @@ test('a clear of a timer that started before the clock clears the real timer', a
   clock.restore()
   await new Promise(resolve => setTimeout(resolve, 60))
   assert.equal(done.calls.length, 0)
+})
+
+test('promisify of a timer of node:timers gives a timer of the clock', async () => {
+  const clock = fakeClock()
+  const done = spy()
+  void promisify(timers.setTimeout)(10).then(done)
+  await clock.tick(9)
+  assert.equal(done.calls.length, 0)
+  await clock.tick(1)
+  assert.equal(done.calls.length, 1)
 })

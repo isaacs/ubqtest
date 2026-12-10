@@ -72,6 +72,8 @@ const ownCode = (url: string): boolean =>
 interface Import {
   specifier: string
   names: Set<string> | '*'
+  /** From the parser: the start and the end of the name of the module in the source, with its quotes. */
+  at?: [start: number, end: number]
 }
 
 // `import a, { b as c } from 'x'`, `export { a } from 'x'`, `export * from 'x'`
@@ -85,8 +87,9 @@ const DYNAMIC = /\b(?:import|require)\s*\(\s*(['"])([^'"\n]+)\1\s*[,)]/g
  * The imports of a source text, found by their text. An import of
  * only types is not in the list: it loads no module. Text in a
  * comment or in a string that looks like an import is in the list.
- * That is safe: the reader of the list then makes a new instance
- * of a module, or loads a real module, that it did not need.
+ * That is safe for a plan: it then makes a new instance of a
+ * module that it did not need. `parseImports` gives the imports
+ * with no such text.
  */
 export const scanImports = (source: string): Import[] => {
   const found: Import[] = []
@@ -109,6 +112,68 @@ export const scanImports = (source: string): Import[] => {
   }
   for (const [, , specifier] of source.matchAll(EFFECT)) found.push({ specifier: specifier!, names: new Set() })
   for (const [, , specifier] of source.matchAll(DYNAMIC)) found.push({ specifier: specifier!, names: '*' })
+  return found
+}
+
+// The source is `.ts`, and the bundle is `.js`.
+const INSTRUMENT = import.meta.url.endsWith('.ts') ? './instrument.ts' : './instrument.js'
+type Parser = typeof import('./instrument.ts')
+let parser: Parser | undefined
+/** Loads the parser. With no parser, the imports are those of `scanImports`. */
+export const loadParser = async (): Promise<void> => {
+  // Not a literal, so that the bundle of this file does not get a copy.
+  parser ??= await (import(new URL(INSTRUMENT, import.meta.url).href) as Promise<Parser>).catch(
+    // ubq: not measured: the parser loads in each test
+    () => undefined,
+  )
+}
+
+/**
+ * The imports of a source text, from its syntax tree. Slower than
+ * `scanImports`, so only for the few files of an instance.
+ * Undefined if the parser cannot read the source, or did not load.
+ */
+export const parseImports = (source: string, file: string): Import[] | undefined => {
+  const found: Import[] = []
+  type Named = { type: string; importKind?: string; exportKind?: string } & Record<
+    'imported' | 'local',
+    { name?: string; value?: string } | undefined
+  >
+  const add = (from: unknown, names: Import['names']): void => {
+    const { type, value, start, end } = (from ?? {}) as { type?: string; value?: unknown; start: number; end: number }
+    if (type === 'Literal' && typeof value === 'string') found.push({ specifier: value, names, at: [start, end] })
+  }
+  const visit = (node: import('./instrument.ts').Node): void => {
+    const kind = node.importKind ?? node.exportKind
+    if (node.type === 'ImportDeclaration' || (node.type === 'ExportNamedDeclaration' && node.source)) {
+      const specifiers = (node.specifiers as Named[]).filter(s => (s.importKind ?? s.exportKind) !== 'type')
+      // `import type` loads no module. `import {} from` loads it.
+      if (kind !== 'type')
+        add(
+          node.source,
+          specifiers.some(s => s.type === 'ImportNamespaceSpecifier')
+            ? '*'
+            : new Set(
+                specifiers.map(s => {
+                  const name = s.type === 'ImportDefaultSpecifier' ? undefined : (s.imported ?? s.local)
+                  return name ? (name.name ?? name.value)! : 'default'
+                }),
+              ),
+        )
+    } else if (node.type === 'ExportAllDeclaration') {
+      if (kind !== 'type') add(node.source, '*')
+    } else if (node.type === 'ImportExpression') add(node.source, '*')
+    else if (node.type === 'TSImportEqualsDeclaration')
+      add((node.moduleReference as { expression?: unknown }).expression, '*')
+    else if (node.type === 'CallExpression' && (node.callee as { name?: string }).name === 'require')
+      add((node.arguments as unknown[])[0], '*')
+    for (const child of parser!.children(node)) visit(child)
+  }
+  try {
+    visit(parser!.parse(source, file))
+  } catch {
+    return undefined
+  }
   return found
 }
 
@@ -184,7 +249,11 @@ const plan = (
 const needOf = (id: string, dep: string, parent: string, specifier: string): string => {
   const mock = table.get(id)!.get(dep)!
   const names = new Set<string>()
-  const imports = importsOf(parent).filter(i => i.specifier === specifier)
+  const file = parent.startsWith('file:') ? fileURLToPath(parent) : parent
+  // ubq: not measured: the parser reads each file of the tests
+  const imports = (parseImports(readFileSync(file, 'utf8'), file) ?? importsOf(parent)).filter(
+    i => i.specifier === specifier,
+  )
   // An import that the scan did not find, such as one with a name from a variable.
   if (!imports.length || imports.some(i => i.names === '*')) return '*'
   for (const i of imports) for (const name of i.names as Set<string>) if (!(name in mock)) names.add(name)
@@ -366,27 +435,40 @@ const registerBun = (): void => {
         const at = path.lastIndexOf('?')
         const file = path.slice(0, at)
         const id = path.slice(at + 6)
-        const contents = (source ? source(file) : readFileSync(file, 'utf8')).replace(
-          IMPORT,
-          (all: string, head: string, quote: string, specifier: string) => {
-            let dep: string
-            try {
-              dep = Bun.resolveSync(specifier, dirname(file))
-              // ubq: not measured: Bun resolves each import of the tests
-            } catch {
-              return all
-            }
+        /** The name in the instance of the module that `specifier` names, or undefined for the same name. */
+        const renamed = (specifier: string): string | undefined => {
+          let dep: string
+          try {
+            dep = Bun.resolveSync(specifier, dirname(file))
+            // ubq: not measured: Bun resolves each import of the tests
+          } catch {
+            return undefined
+          }
+          if (table.get(id)?.has(dep)) {
+            used.get(id)?.add(dep)
+            return `ubqmock:${id}:${needOf(id, dep, file, specifier)}:${dep}`
+          }
+          // A project module that imports a mock gets a new
+          // instance. Packages and builtins do not.
+          return ownPath(dep) && fresh.get(id)!.has(dep) ? `${specifier}?mock=${id}` : undefined
+        }
+        const text = source ? source(file) : readFileSync(file, 'utf8')
+        const exact = parseImports(text, file)
+        let contents = text
+        if (exact)
+          // From the end, so that each place stays correct.
+          for (const { specifier, at } of exact.sort((a, b) => b.at![0] - a.at![0])) {
+            const name = renamed(specifier)
+            if (name) contents = contents.slice(0, at![0]) + JSON.stringify(name) + contents.slice(at![1])
+          }
+        // The parser cannot read the file: each text that looks like an import.
+        // ubq: not measured: the parser reads each file of the tests
+        else
+          contents = text.replace(IMPORT, (all: string, head: string, quote: string, specifier: string) => {
+            const name = renamed(specifier)
             // A path of Windows has `\\`, which starts an escape in a string.
-            if (table.get(id)?.has(dep)) {
-              used.get(id)?.add(dep)
-              const need = needOf(id, dep, file, specifier)
-              return `${head}${quote}ubqmock:${id}:${need}:${dep.replaceAll('\\', '\\\\')}${quote}`
-            }
-            // A project module that imports a mock gets a new
-            // instance. Packages and builtins do not.
-            return ownPath(dep) && fresh.get(id)!.has(dep) ? `${head}${quote}${specifier}?mock=${id}${quote}` : all
-          },
-        )
+            return name ? `${head}${quote}${name.replaceAll('\\', '\\\\')}${quote}` : all
+          })
         // ubq: not measured: each mocked file has a code extension
         return { contents, loader: CODE.exec(file)?.[1] ?? 'js' }
       })
@@ -569,6 +651,7 @@ export async function mockImport(
 ): Promise<unknown> {
   notInWorkerd('mockImport')
   register()
+  await loadParser()
   // After an `await`, the stack does not have the caller.
   const site = bun ? callSite() : undefined
   const from = site ? dirname(join(projectRoot(), site.file)) : projectRoot()

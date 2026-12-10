@@ -3,12 +3,12 @@
 // A load hook adds counters to each project file.
 import { statSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { announce } from './child-coverage.ts'
 import { setDefines } from './config.ts'
 import { setDom } from './dom.ts'
 import { parserBeforeHooks, startCounters } from './counter-collector.ts'
-import { builtin, withCounters } from './load-hook.ts'
+import { builtin, liveTimers, withCounters } from './load-hook.ts'
 
 const deno = !!process.versions.deno
 /** The codes of an import or a require that names no file, or names a folder. */
@@ -49,6 +49,10 @@ const isFile = (url: string): boolean => {
 parserBeforeHooks()
 registerHooks({
   resolve(specifier, context, next) {
+    // A `require` reads the module object at each call.
+    const live = deno && context.conditions.includes('import') ? liveTimers(specifier, context.parentURL) : undefined
+    // ubq: not measured: this module loads before the counters start
+    if (live) return { url: pathToFileURL(live).href, shortCircuit: true }
     if (!/^\.\.?(\/|$)/.test(specifier)) return next(specifier, context)
     let result: ReturnType<typeof next> | undefined
     let missing: unknown

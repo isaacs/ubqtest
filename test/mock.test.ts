@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assert, cleanup, mockImport, test } from 'ubqtest'
-import { scanImports } from '../src/mock.ts'
+import { loadParser, parseImports, scanImports } from '../src/mock.ts'
 import { cli, project, remove } from './setup.ts'
 
 const bun = spawnSync('bun', ['--version']).status === 0
@@ -202,6 +202,57 @@ const x = 1; export const y = x
       ['./six.cjs', '*'],
     ],
   )
+})
+
+test('parseImports gives the imports of the code, and no text of a string or a comment', async () => {
+  await loadParser()
+  const source = `import a, { b, c as d, type T, type as e } from './one.ts'
+import * as all from './two.ts'
+import type { U } from './types.ts'
+import { type V } from './inline.ts'
+import './effect.ts'
+export { f as g, type W } from './three.ts'
+export * from './four.ts'
+export type * from './types.ts'
+export const later = () => import('./five.ts')
+const old = require('./six.cjs')
+import { "a name" as eight } from './eight.ts'
+require()
+import seven = require('./seven.cjs')
+// import { no } from './comment.ts'
+export const text = "import { no } from './string.ts'"
+export const more = \`from './template.ts' and require('./template.cjs')\`
+`
+  const found = parseImports(source, 'a.ts')!
+  assert.deepEqual(
+    found.map(i => [
+      i.specifier,
+      i.names === '*' ? '*' : [...i.names].sort().join(','),
+      source.slice(...i.at!).slice(1, -1),
+    ]),
+    [
+      ['./one.ts', 'b,c,default,type', './one.ts'],
+      ['./two.ts', '*', './two.ts'],
+      ['./inline.ts', '', './inline.ts'],
+      ['./effect.ts', '', './effect.ts'],
+      ['./three.ts', 'f', './three.ts'],
+      ['./four.ts', '*', './four.ts'],
+      ['./five.ts', '*', './five.ts'],
+      ['./six.cjs', '*', './six.cjs'],
+      ['./eight.ts', 'a name', './eight.ts'],
+      ['./seven.cjs', '*', './seven.cjs'],
+    ],
+  )
+  // Source that the parser cannot read.
+  assert.equal(parseImports('import {', 'a.ts'), undefined)
+})
+
+test('a string that looks like an import of a mock stays as it is', async () => {
+  const { greet, text, note } = await mockImport(
+    () => import('./fixtures/strings/greet.ts'),
+    [[() => import('./fixtures/strings/db.ts'), { fetchUser: () => 'a mock' }]],
+  )
+  assert.deepEqual([greet(1), text, note], ['hello, a mock', "import { other } from './db.ts'", "see: from './db.ts'"])
 })
 
 /** Source for the tests of a partial mock, of the modules that stay, and of a mock that changes. */

@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 // Not a named import: Bun does not have the function that removes types.
 import * as nodeModule from 'node:module'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** What a collector gives to the hook. */
@@ -54,6 +55,25 @@ export const builtin = (
   !deno && (context.format === 'builtin' || nodeModule.isBuiltin(url))
     ? { format: 'builtin', source: '', shortCircuit: true }
     : undefined
+
+const LIVE = /^(?:node:)?timers(\/promises)?$/
+/**
+ * On Bun and Deno, the module in place of `node:timers` or
+ * `node:timers/promises` for an import of `specifier` in the file
+ * `importer`: the path of `timers.ts` or of `timers-promises.ts`.
+ * Only for a project file: a package can change the module object,
+ * and the module here does not permit that.
+ */
+export const liveTimers = (specifier: string, importer: string | undefined): string | undefined => {
+  const m = LIVE.exec(specifier)
+  if (!m || !importer) return undefined
+  const from = importer.startsWith('file:') ? fileURLToPath(importer) : importer
+  // The two modules import the real ones.
+  if (/[\\/]node_modules[\\/]/.test(from) || from.startsWith(import.meta.dirname + sep)) return undefined
+  // ubq: not measured: the test of this function runs the source
+  const end = import.meta.url.endsWith('.ts') ? '.ts' : '.js'
+  return join(import.meta.dirname, `timers${m[1] ? '-promises' : ''}${end}`)
+}
 
 /**
  * The result of the load of `url` with counters, if `find` gives a

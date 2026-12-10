@@ -1,6 +1,7 @@
 // `test`, `describe`, and the loop that runs tests one at a time.
 import { clearTimeout, now, setImmediate, setTimeout } from './real.ts'
 import { closeSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import type { Worker } from 'node:worker_threads'
 import { AssertionFailure } from './assert.ts'
 import { readChildren } from './child-read.ts'
@@ -141,7 +142,7 @@ const testFn = (name: string, a: TestOptions | TestFn, b?: TestFn): void => {
     throw new Error('test() was called inside a running test. Put each test at the top level or in describe().')
   if (fileState.ran)
     throw new Error(
-      'test() was called after the cleanup functions of the file ran. Call test() with no await between the first call and the last call.',
+      'test() was called after the cleanup functions of the file ran. Call test() while the file loads, not in a callback. On Deno, call it with no await after the first test() call.',
     )
   checkName('test', name)
   if (typeof fn !== 'function') throw new TypeError(`test ${JSON.stringify(name)} has no function`)
@@ -265,9 +266,10 @@ const addHook = <K extends HookKind>(kind: K, fn: Group[K][number], more: unknow
     throw new Error(
       `${kind}() was called inside a running test or hook. Call it at the top level of the file, or in the function of describe().`,
     )
-  if (fileState.ran)
+  // A hook of the file is for each test of the file.
+  if (started && !groups.length)
     throw new Error(
-      `${kind}() was called after the last test of the file ran. Call it with no await between the first test() call and the last one.`,
+      `${kind}() was called after the first test of the file ran. Call it with no await after the first test() call.`,
     )
   if (typeof fn !== 'function') throw new TypeError(`${kind}() needs a function`)
   if (more.length)
@@ -788,6 +790,20 @@ const selected = (entry: Entry): boolean => {
 /** The errors of tests with the name of a test before them. */
 const duplicates: Failure[] = []
 
+/**
+ * Waits for the last line of the test file: the file can call
+ * `test` after an `await`. A second import of a module gives the
+ * module that is there, when its code ends. Deno does not wait for
+ * the end of the main module: a `test` call after the fixtures of
+ * the file ran is an error there.
+ */
+const loaded = async (): Promise<void> => {
+  const main = process.argv[1]
+  if (workerd() || !main || rel(main) !== file) return
+  // An error of the file is an error of the process.
+  await import(pathToFileURL(main).href).catch(() => {})
+}
+
 let draining = false
 const drain = async (): Promise<void> => {
   // ubq: not measured: drain does not start two times in the tests
@@ -799,13 +815,14 @@ const drain = async (): Promise<void> => {
     await cover()
   }
   for (const failure of duplicates.splice(0)) emit({ type: 'file-error', file: file!, failure })
-  for (let entry = queue.shift(); entry; entry = queue.shift()) {
-    if (selected(entry)) await runOne(entry)
-    else unselected++
-  }
-  // The fixtures of the file. All tests of a file are in the queue
-  // before the first one runs, if the file calls `test` with no
-  // `await` between the calls.
+  do {
+    for (let entry = queue.shift(); entry; entry = queue.shift()) {
+      if (selected(entry)) await runOne(entry)
+      else unselected++
+    }
+    await loaded()
+  } while (queue.length)
+  // The fixtures of the file.
   // The afterAll hooks of the file run first, if a test ran.
   if (fileCleanups.length || (root.started && root.afterAll.length)) {
     fileState.ran = true

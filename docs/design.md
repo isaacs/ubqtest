@@ -374,7 +374,16 @@ with no change to the source and no hoisting. A mock is partial:
 each export that it does not name is the real one. Only the
 module under test, the mocked modules, and the modules on a path
 of imports to a mock are new instances. ubq finds those paths
-from the text of the imports.
+from the text of the imports, which is fast, and can find an
+import in a string: the cost is a new instance that was not
+necessary. For the few files of an instance, the parser gives the
+imports, so a string there stays as it is.
+
+Two limits are on purpose. A mock does not go into a package of
+`node_modules`: a test that needs that makes an instance of the
+package with the mock, and gives it as the mock of the package.
+The hooks stay for the life of the test process: the process runs
+one test file, and an instance can import a module at any time.
 
 ### The type check
 

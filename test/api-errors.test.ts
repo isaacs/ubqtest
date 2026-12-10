@@ -24,17 +24,22 @@ test('a group in a test', () => {
 })
 test('ok', () => assert(true))
 `,
-  'late.test.ts': `import { assert, cleanup, env, spy, test } from 'ubqtest'
+  'late.test.ts': `import { assert, beforeEach, cleanup, describe, env, spy, test } from 'ubqtest'
 cleanup(() => {})
 test('first', () => assert(true))
-await new Promise(done => setTimeout(done, 100))
-test('second', () => assert(true))
+await new Promise(done => setTimeout(done, 20))
+describe('after an await', () => {
+  beforeEach(() => {})
+  test('in a group', () => assert(true))
+})
+setTimeout(() => test('second', () => assert(true)), 100)
 `,
   'late-cleanup.test.ts': `import { assert, cleanup, test } from 'ubqtest'
 cleanup(() => {})
 test('first', () => assert(true))
-await new Promise(done => setTimeout(done, 100))
+await new Promise(done => setTimeout(done, 20))
 cleanup(() => {})
+setTimeout(() => cleanup(() => {}), 100)
 `,
   'misc.test.ts': `import { assert, cleanup, describe, test } from 'ubqtest'
 process.env.UBQ_TEST_VALUE = '1'
@@ -148,15 +153,15 @@ test('each wrong use of the test API has a report with the cause', () => {
   )
   has(
     'ERROR late.test.ts',
-    '  Error: test() was called after the cleanup functions of the file ran. Call test() with no await between the first call and the last call.',
-    '  at late.test.ts:5:1',
-    "  > test('second', () => assert(true))",
+    '  Error: test() was called after the cleanup functions of the file ran. Call test() while the file loads, not in a callback. On Deno, call it with no await after the first test() call.',
+    '  at late.test.ts:9:18',
+    "  > setTimeout(() => test('second', () => assert(true)), 100)",
   )
   has(
     'ERROR late-cleanup.test.ts',
     '  Error: cleanup() was called outside a test, after the cleanup functions of the file ran. Call it before the first test() call.',
-    '  at late-cleanup.test.ts:5:1',
-    '  > cleanup(() => {})',
+    '  at late-cleanup.test.ts:6:18',
+    '  > setTimeout(() => cleanup(() => {}), 100)',
   )
   // A value that is not an error has no stack: the place is that of
   // the test() call.
@@ -206,7 +211,7 @@ test('each wrong use of the test API has a report with the cause', () => {
     '  rerun: ubq stray.test.ts:2',
   )
   assert(!r.out.includes('late 2'))
-  assert.equal(r.last, 'fail: 10 errors, 7 failed, 7 passed')
+  assert.equal(r.last, 'fail: 10 errors, 7 failed, 8 passed')
 })
 
 const asserts = `import { assert, isDeepEqual, isMatch, spy, test } from 'ubqtest'

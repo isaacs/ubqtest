@@ -1,5 +1,13 @@
 # Change Log
 
+- A test file with a fixture at its top level can call `test`
+  after an `await` (not on Deno). Before, that was an error.
+- On Bun and Deno, `fakeClock` replaces a timer that a project
+  file imports from `node:timers` or `node:timers/promises`.
+- `mockImport`: text in a string that looks like an import of a
+  mock stays as it is, and does not cause an error. On Bun, a
+  mock replaces a module that an ES module loads with `require`.
+
 ## 1.5
 
 - `ubq --changed` finds each changed part of a file. Before, two

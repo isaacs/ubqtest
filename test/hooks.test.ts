@@ -237,7 +237,7 @@ await new Promise(done => setTimeout(done, 200))
 beforeEach(() => {})
 `)
   const r = late()
-  assert.contains(r.out, 'Error: beforeEach() was called after the last test of the file ran.')
+  assert.contains(r.out, 'Error: beforeEach() was called after the first test of the file ran.')
   // No test ran: the afterAll hook of the file did not run, and its cleanup did.
   assert.deepEqual(r.log, ['file cleanup'])
 })

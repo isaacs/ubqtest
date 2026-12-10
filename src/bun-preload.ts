@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { announce } from './child-coverage.ts'
 import { setDefines } from './config.ts'
 import { startCounters } from './counter-collector.ts'
+import { liveTimers } from './load-hook.ts'
 import { setDom } from './dom.ts'
 import { SOURCE } from './counters.ts'
 import { projectRoot } from './project.ts'
@@ -14,6 +15,10 @@ declare const Bun: {
   plugin(options: {
     name: string
     setup(build: {
+      onResolve(
+        options: { filter: RegExp; namespace: string },
+        callback: (args: { path: string; importer: string }) => { path: string } | undefined,
+      ): void
       onLoad(
         options: { filter: RegExp },
         callback: (args: { path: string }) => { contents: string; loader: string },
@@ -24,6 +29,17 @@ declare const Bun: {
 
 setDefines()
 setDom(process.env.UBQ_FILE)
+Bun.plugin({
+  name: 'ubqtest timers',
+  setup(build) {
+    // Bun names a module of the runtime with no `node:`.
+    // ubq: not measured: this module loads before the counters start
+    build.onResolve({ filter: /^timers(\/promises)?$/, namespace: 'node' }, ({ path, importer }) => {
+      const live = liveTimers(path, importer)
+      return live ? { path: live } : undefined
+    })
+  },
+})
 const counters = startCounters()
 if (counters) {
   // The processes that the tests start count too.

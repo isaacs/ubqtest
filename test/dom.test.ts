@@ -74,7 +74,7 @@ test('the globals of a page', async () => {
   globalThis.fetch = async () => new Response('fake')
   assert.equal(await (await fetch('http://localhost/')).text(), 'fake')
   // The timers are those of the runtime.
-  assert.equal(setTimeout, (await import('node:timers')).setTimeout)
+  assert.equal(setTimeout, process.getBuiltinModule('node:timers').setTimeout)
 })
 `
 

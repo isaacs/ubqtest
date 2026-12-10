@@ -1,7 +1,6 @@
 // `fakeClock`: a clock that the test moves. It replaces the timers
 // and the clocks of the process until the test ends.
 import * as nodeModule from 'node:module'
-import { createRequire } from 'node:module'
 import { cleanup } from './fixtures.ts'
 import {
   clearImmediate as realClearImmediate,
@@ -177,6 +176,11 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     },
   }
 
+  // `promisify` of a timer reads its promise form from this key.
+  const custom = Symbol.for('nodejs.util.promisify.custom')
+  Object.defineProperty(fakes.setTimeout, custom, { value: promiseFakes.setTimeout })
+  Object.defineProperty(fakes.setImmediate, custom, { value: promiseFakes.setImmediate })
+
   const FakeDate = function (this: unknown, ...args: unknown[]) {
     if (!new.target) return new RealDate(now + offset).toString()
     return Reflect.construct(RealDate, args.length ? args : [now + offset], new.target)
@@ -235,10 +239,11 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     return controller.signal
   })
   // `import { setTimeout } from 'node:timers'` has its own names.
-  const require = createRequire(import.meta.url)
-  const timersModule = require('node:timers')
+  // On Bun and Deno, `timers.ts` is in place of the module for the
+  // project files. It reads these two objects.
+  const timersModule = process.getBuiltinModule('node:timers') as Any
   for (const [key, fn] of Object.entries(fakes)) replace(timersModule, key, fn)
-  const promises = require('node:timers/promises')
+  const promises = process.getBuiltinModule('node:timers/promises') as Any
   for (const [key, fn] of Object.entries(promiseFakes)) replace(promises, key, fn)
   if (promises.scheduler) {
     replace(promises.scheduler, 'wait', (ms: number, options?: { signal?: AbortSignal }) =>

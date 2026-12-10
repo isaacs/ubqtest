@@ -22,6 +22,8 @@ const entries = [
   'counters-preload',
   'child-preload',
   'bun-preload',
+  'timers',
+  'timers-promises',
   'bun-coverage',
   'instrument',
   'transform',

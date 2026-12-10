@@ -322,12 +322,13 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   order. A run with a failure prints the seed. `ubq --seed <n>`
   repeats the order. `"parallel": false` in the `ubq` key runs
   the files one at a time.
-- `fakeClock` replaces the global timers and `Date`. On Node, it
-  also replaces a name that a file imported from `node:timers` or
-  `node:timers/promises`. On Bun and Deno, such a name keeps the
-  real timer: use the global `setTimeout` there. A timer that
-  started before the clock stays real, and `clearTimeout` clears
-  it.
+- `fakeClock` replaces the global timers and `Date`. It also
+  replaces a name that a file imported from `node:timers` or
+  `node:timers/promises`. On Bun and Deno, that is for the files
+  of the project in a run of `ubq`. There, a package keeps the
+  real timer, and so does a test file that `bun` or `deno` runs
+  with no `ubq`. A timer that started before the clock stays
+  real, and `clearTimeout` clears it.
 - The hooks have the rules of jest and vitest. A hook is for the
   `describe` whose function calls it, and for the groups in it. At
   the top level of a file, it is for each test of the file.
@@ -371,7 +372,12 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   })
   ```
 - `testdir`, `env`, `cleanup`, and `spyOn` at the top level of a
-  file (before the first `test`) last until the file ends.
+  file (before the first `test`) last until the file ends. A file
+  can call `test` after an `await`: the file ends after its last
+  line. On Deno, a file with such a fixture must call `test` with
+  no `await` after the first call. A hook of the file
+  (`beforeEach` and the others at the top level) must come before
+  the first `await` that follows a `test` call.
   `mockImport` at the top level gives one instance that all tests
   of the file share.
 - A failed test keeps its `testdir` folder, and the failure block
@@ -625,6 +631,12 @@ ones.
 - A module is new if its imports name a mock in the text of its
   file. An `import()` with a name from a variable is not found:
   give that module an empty mock.
+- **`require`.** On Node, a mock also replaces a module that the
+  code loads with `require`. On Bun, it replaces one that an ES
+  module loads with `require('./name')`. On Bun and Deno, a
+  module that a CommonJS file loads with `require` is the real
+  one, and on Deno so is one that an ES module loads with
+  `require`.
 - **A dependency of a dependency.** A mock replaces a module in
   the project modules of the new instance. It does not go into a
   package of `node_modules`. If a package imports the module that

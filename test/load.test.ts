@@ -539,3 +539,30 @@ test('passes', () => assert(true))
     '  Error: assert.snapshot was called outside a test. A snapshot has the name of its test.',
   )
 })
+
+test('liveTimers names the module in place of node:timers, for a project file only', async () => {
+  const { liveTimers } = await import('../src/load-hook.ts')
+  const src = join(projectRoot(), 'src')
+  const file = join(projectRoot(), 'lib', 'a.ts')
+  assert.deepEqual(
+    [
+      liveTimers('node:timers', file),
+      liveTimers('timers', pathToFileURL(file).href),
+      liveTimers('timers/promises', file),
+      // No importer, a different module, a package, and the modules of ubq.
+      liveTimers('node:timers', undefined),
+      liveTimers('node:fs', file),
+      liveTimers('timers', join(projectRoot(), 'node_modules', 'pkg', 'a.js')),
+      liveTimers('node:timers', join(src, 'timers.ts')),
+    ],
+    [
+      join(src, 'timers.ts'),
+      join(src, 'timers.ts'),
+      join(src, 'timers-promises.ts'),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ],
+  )
+})
