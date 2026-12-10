@@ -406,12 +406,19 @@ describe('g', () => {
   )
   // A file with the globals of its tool: the config file shows
   // the tool.
-  writeFileSync(p.file('vitest.config.ts'), 'export default {}\n')
-  writeFileSync(p.file('test/globals.test.ts'), "it('a', () => {\n  expect(1).toBe(1)\n})\n")
+  mkdirSync(p.file('test/globals'))
+  writeFileSync(p.file('test/globals/vitest.config.ts'), 'export default {}\n')
+  writeFileSync(p.file('test/globals/a.test.ts'), "it('a', () => {\n  expect(1).toBe(1)\n})\n")
   // A file that no parser can read.
   writeFileSync(p.file('test/loop.test.ts'), "import t from 'tap'\nt.test('a', t => {\n")
   p.configure({
-    exclude: ['test/old.test.ts', 'test/loop.test.ts', 'test/tap.test.ts', 'test/own.test.ts', 'test/globals.test.ts'],
+    exclude: [
+      'test/old.test.ts',
+      'test/loop.test.ts',
+      'test/tap.test.ts',
+      'test/own.test.ts',
+      'test/globals/a.test.ts',
+    ],
   })
   p.git('add', '.')
   p.git('commit', '-q', '-m', 'tests of vitest')
@@ -450,7 +457,7 @@ describe('g', () => {
 `,
   )
   writeFileSync(
-    p.file('test/globals.test.ts'),
+    p.file('test/globals/a.test.ts'),
     "import { assert, test } from 'ubqtest'\ntest('a', () => {\n  assert.equal(1, 1)\n})\n",
   )
   // A new file that is not code.

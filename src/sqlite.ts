@@ -11,6 +11,7 @@ const load = (): typeof import('node:sqlite') => {
   // ubq: not measured: this Node gives no warning for node:sqlite
   process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
     if (!/SQLite is an experimental feature/.test(String(warning)))
+      // ubq: not measured: the load of node:sqlite gives no other warning
       (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest)
   }) as typeof process.emitWarning
   try {
