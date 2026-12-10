@@ -390,6 +390,19 @@ test('doctor: a folder with no package.json, a browser test, a Workers project, 
   assert.match(find(doctor(), 'note tsconfig') ?? '', new RegExp(`^${erasable}`))
   writeFileSync(join(p.dir, 'tsconfig.json'), '{ "extends": ["@cfg/strict/tsconfig.json", "@cfg/erasable"] }')
   assert.equal(find(doctor(), 'ok   tsconfig'), 'ok   tsconfig.json')
+  // A package that names its config in the `tsconfig` key of its
+  // package.json, and a package.json with no such key.
+  mkdirSync(join(p.dir, 'node_modules/@cfg/field/configs'), { recursive: true })
+  writeFileSync(join(p.dir, 'node_modules/@cfg/field/package.json'), '{ "tsconfig": "./configs/base.json" }')
+  writeFileSync(
+    join(p.dir, 'node_modules/@cfg/field/configs/base.json'),
+    '{ "compilerOptions": { "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "noEmit": true } }',
+  )
+  writeFileSync(join(p.dir, 'node_modules/@cfg/strict/package.json'), '{}')
+  writeFileSync(join(p.dir, 'tsconfig.json'), '{ "extends": "@cfg/field" }')
+  assert.equal(find(doctor(), 'ok   tsconfig'), 'ok   tsconfig.json')
+  writeFileSync(join(p.dir, 'tsconfig.json'), '{ "extends": "@cfg/strict" }')
+  assert.match(find(doctor(), 'note tsconfig') ?? '', new RegExp(`^${erasable}`))
   // No options: both are necessary, also when no test file imports
   // with the .ts extension.
   writeFileSync(join(p.dir, 'tsconfig.json'), '{}')

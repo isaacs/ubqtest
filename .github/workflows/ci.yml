@@ -41,8 +41,14 @@ jobs:
           # CommonJS of the `transform` key has its own `require` for
           # that.
           - { os: ubuntu-latest, runtime: node, node: 24.15.0, shell: bash }
-          # The oldest Node that ubq runs on.
+          # The oldest Node that ubq runs on. Windows has its own
+          # code for processes and paths, so it runs there too.
           - { os: ubuntu-latest, runtime: node, node: 22.18.0, shell: bash }
+          - { os: windows-latest, runtime: node, node: 22.18.0, shell: pwsh }
+          # The newest Node 22 and Node 24: the lines that people
+          # use most.
+          - { os: ubuntu-latest, runtime: node, node: 22, shell: bash }
+          - { os: ubuntu-latest, runtime: node, node: 24, shell: bash }
     defaults:
       run:
         shell: ${{ matrix.shell }}

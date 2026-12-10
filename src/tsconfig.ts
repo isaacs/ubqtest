@@ -56,6 +56,15 @@ const tsBase = (base: string, dir: string): string => {
   }
   const require = createRequire(join(dir, 'tsconfig.json'))
   if (base.endsWith('.json')) return require.resolve(base)
+  // A package can name its config in the `tsconfig` key of its
+  // package.json.
+  try {
+    const pkg = require.resolve(`${base}/package.json`)
+    const { tsconfig } = JSON.parse(readFileSync(pkg, 'utf8')) as { tsconfig?: unknown }
+    if (typeof tsconfig === 'string') return resolve(dirname(pkg), tsconfig)
+  } catch {
+    // The name is not a package with a package.json that can load.
+  }
   try {
     return require.resolve(`${base}/tsconfig.json`)
   } catch {

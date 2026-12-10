@@ -1,5 +1,9 @@
 # Change Log
 
+- `ubq doctor` and the `transform` key read the config that a
+  package names in the `tsconfig` key of its `package.json`, for
+  a tsconfig that extends the package.
+
 ## 1.6
 
 - A test file with a fixture at its top level can call `test`
