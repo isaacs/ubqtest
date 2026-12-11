@@ -285,7 +285,7 @@ const inFunction = (code: string, imports: number): string => {
  * in `js`.
  */
 const places = (js: string, path: string): string =>
-  `\n;globalThis[Symbol.for(${JSON.stringify(PLACES)})].set(${JSON.stringify('/' + toName(path))}, ${JSON.stringify(placePoints(js))})\n`
+  `\n;globalThis[Symbol.for(${JSON.stringify(PLACES)})].set(${JSON.stringify(toName(path))}, ${JSON.stringify(placePoints(js))})\n`
 
 /** The answer for workerd: the module at `path`. */
 const moduleOf = (path: string): Record<string, unknown> => {

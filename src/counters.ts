@@ -98,8 +98,9 @@ export const snapshot = (
 export const COLUMN = 'ubqtest.column'
 /**
  * The key of the Map that workerd has for the files that a compiler
- * made: the name of the module, and the points of its source map
- * (`placePoints`). workerd does not read a source map.
+ * made: the name of the module with no first `/`, and the points
+ * of its source map (`placePoints`). workerd does not read a
+ * source map.
  */
 export const PLACES = 'ubqtest.places'
 

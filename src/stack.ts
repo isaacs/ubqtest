@@ -37,7 +37,7 @@ export const userFrames = (stack: string | undefined, limit = 6): Location[] => 
     const file = rel(path)
     let at = +m[2]!
     let column = +(m[3] ?? 1)
-    const point = made?.get(path)?.findLast(([l, c]) => l! < at || (l === at && c! <= column))
+    const point = made?.get(path.replace(/^\//, ''))?.findLast(([l, c]) => l! < at || (l === at && c! <= column))
     if (point) [, , at, column] = point as [number, number, number, number]
     // With source counters, the code that ran has more text on a line.
     out.push({ file, line: at, column: fix ? fix(file, at, column) : column })
