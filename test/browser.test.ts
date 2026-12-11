@@ -157,6 +157,18 @@ check()`,
   const one = p.ubq('served.test.ts')
   assert.equal(one.last, 'pass: 1 test', one.out + one.err)
   assert.equal(stopped(), true)
+  // The runner on Bun and on Deno starts the server and stops it.
+  for (const [runtime, ...args] of [['bun'], ['deno', 'run', '-A']] as const) {
+    if (spawnSync(runtime, ['--version']).status !== 0) continue
+    const cli = createRequire(import.meta.url).resolve('../src/cli.ts')
+    const r = spawnSync(runtime, [...args, cli, 'served.test.ts'], {
+      cwd: p.dir,
+      encoding: 'utf8',
+      env: { ...process.env, CI: '' },
+    })
+    assert.match(r.stdout, /^pass: 1 test/, r.stdout + r.stderr)
+    assert.equal(stopped(), true)
+  }
   // A run with no browser test does not start the server.
   rmSync(join(p.dir, 'server.pid'))
   assert.equal(p.ubq('pass.ts').code, 0)
