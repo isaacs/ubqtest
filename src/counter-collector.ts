@@ -115,7 +115,16 @@ export interface Counters {
   change(
     path: string,
     source: string | undefined,
-  ): { source: string; js: boolean; imports: number; format?: 'commonjs' | 'module' } | undefined
+  ):
+    | {
+        source: string
+        js: boolean
+        imports: number
+        format?: 'commonjs' | 'module'
+        /** The source with counters, as the compiler gets it. */
+        counted: string
+      }
+    | undefined
   /**
    * The result of a load hook for a TypeScript file of a project
    * with the `transform` key, and undefined for each other file.
@@ -496,8 +505,8 @@ export const startCounters = (): Counters | undefined => {
       const of = (text: string): string =>
         file === process.env.UBQ_FILE && !process.env.UBQ_WORKERS_CONFIG ? withConsole(text) : text
       return result.js === undefined
-        ? { source: of(result.code), js: false, imports }
-        : { source: of(result.js), js: true, imports, format }
+        ? { source: of(result.code), js: false, imports, counted: result.code }
+        : { source: of(result.js), js: true, imports, format, counted: result.code }
     },
     transformed:
       // ubq: not measured: this module loads before the counters start

@@ -202,16 +202,32 @@ export const sourcePlace = (
   line: number,
   column: number,
 ): { line: number; column: number } | undefined => {
+  const point = placePoints(made)?.findLast(([l, c]) => l < line || (l === line && c <= column))
+  return point && { line: point[2], column: point[3] }
+}
+
+/**
+ * The points of the inline map of `made`, which has one source: a
+ * line and a column of the JavaScript, then the line and the column
+ * of the source. Each one counts from 1. In the order of the
+ * JavaScript. Undefined with no map.
+ */
+export const placePoints = (
+  made: string,
+): [line: number, column: number, sourceLine: number, sourceColumn: number][] | undefined => {
   const mappings = mapOf(made, '')?.map.mappings
   if (!mappings) return undefined
   // An offset that has the line and the column of the source.
   const WIDTH = 1e6
   const lines = { length: Infinity } as unknown as number[]
-  const at = lineStarts(made)[line - 1]! + column - 1
-  const point = allPoints(mappings, made, () => new Proxy(lines, { get: (_, n) => +(n as string) * WIDTH })).findLast(
-    ([offset]) => offset <= at,
+  const starts = lineStarts(made)
+  let line = 0
+  return allPoints(mappings, made, () => new Proxy(lines, { get: (_, n) => +(n as string) * WIDTH })).map(
+    ([offset, , to]) => {
+      while (starts[line + 1]! <= offset) line++
+      return [line + 1, offset - starts[line]! + 1, Math.floor(to / WIDTH) + 1, (to % WIDTH) + 1]
+    },
   )
-  return point && { line: Math.floor(point[2] / WIDTH) + 1, column: (point[2] % WIDTH) + 1 }
 }
 
 /**

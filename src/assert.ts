@@ -764,7 +764,8 @@ const methods = {
     const run = async (): Promise<Error> => {
       let error: unknown
       try {
-        await (typeof promise === 'function' ? promise() : promise)
+        // The promise of a method of a Workers service is a function.
+        await (typeof promise === 'function' && !('then' in promise) ? promise() : promise)
       } catch (e) {
         error = e
         const bad = state && misfit(e, expected)

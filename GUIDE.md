@@ -1204,7 +1204,8 @@ test('lists the notes', async () => {
   `workers` entry.
 - A service binding to a Worker that is not this one gets a
   stand-in: `fetch` on it answers 503, and a call of a method
-  throws. To test code that uses the service, give the handler
+  rejects. The text of each one names the service and the
+  binding. To test code that uses the service, give the handler
   an `env` object with your own value for that binding.
 - Only the test file can do I/O at its top level (`await
   migrate('DB')`, a query, a `fetch`). A module that the test
@@ -1233,8 +1234,11 @@ test('lists the notes', async () => {
 - A Workers test file is not a plain program: `node <test file>`
   cannot run it. Use `ubq <test file>`.
 
+A `.tsx` or `.jsx` file needs the `transform` key (`ubq guide
+requirements`): workerd does not run JSX.
+
 Not available in a Workers test file: `testdir`, `mockImport`,
-`assert.snapshot`, and JSX files. A test that goes over its time limit fails, but the
+and `assert.snapshot`. A test that goes over its time limit fails, but the
 report does not list what the test left open. `SELF` of the
 vitest plugin is `exports.default` of `cloudflare:workers`.
 

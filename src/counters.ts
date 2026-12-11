@@ -96,6 +96,12 @@ export const snapshot = (
 
 /** The key of the global function that maps a column of changed source to the source. */
 export const COLUMN = 'ubqtest.column'
+/**
+ * The key of the Map that workerd has for the files that a compiler
+ * made: the name of the module, and the points of its source map
+ * (`placePoints`). workerd does not read a source map.
+ */
+export const PLACES = 'ubqtest.places'
 
 /**
  * The column in the source (from 1) of a column in the changed

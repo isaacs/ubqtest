@@ -9,11 +9,12 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { init, parse as parseCommonJs } from 'cjs-module-lexer'
 import { config } from './config.ts'
-import { OWN_CONSOLE, startCounters } from './counter-collector.ts'
-import { COLUMN, COUNTERS, hideCounters } from './counters.ts'
+import { OWN_CONSOLE, startCounters, transformer } from './counter-collector.ts'
+import { COLUMN, COUNTERS, hideCounters, PLACES } from './counters.ts'
 import type { Collector } from './coverage.ts'
 import type { Coverage, UbqEvent } from './events.ts'
 import { projectRoot, rel } from './project.ts'
+import { placePoints } from './source-map.ts'
 import { RUN } from './workerd.ts'
 import type { Job, RawCoverage } from './workers-entry.ts'
 
@@ -278,16 +279,26 @@ const inFunction = (code: string, imports: number): string => {
   return `${code.slice(0, at)}${at ? ';' : ''}export const ${RUN} = async () => {${own}${code.slice(at)}\n}\n`
 }
 
+/**
+ * Code that gives workerd the points of the source map of `js`,
+ * which a compiler made. A place in a stack of workerd is a place
+ * in `js`.
+ */
+const places = (js: string, path: string): string =>
+  `\n;globalThis[Symbol.for(${JSON.stringify(PLACES)})].set(${JSON.stringify('/' + toName(path))}, ${JSON.stringify(placePoints(js))})\n`
+
 /** The answer for workerd: the module at `path`. */
 const moduleOf = (path: string): Record<string, unknown> => {
   const name = toName(path)
   const source = readFileSync(path, 'utf8')
   if (path.endsWith('.json')) return { name, json: source }
   if (/\.(txt|html|sql)$/.test(path)) return { name, text: source }
-  if (/\.[jt]sx$/.test(path))
+  const jsx = /\.[jt]sx$/.test(path)
+  // The compiler of the `transform` key makes JavaScript from JSX.
+  if (jsx && !transformer())
     return {
       name,
-      esModule: `throw new Error(${JSON.stringify(`ubq cannot run a JSX file in the Workers runtime: ${path}`)})`,
+      esModule: `throw new Error(${JSON.stringify(`ubq cannot run a JSX file in the Workers runtime with no "transform" key in the ubq configuration: ${path}`)})`,
     }
   const ts = /\.[cm]?ts$/.test(path)
   let code = source
@@ -312,9 +323,18 @@ const moduleOf = (path: string): Record<string, unknown> => {
       .replaceAll('import.meta.dirname', JSON.stringify(dirname(path).split(sep).join('/')))
   } else if (counters.wants(path)) {
     const changed = counters.change(path, source)
+    const compiler = ts || jsx ? transformer() : undefined
+    const wrap = path === file && changed && changed.imports >= 0
     code = changed?.source ?? source
-    if (ts && !changed?.js) code = strip(code)
-    if (path === file && changed && changed.imports >= 0) code = inFunction(code, changed.imports)
+    // The compiler can add and remove lines. The function goes
+    // around the code before the compiler gets it.
+    if (wrap && compiler) code = compiler.compile(inFunction(changed.counted, changed.imports), path).js
+    else if (ts && !changed?.js) code = strip(code)
+    if (wrap && !compiler) code = inFunction(code, changed.imports)
+    if (compiler) code += places(code, path)
+  } else if (jsx) {
+    code = transformer()!.compile(source, path).js
+    code += places(code, path)
   } else if (ts) code = strip(source)
   return commonJs(path) ? { name, esModule: facade(path) } : { name, esModule: code }
 }
@@ -368,19 +388,19 @@ const bindings = { ...wranglerConfig.vars, ...entry?.vars }
 // stop workerd when it starts. It gets an answer that says so.
 // ubq: not measured: no config of the tests has external Workers
 const present = new Set([name, ...externalWorkers.map(worker => worker.name)])
+/** The service and the binding of each stand-in, by the name of its class. */
+const absent = new Map<string, string>()
 const services = Object.fromEntries(
   // ubq: not measured: wrangler always gives serviceBindings
-  Object.entries((workerOptions.serviceBindings as Record<string, unknown>) ?? {}).map(([binding, target]) => {
+  Object.entries((workerOptions.serviceBindings as Record<string, unknown>) ?? {}).map(([binding, target], index) => {
     // ubq: not measured: wrangler gives each service binding as an object
     const service = typeof target === 'string' ? target : (target as { name?: unknown } | null)?.name
     if (typeof service !== 'string' || present.has(service)) return [binding, target]
-    return [
-      binding,
-      () =>
-        new miniflare.Response(`ubq: the service "${service}" of the binding ${binding} is not part of this test run`, {
-          status: 503,
-        }),
-    ]
+    absent.set(
+      `UbqAbsent${index}`,
+      `ubq: the service "${service}" of the binding ${binding} is not part of this test run`,
+    )
+    return [binding, { name, entrypoint: `UbqAbsent${index}` }]
   }),
 )
 const flags = new Set(workerOptions.compatibilityFlags)
@@ -406,6 +426,7 @@ globalThis[Symbol.for(${JSON.stringify(COUNTERS)})] = {
     return counts
   },
 }
+globalThis[Symbol.for(${JSON.stringify(PLACES)})] = new Map()
 globalThis[Symbol.for('ubqtest.collector')] = {
   mode: 'full',
   async take() {
@@ -502,7 +523,32 @@ const options = {
             // A main module can have no default export.
             (main
               ? `import * as ubqMain from ${JSON.stringify(mainName)}\nexport * from ${JSON.stringify(mainName)}\nexport default ubqMain.default ?? {}\n`
-              : 'export default {}\n'),
+              : 'export default {}\n') +
+            // The stand-in of a service that is absent. `fetch` answers
+            // 503. Each other name is a method that throws.
+            (absent.size ? "import { WorkerEntrypoint as UbqEntrypoint } from 'cloudflare:workers'\n" : '') +
+            [...absent]
+              .map(
+                ([name, message]) => `export class ${name} extends UbqEntrypoint {
+  fetch() {
+    return new Response(${JSON.stringify(message)}, { status: 503 })
+  }
+}
+Object.setPrototypeOf(
+  ${name}.prototype,
+  new Proxy(UbqEntrypoint.prototype, {
+    has: () => true,
+    get: (target, key, receiver) =>
+      Reflect.has(target, key) || typeof key === 'symbol'
+        ? Reflect.get(target, key, receiver)
+        : () => {
+            throw new Error(${JSON.stringify(message)})
+          },
+  }),
+)
+`,
+              )
+              .join(''),
         },
         // Not the first one: the first module is the one that workerd starts.
         { type: 'ESModule', path: '/ubq-setup.mjs', contents: SETUP },

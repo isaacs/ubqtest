@@ -22,6 +22,13 @@
   assertions of the helper become those of ubq. It does this in
   the test file and in the helper files of the run, if each use
   of the object in the function has a form in ubq.
+- Workers tests: a `.tsx` or `.jsx` file runs in workerd, in a
+  project with the `transform` key. In such a project, a failure
+  has the place of the source, and a test file loads when the
+  compiler adds or removes a line. A call of a method on a
+  service that is not part of the run rejects with the name of
+  the service. `assert.rejects` takes the promise of such a
+  call.
 
 ## 1.6
 

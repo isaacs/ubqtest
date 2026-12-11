@@ -251,7 +251,9 @@ import { version } from 'cjs-dep'
 import { sign } from 'esm-dep'
 import { assert, test } from 'ubqtest'
 
-const e = env as unknown as Record<string, unknown> & { OTHER: { fetch(url: string): Promise<Response> } }
+const e = env as unknown as Record<string, unknown> & {
+  OTHER: { fetch(url: string): Promise<Response>; hello(name: string): Promise<string> }
+}
 test('vars', () => {
   assert.deepEqual([e.GREETING, e.MODE, e.EXTRA, e.API_KEY], ['hello', 'test', { a: 1 }, undefined])
   // No binding of ubq.
@@ -262,6 +264,11 @@ test('a service that is not part of the run', async () => {
   assert.deepEqual(
     [response.status, await response.text()],
     [503, 'ubq: the service "other-worker" of the binding OTHER is not part of this test run'],
+  )
+  // A method of the service.
+  await assert.rejects(
+    e.OTHER.hello('a'),
+    /^ubq: the service "other-worker" of the binding OTHER is not part of this test run$/,
   )
 })
 test('an alias and packages', () => {
@@ -357,7 +364,7 @@ test('files that are not code', () => {
   assert.deepEqual([data, query, old], [{ n: 1 }, 'select 1', 'cjs'])
 })
 test('a JSX file, and a file that is not there', async () => {
-  await assert.rejects(import('./view.jsx'), /ubq cannot run a JSX file in the Workers runtime/)
+  await assert.rejects(import('./view.jsx'), /ubq cannot run a JSX file in the Workers runtime with no "transform" key/)
   await assert.rejects(import('./no-such-file.js'), /No such module/)
   await assert.rejects(import('no-such-package'), /No such module/)
   // No entry of the list has the conditions of workerd.
@@ -370,6 +377,71 @@ test('a JSX file, and a file that is not there', async () => {
     out: ['pass: 3 tests'],
     err: '',
   })
+})
+
+test('a project with the transform key: JSX, and places of the source', slow, () => {
+  const p = project()
+  const pkg = JSON.parse(readFileSync(join(p.dir, 'package.json'), 'utf8')) as { ubq: Record<string, unknown> }
+  pkg.ubq = {
+    transform: 'swc',
+    skipTypecheck: true,
+    workers: [{ config: 'wrangler.jsonc', include: ['test/**/*.test.ts', 'test/**/*.test.tsx'] }],
+  }
+  writeFileSync(join(p.dir, 'package.json'), JSON.stringify(pkg))
+  symlinkSync(join(root, 'node_modules/@swc'), join(p.dir, 'node_modules/@swc'), 'junction')
+  // A small package that makes the elements.
+  mkdirSync(join(p.dir, 'node_modules/tiny'))
+  writeFileSync(
+    join(p.dir, 'node_modules/tiny/package.json'),
+    '{ "type": "module", "exports": { "./jsx-runtime": "./jsx.js" } }',
+  )
+  writeFileSync(
+    join(p.dir, 'node_modules/tiny/jsx.js'),
+    "export const jsx = (type, props) => ({ type: typeof type === 'function' ? type.name : type, props })\nexport const jsxs = jsx\n",
+  )
+  writeFileSync(join(p.dir, 'node_modules/tiny/view.jsx'), 'export const Dep = () => <u>dep</u>\n')
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    '{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "tiny", "module": "esnext" } }',
+  )
+  writeFileSync(
+    join(p.dir, 'src/view.tsx'),
+    'export const View = (props: { name: string }) => <b>{props.name}</b>\nexport const unused = () => <i>no</i>\n',
+  )
+  // The compiler removes the lines of the type import, and adds an
+  // import for the elements.
+  writeFileSync(
+    join(p.dir, 'test/view.test.tsx'),
+    `import { env } from 'cloudflare:workers'
+import type {
+  Absent,
+} from './absent.ts'
+import { assert, test } from 'ubqtest'
+import { View } from '../src/view.tsx'
+// @ts-expect-error: a file of a package, by its path
+import { Dep } from '../node_modules/tiny/view.jsx'
+
+const top = await Promise.resolve(<View name="a" />)
+test('elements', () => {
+  assert.deepEqual(View({ name: 'x' }), { type: 'b', props: { children: 'x' } })
+  assert.deepEqual(top, { type: 'View', props: { name: 'a' } })
+  assert.deepEqual(Dep(), { type: 'u', props: { children: 'dep' } })
+  assert.equal(typeof env, 'object')
+})
+test('a wrong value', () => {
+  assert.equal(<p />, 1)
+})
+`,
+  )
+  assert.deepEqual(p.ubq('test/view.test.tsx').out.slice(0, 4), [
+    'FAIL test/view.test.tsx > a wrong value',
+    '  expected values to be equal',
+    '  at test/view.test.tsx:18:10',
+    '  > assert.equal(<p />, 1)',
+  ])
+  // A line of the source selects the test.
+  assert.deepEqual(p.ubq('test/view.test.tsx:11').out, ['pass: 1 test, 1 not selected'])
+  assert(p.ubq('uncovered').out.includes('src/view.tsx:2:23  () => <i>no</i>'))
 })
 
 test('a wrangler config with few keys, and errors of the setup', slow, () => {

@@ -1,7 +1,7 @@
 // Stack traces as lists of user code locations.
 import { sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { COLUMN } from './counters.ts'
+import { COLUMN, PLACES } from './counters.ts'
 import type { Location } from './events.ts'
 import { rel } from './project.ts'
 import { workerd } from './workerd.ts'
@@ -27,6 +27,7 @@ export const userFrames = (stack: string | undefined, limit = 6): Location[] => 
   const lines = workerd()
     ? stack.replace(/^(\s+at (?:.* \()?)(?![\w.-]+:\/|\/)(?=[^\s()]+:\d+:\d+\)?$)/gm, '$1/')
     : stack
+  const made = (globalThis as Record<symbol, unknown>)[Symbol.for(PLACES)] as Map<string, number[][]> | undefined
   for (const line of lines.split('\n')) {
     const m = frame.exec(line.trimEnd())
     if (!m) continue
@@ -34,9 +35,12 @@ export const userFrames = (stack: string | undefined, limit = 6): Location[] => 
     const path = raw.startsWith('file://') ? fileURLToPath(raw) : raw
     if (path.startsWith(own) || path.includes(`${sep}node_modules${sep}`)) continue
     const file = rel(path)
-    const column = +(m[3] ?? 1)
+    let at = +m[2]!
+    let column = +(m[3] ?? 1)
+    const point = made?.get(path)?.findLast(([l, c]) => l! < at || (l === at && c! <= column))
+    if (point) [, , at, column] = point as [number, number, number, number]
     // With source counters, the code that ran has more text on a line.
-    out.push({ file, line: +m[2]!, column: fix ? fix(file, +m[2]!, column) : column })
+    out.push({ file, line: at, column: fix ? fix(file, at, column) : column })
     if (out.length === limit) break
   }
   return out
