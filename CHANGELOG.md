@@ -17,6 +17,11 @@
   function or a block hides, such as a local `expect`, does not
   get the rules of the old tool. An assertion in a function
   declaration gets no TODO that says it is in no test.
+- `ubq convert` removes the test object of tap from a helper
+  function: `check(t, value)` becomes `check(value)`, and the
+  assertions of the helper become those of ubq. It does this in
+  the test file and in the helper files of the run, if each use
+  of the object in the function has a form in ubq.
 
 ## 1.6
 

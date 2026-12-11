@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
-import { importedFiles, patternImports, restorePlan } from './convert-restore.ts'
+import { importedFiles, patternImports, resolveImport, restorePlan } from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
 import { gitIgnored } from './git.ts'
@@ -58,6 +58,29 @@ export interface Converted {
    * of the configuration gives the file its DOM.
    */
   dom?: 'jsdom' | 'happy-dom' | true
+  /**
+   * The functions of the file whose parameter for the test object
+   * the command removed: the name, then the index of the parameter.
+   */
+  helpers?: Map<string, number>
+  /**
+   * The calls that pass the test object to a function of an other
+   * file: the module, the name of its export, the name in this file,
+   * and the index of the argument.
+   */
+  passed?: { module: string; name: string; local: string; index: number }[]
+}
+
+/**
+ * A helper function gets the test object of tap as an argument:
+ * `check(t, value)`. If each use of the object in the function has
+ * a form in ubq, the parameter and the argument go away.
+ */
+export interface Helpers {
+  /** Functions of this file that get the test object from an other file: the name, then the index of the parameter. */
+  given?: Map<string, number> | undefined
+  /** Imported names whose function has no parameter for the test object now, and the index that it had. */
+  gone?: Map<string, number> | undefined
 }
 
 type Parse = (source: string, file: string) => Node
@@ -643,6 +666,7 @@ export const convertSource = (
   globals?: GlobalsTool,
   /** The imports of the file whose value is a pattern after the conversion: see patternImports. */
   patterned: Set<string> = new Set(),
+  helpers: Helpers = {},
 ): Converted | undefined => {
   const program = parse(source, file)
   const text = (n: Node): string => source.slice(n.start, n.end)
@@ -768,6 +792,10 @@ export const convertSource = (
   const namespaces = new Map<string, string>()
   /** The other imported names of such modules. */
   const imported = new Map<string, string>()
+  /** The name that such a module has for an imported name of this file. */
+  const importedAs = new Map<string, string>()
+  /** The type imports of tap, tape, and ava that stay, with a TODO. */
+  const typeImports: Node[] = []
   /** The names of the mock objects of `mockImport`: a namespace, or the object of a vi.mock factory. */
   const mockObjects = new Set<string>()
   /** The names that are a spy of the mock object of a vi.mock factory. */
@@ -816,11 +844,11 @@ export const convertSource = (
           if (/^(chromium|firefox|webkit)$/.test(String((s.imported as { name?: string } | undefined)?.name)))
             launchers.add((s.local as { name: string }).name)
       if (!known(module)) {
-        for (const s of node.specifiers as Node[])
-          (s.type === 'ImportNamespaceSpecifier' ? namespaces : imported).set(
-            (s.local as { name: string }).name,
-            module,
-          )
+        for (const s of node.specifiers as Node[]) {
+          const local = (s.local as { name: string }).name
+          ;(s.type === 'ImportNamespaceSpecifier' ? namespaces : imported).set(local, module)
+          importedAs.set(local, (s.imported as { name?: string } | undefined)?.name ?? 'default')
+        }
         continue
       }
       if (FRAMEWORKS[module]) framework = FRAMEWORKS[module]
@@ -834,6 +862,7 @@ export const convertSource = (
         )
       ) {
         todos.set(node.start, new Set([/^(tap|ava|tape)$/.test(module) ? TODO.tapType : TODO.mockType]))
+        if (/^(tap|ava|tape)$/.test(module)) typeImports.push(node)
         continue
       }
       removed.push(node)
@@ -888,6 +917,51 @@ export const convertSource = (
         }
     }
   }
+  // --- Helpers that get the test object ---
+  /** The named functions of the file. Null for a name that two functions have. */
+  const functions = new Map<string, Node | null>()
+  /** The start of the statement of each of them. */
+  const functionStart = new Map<Node, number>()
+  ;(function find(node: Node, parent: Node | undefined, statement: Node): void {
+    if (!parent || parent.type === 'Program' || parent.type === 'BlockStatement') statement = node
+    const named =
+      node.type === 'FunctionDeclaration'
+        ? node
+        : parent?.type === 'VariableDeclarator' && parent.init === node && FUNCTION.has(node.type)
+          ? parent
+          : undefined
+    const name = (named?.id as { name?: string } | undefined)?.name
+    if (name) {
+      functions.set(name, functions.has(name) ? null : node)
+      functionStart.set(node, statement.start)
+    }
+    for (const child of children(node)) find(child, node, statement)
+  })(program, undefined, program)
+  /**
+   * A function that gets the test object, and the index of that
+   * parameter: the parameter has a type of the old tool, or a test
+   * file of the run passes the object.
+   */
+  const helperFns = new Map<Node, number>()
+  const typeNames = new Set(
+    typeImports.flatMap(node => (node.specifiers as Node[]).map(s => (s.local as { name: string }).name)),
+  )
+  for (const [name, fn] of functions)
+    (fn?.params as Node[] | undefined)?.forEach((param, i) => {
+      const type = ((param.typeAnnotation as Node | undefined)?.typeAnnotation as Node | undefined)?.typeName
+      const role = roles.get((param as unknown as { name: string }).name)
+      if (
+        param.type === 'Identifier' &&
+        // Not a name that the old tool has for a different thing.
+        (!role || role === 'tap') &&
+        (typeNames.has((type as { name?: string } | undefined)?.name ?? '') || helpers.given?.get(name) === i)
+      ) {
+        helperFns.set(fn!, i)
+        roles.set((param as unknown as { name: string }).name, 'tap')
+        framework ??= 'tap'
+      }
+    })
+
   if (!framework) {
     // jest and mocha give their functions as globals. mocha has no
     // assertions of its own: a file can use node:assert with it.
@@ -969,6 +1043,8 @@ export const convertSource = (
    * name is not that of the old tool there.
    */
   const hidden = new Set<Node>()
+  /** The test object as an argument of a call: `helper(t, value)`. */
+  const passes: { arg: Node; call: Node; path: Node[] }[] = []
   {
     const local = new Map<Node, Set<string>>()
     const collect = (node: Node, scope: Node): void => {
@@ -2851,7 +2927,8 @@ export const convertSource = (
     } else if (node.type === 'Identifier' && roleOf(node) === 'tap') {
       // helper(t, value)
       const parent = path.at(-2)
-      if (parent?.type === 'CallExpression' && (parent.arguments as Node[]).includes(node)) todo(path, TODO.passed)
+      if (parent?.type === 'CallExpression' && (parent.arguments as Node[]).includes(node))
+        passes.push({ arg: node, call: parent, path })
       else if (
         parent?.type === 'MemberExpression' &&
         parent.object === node &&
@@ -4873,6 +4950,97 @@ export const convertSource = (
 
   walk(program, [])
 
+  // --- The test object as an argument ---
+  /** The names of the functions whose parameter for the test object goes away. */
+  const freed = new Map<string, number>()
+  const passed: NonNullable<Converted['passed']> = []
+  {
+    const indexOf = ({ arg, call }: (typeof passes)[number]): number => (call.arguments as Node[]).indexOf(arg)
+    const calleeOf = ({ call }: (typeof passes)[number]): string => nameOf(call.callee as Node) ?? ''
+    // A function of the file that a call gives the object to.
+    for (const pass of passes) {
+      const fn = functions.get(calleeOf(pass))
+      const param = (fn?.params as Node[] | undefined)?.[indexOf(pass)]
+      if (fn && !helperFns.has(fn) && roleOf(param) === 'tap') helperFns.set(fn, indexOf(pass))
+    }
+    const nameOfFn = new Map([...functions].flatMap(([name, fn]) => (fn ? [[fn, name] as const] : [])))
+    /** Calls `each` for each place of the name in the code, with its parent. */
+    const places = (node: Node, name: string, each: (place: Node, parent: Node) => void, parent?: Node): void => {
+      if (
+        parent &&
+        nameOf(node) === name &&
+        !(parent.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
+        !(parent.key === node && !parent.computed)
+      )
+        each(node, parent)
+      for (const child of children(node)) places(child, name, each, node)
+    }
+    const ok = new Set<Node>()
+    for (const [fn, index] of helperFns) {
+      const param = (fn.params as Node[])[index]!
+      const name = nameOf(param)!
+      // A TODO in the function is work for a person. A name of
+      // ubqtest gets a new name below.
+      let good = !used.has(name) && ![...todos.keys()].some(at => at >= functionStart.get(fn)! && at < fn.end)
+      // Each use of the object has a new form, or is an argument.
+      places(fn.body as Node, name, place => {
+        good &&=
+          edits.some(e => e.start <= place.start && e.end >= place.end) || passes.some(pass => pass.arg === place)
+      })
+      // Each use of the function is a call that passes the object.
+      places(program, nameOfFn.get(fn)!, (place, parent) => {
+        good &&=
+          parent.id === place ||
+          parent.type === 'ExportSpecifier' ||
+          passes.some(pass => pass.call === parent && pass.call.callee === place && indexOf(pass) === index)
+      })
+      if (good) ok.add(fn)
+    }
+    /** True if the function of the call has no parameter for the object after the conversion. */
+    const free = (pass: (typeof passes)[number]): boolean => {
+      const name = calleeOf(pass)
+      const fn = functions.get(name)
+      return fn === undefined
+        ? helpers.gone?.get(name) === indexOf(pass)
+        : fn !== null && ok.has(fn) && helperFns.get(fn) === indexOf(pass)
+    }
+    // A helper that passes the object to a function that keeps its
+    // parameter keeps its own.
+    for (let size = -1; size !== ok.size;) {
+      size = ok.size
+      for (const fn of ok)
+        if (passes.some(pass => pass.arg.start >= fn.start && pass.arg.end <= fn.end && !free(pass))) ok.delete(fn)
+    }
+    /** Removes one of the parameters or of the arguments. */
+    const cut = (list: Node[], i: number, span?: [number, number]): void => {
+      if (list.length === 1) replace(span?.[0] ?? list[0]!.start, span?.[1] ?? list[0]!.end, span ? '()' : '')
+      else if (i < list.length - 1) replace(list[i]!.start, list[i + 1]!.start, '')
+      else replace(list[i - 1]!.end, list[i]!.end, '')
+    }
+    for (const fn of ok) {
+      cut(fn.params as Node[], helperFns.get(fn)!, paramSpan(fn))
+      freed.set(nameOfFn.get(fn)!, helperFns.get(fn)!)
+      changes++
+    }
+    for (const pass of passes) {
+      if (free(pass)) cut(pass.call.arguments as Node[], indexOf(pass))
+      else todo(pass.path, TODO.passed)
+      const local = calleeOf(pass)
+      const module = functions.has(local) ? undefined : imported.get(local)
+      if (module?.startsWith('.')) passed.push({ module, name: importedAs.get(local)!, local, index: indexOf(pass) })
+    }
+    // A type import of the old tool that only those parameters used.
+    for (const node of typeImports) {
+      let rest = source
+      for (const { start, end } of [node, ...[...ok].map(fn => (fn.params as Node[])[helperFns.get(fn)!]!)])
+        rest = rest.slice(0, start) + ' '.repeat(end - start) + rest.slice(end)
+      if ((node.specifiers as Node[]).some(s => new RegExp(`\\b${(s.local as { name: string }).name}\\b`).test(rest)))
+        continue
+      todos.delete(node.start)
+      removed.push(node)
+    }
+  }
+
   // --- The names of the file ---
   /**
    * A name that a scope declares: the start of the statement of
@@ -5275,6 +5443,8 @@ export const convertSource = (
     matchers,
     ...(dom && { dom }),
     ...(guess && { guess }),
+    ...(freed.size && { helpers: freed }),
+    ...(passed.length && { passed }),
   }
 }
 
@@ -5537,6 +5707,74 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
   /** The files with a tool that is a guess, and the tools that the project showed. */
   const guessed: string[] = []
   const tools = new Set<GlobalsTool>()
+  /** What each file gets about the helpers of the run: see Helpers. */
+  const helperArgs = new Map<string, Helpers>()
+  const convertFile = (path: string): Converted | undefined => {
+    let found = shown.get(dirname(path))
+    if (!found) shown.set(dirname(path), (found = from ? [from] : globalsTool(dirname(path), root)))
+    const result = convertSource(
+      sources.get(path)!,
+      path,
+      parse,
+      children,
+      migrations.get(path),
+      drop.get(path),
+      found.length === 1 ? found[0] : undefined,
+      patterned.get(path),
+      helperArgs.get(path),
+    )
+    if (result?.guess) for (const tool of found) tools.add(tool)
+    return result
+  }
+  // A test file of tap can pass its test object to a function of
+  // a helper file. The helper file has no other sign of the tool.
+  // So the files that pass the object, and the files that get it,
+  // are converted here until the result does not change. The loop
+  // below converts each file with that result.
+  {
+    /** For each file: the calls that pass the object to a file of the run. */
+    const calls = new Map<string, (NonNullable<Converted['passed']>[number] & { to: string })[]>()
+    /** For each file: the functions whose parameter for the object went away. */
+    const freed = new Map<string, Map<string, number>>()
+    let todo = files.filter(path => /['"](tap|tape|ava)['"]/.test(sources.get(path)!))
+    for (let state = ''; todo.length;) {
+      const next = new Set<string>()
+      for (const path of todo) {
+        let result: Converted | undefined
+        try {
+          result = convertFile(path)
+        } catch {
+          // The loop below reports the error.
+        }
+        freed.set(path, result?.helpers ?? new Map())
+        calls.set(
+          path,
+          (result?.passed ?? []).flatMap(pass => {
+            const to = resolveImport(path, pass.module, sources)
+            return to ? [{ ...pass, to }] : []
+          }),
+        )
+      }
+      for (const [path, passes] of calls) {
+        const gone = new Map<string, number>()
+        for (const { to, name, local, index } of passes) {
+          const given = (helperArgs.get(to) ?? {}).given ?? new Map<string, number>()
+          helperArgs.set(to, { ...helperArgs.get(to), given: given.set(name, index) })
+          next.add(to)
+          if (freed.get(to)?.get(name) === index) gone.set(local, index)
+        }
+        if (passes.length) {
+          helperArgs.set(path, { ...helperArgs.get(path), gone })
+          next.add(path)
+        }
+      }
+      const now = JSON.stringify(
+        [...helperArgs].map(([path, { given, gone }]) => [path, [...(given ?? [])], [...(gone ?? [])]]),
+      )
+      todo = now === state ? [] : [...next]
+      state = now
+    }
+  }
   for (const path of files.sort()) {
     const file = rel(path)
     let result: Converted | undefined
@@ -5555,22 +5793,8 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       }
     } else
       try {
-        let found = shown.get(dirname(path))
-        if (!found) shown.set(dirname(path), (found = from ? [from] : globalsTool(dirname(path), root)))
-        result = convertSource(
-          sources.get(path)!,
-          path,
-          parse,
-          children,
-          migrations.get(path),
-          drop.get(path),
-          found.length === 1 ? found[0] : undefined,
-          patterned.get(path),
-        )
-        if (result?.guess) {
-          guessed.push(`${file} (${result.framework})`)
-          for (const tool of found) tools.add(tool)
-        }
+        result = convertFile(path)
+        if (result?.guess) guessed.push(`${file} (${result.framework})`)
       } catch (error) {
         out(`not converted ${file}: ${(error as Error).message}`)
         failed++

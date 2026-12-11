@@ -58,7 +58,7 @@ const keyOf = (property: Node): string | undefined =>
     : undefined
 
 /** The path of a relative import, if it is a file of the run. */
-const resolveImport = (from: string, specifier: unknown, files: Map<string, unknown>): string | undefined => {
+export const resolveImport = (from: string, specifier: unknown, files: Map<string, unknown>): string | undefined => {
   if (typeof specifier !== 'string' || !specifier.startsWith('.')) return undefined
   const base = resolve(dirname(from), specifier)
   return [base, base.replace(/\.js$/, '.ts'), base.replace(/\.mjs$/, '.mts'), `${base}.ts`, `${base}.js`].find(path =>

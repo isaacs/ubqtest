@@ -1352,3 +1352,172 @@ test('an assertion in a function declaration is not an assertion of the file', (
     ],
   )
 })
+
+test('a helper function that gets the test object of tap', () => {
+  const convert = (source: string[], helpers = {}) => {
+    const r = convertSource(source.join('\n'), 'a.ts', parse, children, [], new Set(), undefined, new Set(), helpers)
+    return (
+      r && {
+        code: r.code.split('\n').filter(line => !line.trim().startsWith('//')),
+        helpers: r.helpers,
+        passed: r.passed,
+      }
+    )
+  }
+  // Each use of the object in the function has a form in ubq: the
+  // parameter, the argument, and the type go away.
+  assert.deepEqual(
+    convert(
+      [
+        "import t from 'tap'",
+        "import type { Test } from 'tap'",
+        "import { far, kept as mine } from './far.ts'",
+        "import other from 'other'",
+        'const check = (t: Test, n: number) => {',
+        '  t.equal(n, 1)',
+        '  second(t, n)',
+        '}',
+        'function second(t, n) { t.ok(n) }',
+        'const only = t => t.ok(1)',
+        'const last = (n: number, t: Test): void => { t.ok(n) }',
+        'const middle = (a, t, b) => { t.ok(a) }',
+        "t.test('a', async t => {",
+        '  check(t, 1)',
+        '  second(t, 2)',
+        '  only(t)',
+        '  last(1, t)',
+        '  middle(1, t, 2)',
+        '  far(1, t)',
+        '  mine(t)',
+        '  other(t)',
+        '  unknown(t)',
+        '})',
+        '',
+      ],
+      { gone: new Map([['far', 1]]) },
+    ),
+    {
+      code: [
+        "import { assert, test } from 'ubqtest'",
+        "import { far, kept as mine } from './far.ts'",
+        "import other from 'other'",
+        'const check = (n: number) => {',
+        '  assert.equal(n, 1)',
+        '  second(n)',
+        '}',
+        'function second(n) { assert(n) }',
+        'const only = () => assert(1)',
+        'const last = (n: number): void => { assert(n) }',
+        'const middle = (a, b) => { assert(a) }',
+        "test('a', async () => {",
+        '  check(1)',
+        '  second(2)',
+        '  only()',
+        '  last(1)',
+        '  middle(1, 2)',
+        '  far(1)',
+        '  mine(t)',
+        '  other(t)',
+        '  unknown(t)',
+        '})',
+        '',
+      ],
+      helpers: new Map([
+        ['check', 0],
+        ['last', 1],
+        ['middle', 1],
+        ['second', 0],
+        ['only', 0],
+      ]),
+      passed: [
+        { module: './far.ts', name: 'far', local: 'far', index: 1 },
+        { module: './far.ts', name: 'kept', local: 'mine', index: 0 },
+      ],
+    },
+  )
+  // The parameter stays, with a TODO at each call: a use of the
+  // object with no form in ubq, a function that is also a value, a
+  // function that passes the object to one that keeps it, two
+  // functions with one name, an argument at a different index, and a
+  // parameter with a name of ubqtest.
+  assert.deepEqual(
+    convert([
+      "import t from 'tap'",
+      "import type { Test } from 'tap'",
+      'const ends = (t, n) => { t.ok(n); t.end() }',
+      'const value = (t, n) => { t.ok(n) }',
+      'const outer = (t: Test) => { ends(t, 1) }',
+      'const reads = (t, n) => { t.ok(n); log(t.name) }',
+      'const two = (t) => { t.ok(1) }',
+      '{ const two = (t) => { t.ok(2) } }',
+      'const index = (a, t) => { t.ok(a) }',
+      'const named = (test: Test) => { test.ok(1) }',
+      'const keyed = (t) => { t.ok(1); log(x[t], { [t]: 1 }) }',
+      'const plain = (t) => { t.ok(1); log(x.t, { t: 1 }) }',
+      'let kept: Test',
+      "t.test('a', async t => {",
+      '  ends(t, 1)',
+      '  value(t, 1)',
+      '  list.forEach(value)',
+      '  outer(t)',
+      '  reads(t, 1)',
+      '  two(t)',
+      '  index(t, 1)',
+      '  keyed(t)',
+      '  plain(t)',
+      '  some.method(t)',
+      '})',
+      '',
+    ])?.code,
+    [
+      "import { assert, test } from 'ubqtest'",
+      "import type { Test } from 'tap'",
+      'const ends = (t, n) => { assert(n); t.end() }',
+      'const value = (t, n) => { assert(n) }',
+      'const outer = (t: Test) => { ends(t, 1) }',
+      'const reads = (t, n) => { assert(n); log(t.name) }',
+      'const two = (t) => { assert(1) }',
+      '{ const two = (t) => { assert(2) } }',
+      'const index = (a, t) => { assert(a) }',
+      'const named = (test: Test) => { assert(1) }',
+      'const keyed = (t) => { assert(1); log(x[t], { [t]: 1 }) }',
+      'const plain = () => { assert(1); log(x.t, { t: 1 }) }',
+      'let kept: Test',
+      "test('a', async () => {",
+      '  ends(t, 1)',
+      '  value(t, 1)',
+      '  list.forEach(value)',
+      '  outer(t)',
+      '  reads(t, 1)',
+      '  two(t)',
+      '  index(t, 1)',
+      '  keyed(t)',
+      '  plain()',
+      '  some.method(t)',
+      '})',
+      '',
+    ],
+  )
+  // A helper file: a test file of the run passes the object.
+  assert.deepEqual(
+    convert(['export const check = (t, n) => {', '  t.equal(n, 1)', '}', 'export function keep(t, n) { log(t) }', ''], {
+      given: new Map([
+        ['check', 0],
+        ['keep', 0],
+        ['none', 0],
+      ]),
+    }),
+    {
+      code: [
+        "import { assert } from 'ubqtest'",
+        'export const check = (n) => {',
+        '  assert.equal(n, 1)',
+        '}',
+        'export function keep(t, n) { log(t) }',
+        '',
+      ],
+      helpers: new Map([['check', 0]]),
+      passed: undefined,
+    },
+  )
+})

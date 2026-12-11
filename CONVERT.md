@@ -433,7 +433,17 @@ Things to check by hand:
   needs one comment for each range in it that no test runs.
 - **A fixture or helper that uses `t`.** A helper function that
   gets `t` as an argument must import `assert` from `ubqtest` and
-  must not get `t`. A helper that calls `t.test` makes tests, and
+  must not get `t`. The command does this if each use of `t` in
+  the function has a form in ubq: it changes the assertions,
+  removes the parameter, and removes the argument from each call.
+  It finds the function in the test file, and in a helper file of
+  the same run that the test file imports from a relative path.
+  If one use has no form, such as a `t.end()` in a callback, the
+  parameter and the arguments stay, with a TODO at that use and at
+  each call: do the TODO, then remove them by hand. A function
+  that is also used as a value keeps its parameter too. Code
+  outside the run that calls a changed helper must not pass `t`.
+  A helper that calls `t.test` makes tests, and
   a test cannot make tests: the command writes a TODO. Call the
   helper at the top level of the file or in a `describe`.
 

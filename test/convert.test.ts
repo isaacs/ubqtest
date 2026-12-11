@@ -3082,9 +3082,8 @@ t.equal(2, 2)
   const code = r!.code.filter(line => !line.trim().startsWith('//'))
   assert.deepEqual(code, [
     "import { assert, describe, test } from 'ubqtest'",
-    // A type that the file uses stays, with a TODO.
+    // The type of the parameter that went away goes away too.
     "import t from 'tap'",
-    "import type { Test } from 'tap'",
     "import { glob } from '../src/index.js'",
     '',
     "if (process.platform === 'win32') {",
@@ -3092,7 +3091,7 @@ t.equal(2, 2)
     '  process.exit(0)',
     '}',
     't.jobs = 64',
-    'const check = (t: Test, file: string) => {',
+    'const check = (file: string) => {',
     "  assert.equal(file, 'a')",
     '}',
     // With an await of its own, the function stays async until the TODO is done.
@@ -3123,7 +3122,6 @@ t.equal(2, 2)
   assert.deepEqual(
     r!.todos.map(todo => todo.text.replace(/[.:] [^]*$/, '')),
     [
-      'This type of tap is for a test object, and ubq has none',
       't.plan(0, reason) of tap skips the file',
       'ubq has no settings on a test object',
       'This code was in a test of tap, and ran after the tests before it',
@@ -6168,5 +6166,75 @@ it('a', () => {
     '  assert.equal(top?.length, 1)',
     '  assert.equal(other.length, 1)',
     '    assert.equal(all?.length, 2)',
+  ])
+})
+
+test('tap: a helper file that gets the test object from a test file of the run', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'old'))
+  const write = (file: string, lines: string[]): void =>
+    writeFileSync(join(p.dir, 'old', file), lines.join('\n') + '\n')
+  const read = (file: string): string[] =>
+    readFileSync(join(p.dir, 'old', file), 'utf8')
+      .split('\n')
+      .filter(line => line && !line.trim().startsWith('//'))
+  // The helper passes the object to a function of a second file.
+  write('helper.js', [
+    "import { deep } from './deep.js'",
+    'export const check = (t, n) => {',
+    '  t.equal(n, 1)',
+    '  deep(n, t)',
+    '}',
+    'export const ends = t => {',
+    '  setTimeout(() => t.end())',
+    '}',
+  ])
+  write('deep.js', ['export function deep(n, t) {', "  t.ok(n, 'is ok')", '}'])
+  write('a.test.js', [
+    "import t from 'tap'",
+    "import { check as c, ends } from './helper.js'",
+    "import { gone } from './gone.js'",
+    "t.test('a', async t => {",
+    '  c(t, 1)',
+    '  gone(t)',
+    '})',
+    "t.test('b', t => {",
+    '  ends(t)',
+    '})',
+  ])
+  // A file with a syntax error: the report names it.
+  write('bad.test.js', ["import t from 'tap'", 't.test('])
+  const r = p.ubq('convert', 'old')
+  assert.match(r.out, /^not converted old\/bad\.test\.js: /m)
+  assert.contains(r.out, 'converted old/deep.js (tap): 2 changes, 0 TODO')
+  assert.deepEqual(read('helper.js'), [
+    "import { assert } from 'ubqtest'",
+    "import { deep } from './deep.js'",
+    'export const check = (n) => {',
+    '  assert.equal(n, 1)',
+    '  deep(n)',
+    '}',
+    'export const ends = t => {',
+    '  setTimeout(() => t.end())',
+    '}',
+  ])
+  assert.deepEqual(read('deep.js'), [
+    "import { assert } from 'ubqtest'",
+    'export function deep(n) {',
+    "  assert(n, 'is ok')",
+    '}',
+  ])
+  assert.deepEqual(read('a.test.js'), [
+    "import { test } from 'ubqtest'",
+    "import { check as c, ends } from './helper.js'",
+    "import { gone } from './gone.js'",
+    "test('a', async () => {",
+    '  c(1)',
+    '  gone(t)',
+    '})',
+    "test('b', () => {",
+    '  ends(t)',
+    '})',
   ])
 })
