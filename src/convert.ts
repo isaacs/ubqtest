@@ -5114,12 +5114,29 @@ export const convertSource = (
   /** True if a change of the command has the name at this place in it. */
   const changed = (at: number, name: string): boolean => edits.some(e => e.start < at + name.length && e.end > at)
   if (givenTest) used.delete('test')
+  // An export of the file with a name of ubqtest keeps its name.
+  // The import of ubqtest then keeps the local name of the old
+  // import, and its uses keep it too:
+  // `import { test as vitestTest } from 'ubqtest'`.
+  const aliases = new Map<string, string>()
+  for (const [name, binding] of scopes.get(program) ?? []) {
+    const locals = [...importedRoles].filter(local => roles.get(local) === name && local !== name)
+    if (!used.has(name) || !binding.keep || locals.length !== 1) continue
+    if ([...removed, ...workersImports].some(node => node.start === binding.at)) continue
+    const local = locals[0]!
+    const uses = edits.filter(edit => new RegExp(`(?<![\\w$.])${name}(?![\\w$])`).test(edit.text))
+    // The name in a longer text of a change: the result does not
+    // parse, and the file does not change.
+    if (uses.some(edit => edit.text !== name || !source.startsWith(local, edit.start))) continue
+    for (const edit of uses) edit.text = local
+    aliases.set(name, local)
+  }
   // A name of the file that hides a name of the ubqtest import
   // gets a new name. Not if the old tool gave the file that name:
   // the rules of the old tool changed the code that uses it.
   for (const names of scopes.values())
     for (const [name, binding] of names) {
-      if (!used.has(name) || binding.keep) continue
+      if (!used.has(name) || binding.keep || aliases.has(name)) continue
       const places = [...binding.places]
       if (scopes.get(program)?.get(name)?.keep || places.some(([at]) => changed(at, name))) {
         todos.set(
@@ -5137,7 +5154,10 @@ export const convertSource = (
     }
 
   // --- The import of ubqtest, in place of the old imports ---
-  const names = [...used].sort().join(', ')
+  const names = [...used]
+    .sort()
+    .map(name => (aliases.has(name) ? `${name} as ${aliases.get(name)}` : name))
+    .join(', ')
   // The new line has the form of the line that it replaces, or of
   // the first import of the file: a `;`, and the quotes.
   const like = removed[0] ?? (program.body as Node[]).find(node => node.type === 'ImportDeclaration')
@@ -5176,6 +5196,7 @@ export const convertSource = (
     const name = nameOf(local)!
     return (
       !used.has(name) &&
+      ![...aliases.values()].includes(name) &&
       // The command imports it from `playwright-core`.
       !libraryTypes.includes(name) &&
       !libraryValues.includes(name) &&

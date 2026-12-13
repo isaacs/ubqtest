@@ -3761,6 +3761,35 @@ test('a', () => {})
   ])
 })
 
+test('an export with a name of ubqtest keeps it, and the import keeps the old name', () => {
+  const r = convert(`import { test as vitestTest, expect } from 'vitest'
+export function test(name: string, fn: () => void) {
+  vitestTest(name, () => fn())
+  vitestTest.skip(name, () => fn())
+}
+vitestTest('a', () => { expect(1).toBe(1) })
+`)
+  assert.deepEqual(r?.code, [
+    "import { assert, test as vitestTest } from 'ubqtest'",
+    'export function test(name: string, fn: () => void) {',
+    '  vitestTest(name, () => fn())',
+    "  // TODO(ubq): Give the reason: { skip: 'the reason' }.",
+    "  vitestTest(name, { skip: 'TODO(ubq): the reason' }, () => fn())",
+    '}',
+    "vitestTest('a', () => { assert.equal(1, 1) })",
+  ])
+  // The name in a longer text of a change: the file does not change.
+  assert.throws(
+    () =>
+      convert(`import { test as vitestTest } from 'vitest'
+export function test() {
+  vitestTest.each([1])('n %s', n => {})
+}
+`),
+    /Identifier 'test' has already been declared/,
+  )
+})
+
 test('the import of the old tool keeps the names that the code under a TODO uses', () => {
   const r = convert(`import { expect, expectTypeOf, it } from 'vitest'
 it.each(rows)('row %s', row => expect(row).toBeTruthy())
