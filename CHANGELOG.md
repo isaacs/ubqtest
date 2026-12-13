@@ -1,5 +1,17 @@
 # Change Log
 
+- Fixes from a trial conversion of sentry-javascript. Child
+  processes: `bun build` and `bun run` work, `wrangler dev`
+  keeps serving, and a Bun `.cjs` file runs (with no coverage).
+  A failure shows the `cause` chain of its error, and the rerun
+  line of a test that a wrapper makes names the test file.
+  `ubq convert` guesses the tool, keeps names, and lists in
+  `mockImport` only what reaches a mock. `ubq review`, `ubq
+  check`, `ubq doctor`, and the `since` line give fewer false
+  notes, and review says how many tests it did not compare.
+
+## 1.7
+
 - `ubq doctor` and the `transform` key read the config that a
   package names in the `tsconfig` key of its `package.json`, for
   a tsconfig that extends the package.
