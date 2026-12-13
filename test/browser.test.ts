@@ -122,7 +122,9 @@ test('wrong option', async () => {
 test('the runner starts the server of the configuration, and stops it', { ...skip, timeout: 120_000 }, () => {
   const p = project()
   cleanup(() => remove(p.dir))
-  const port = 20000 + (process.pid % 20000)
+  // Below 32768: the system gives ports from 32768 up to a server
+  // that asks for any port.
+  const port = 20000 + (process.pid % 12000)
   mkdirSync(join(p.dir, 'app'))
   writeFileSync(
     join(p.dir, 'app/server.js'),
