@@ -748,8 +748,10 @@ Things to check by hand:
   `expect.any(Number)` becomes `any.number`, `expect.any(URL)`
   becomes `any.instanceOf(URL)`, `expect.anything()` becomes
   `any.defined`, and `expect.arrayContaining([a, b])` becomes
-  `any.arrayWith(a, b)`. `any.object` is not `null`, and
-  `expect.any(Object)` took `null`. An element of `any.arrayWith`
+  `any.arrayWith(a, b)`. As with `expect.any(String)`,
+  `any.string` also takes a boxed value (`new String('a')`). For
+  `typeof` only, use `any.typeof('string')`. `any.object` is not
+  `null`, and `expect.any(Object)` took `null`. An element of `any.arrayWith`
   matches as a pattern, so an object in it is partial: the
   command writes it only for elements that are plain values and
   matchers. An element `expect.objectContaining(x)` becomes

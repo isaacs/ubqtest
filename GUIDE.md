@@ -239,7 +239,8 @@ assert.snapshot(value)             // compares with saved text
 assert.fail(message)
 assert.type<typeof value, Expected>()   // the type check fails if the two types differ. At run time, one assertion that does nothing.
 // Each assertion takes a message as its last argument: assert.equal(a, b, `case ${name}`). A failure shows it first.
-any.number  any.string  any.boolean  any.bigint  any.symbol  any.function  any.object  any.array   // functions for a pattern: a value of that type
+any.number  any.string  any.boolean  any.bigint  any.symbol  any.function  any.object  any.array   // functions for a pattern: a value of that type. any.string also takes new String('a'), and so on for number, boolean, bigint, symbol.
+any.typeof('string')               // typeof gives the name. Not new String('a').
 any.defined                        // each value but null and undefined
 any.instanceOf(URL)                // an instance of the class
 any.arrayWith({ id: 7 }, /^b/)     // an array that has an element for each pattern, with other elements, in each order. An object is partial, as in match.

@@ -390,6 +390,31 @@ test('any: the built-in functions for a pattern', () => {
   )
 })
 
+test('any: a boxed value matches its type, and any.typeof does not take it', () => {
+  const boxed = {
+    n: new Number(1),
+    s: new String('a'),
+    b: new Boolean(true),
+    big: Object(1n),
+    sym: Object(Symbol('x')),
+  }
+  assert.matchOnly(boxed, {
+    n: any.number,
+    s: any.string,
+    b: any.boolean,
+    big: any.bigint,
+    sym: any.symbol,
+  })
+  assert.matchOnly(
+    { s: 'a', n: 1, u: undefined, o: new String('a') },
+    { s: any.typeof('string'), n: any.typeof('number'), u: any.typeof('undefined'), o: any.typeof('object') },
+  )
+  assert.deepEqual(
+    [isMatch(boxed, { s: any.typeof('string') }), isMatch(boxed, { n: any.string }), String(any.typeof('string'))],
+    [false, false, 'any.typeof("string")'],
+  )
+})
+
 test('any.objectWith permits other keys at its level only, and a failure has the path', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true, force: true }))

@@ -15,7 +15,15 @@ const named = (name: string, test: Predicate): Predicate =>
     [Symbol.for('nodejs.util.inspect.custom')]: { value: () => name },
   })
 
-const type = (name: string): Predicate => named(`any.${name}`, value => typeof value === name)
+/** The names that `typeof` returns. */
+type TypeofName = 'string' | 'number' | 'bigint' | 'boolean' | 'symbol' | 'undefined' | 'object' | 'function'
+
+/**
+ * A value of the type, or an object that boxes such a value, as
+ * `new String('a')` does.
+ */
+const type = (name: TypeofName, box: { [Symbol.hasInstance](value: unknown): boolean }): Predicate =>
+  named(`any.${name}`, value => typeof value === name || value instanceof box)
 
 /**
  * Functions for a pattern of `assert.match`, `assert.matchOnly`,
@@ -28,12 +36,23 @@ const type = (name: string): Predicate => named(`any.${name}`, value => typeof v
  * ```
  */
 export const any = {
-  number: type('number'),
-  string: type('string'),
-  boolean: type('boolean'),
-  bigint: type('bigint'),
-  symbol: type('symbol'),
-  function: type('function'),
+  /** A number, or an object that boxes one: `new Number(1)`. */
+  number: type('number', Number),
+  /** A string, or an object that boxes one: `new String('a')`. */
+  string: type('string', String),
+  /** A boolean, or an object that boxes one: `new Boolean(true)`. */
+  boolean: type('boolean', Boolean),
+  /** A bigint, or an object that boxes one: `Object(1n)`. */
+  bigint: type('bigint', BigInt),
+  /** A symbol, or an object that boxes one: `Object(Symbol())`. */
+  symbol: type('symbol', Symbol),
+  function: named('any.function', value => typeof value === 'function'),
+  /**
+   * A value for which `typeof` gives the name. Not an object that
+   * boxes a value: `any.typeof('string')` does not match
+   * `new String('a')`, and `any.string` does.
+   */
+  typeof: (name: TypeofName): Predicate => named(`any.typeof(${JSON.stringify(name)})`, value => typeof value === name),
   /** An object or an array. Not `null`, and not a function. */
   object: named('any.object', value => typeof value === 'object' && value !== null),
   array: named('any.array', value => Array.isArray(value)),

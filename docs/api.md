@@ -97,6 +97,7 @@ the order of the alphabet.
   - [`Prim`](#prim)
   - [`Same`](#same)
   - [`Test`](#test-1)
+  - [`TypeofName`](#typeofname)
   - [`Val`](#val)
 
 ## `ubqtest`
@@ -151,12 +152,23 @@ assert.match(res, { rows: any.arrayWith({ id: 7 }) })
 
 ```ts
 const any: {
+    /** A number, or an object that boxes one: `new Number(1)`. */
     number: Predicate;
+    /** A string, or an object that boxes one: `new String('a')`. */
     string: Predicate;
+    /** A boolean, or an object that boxes one: `new Boolean(true)`. */
     boolean: Predicate;
+    /** A bigint, or an object that boxes one: `Object(1n)`. */
     bigint: Predicate;
+    /** A symbol, or an object that boxes one: `Object(Symbol())`. */
     symbol: Predicate;
     function: Predicate;
+    /**
+     * A value for which `typeof` gives the name. Not an object that
+     * boxes a value: `any.typeof('string')` does not match
+     * `new String('a')`, and `any.string` does.
+     */
+    typeof: (name: TypeofName) => Predicate;
     /** An object or an array. Not `null`, and not a function. */
     object: Predicate;
     array: Predicate;
@@ -1432,6 +1444,14 @@ type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => (V extends B ?
 ### `Test`
 
 The type of [`test`](#test). Its members are in that part.
+
+### `TypeofName`
+
+The names that `typeof` returns.
+
+```ts
+type TypeofName = 'string' | 'number' | 'bigint' | 'boolean' | 'symbol' | 'undefined' | 'object' | 'function';
+```
 
 ### `Val`
 
