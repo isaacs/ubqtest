@@ -4,7 +4,8 @@ A test tool for TypeScript and JavaScript, made for coding agents
 and the people who work with them.
 
 The package is `ubqtest`. The command is `ubq`. It runs on Node 22.18
-or later, Bun 1.4 or later, and Deno, with no build step and no configuration.
+or later, Bun 1.4 or later, and Deno, with no build step and no
+configuration.
 
 CI passes on Linux, macOS, and Windows, with Node, Bun, and Deno.
 
@@ -26,12 +27,12 @@ that loop.
   fails. Work that goes on after the test ended fails. A test
   that leaves `process.env` changed fails. A failed assertion
   fails the test, also if code catches its error.
-- **A simple API.** `test`, `describe`, `assert`, the four hooks
-  of jest and vitest, and a few helpers. One pattern form for "looks like this", with
-  `any.number`, `any.arrayWith(...)`, and the other functions of
-  `any` for the parts that change. No globals and no `.only`. A form from a
-  different tool, such as `assert.ok` or `test.only`, is a type
-  error whose message gives the form to use.
+- **A simple API.** `test`, `describe`, `assert`, the four hooks of
+  jest and vitest, and a few helpers. One pattern form for "looks like
+  this", with `any.number`, `any.arrayWith(...)`, and the other
+  functions of `any` for the parts that change. No globals and no
+  `.only`. A form from a different tool, such as `assert.ok` or
+  `test.only`, is a type error whose message gives the form to use.
 - **A DOM for component tests.** The `dom` key gives a test file
   the DOM of jsdom or of happy-dom before it loads. Testing
   Library works with no setup file.
@@ -203,16 +204,16 @@ npx ubq guide convert   # the steps
 npx ubq convert test    # the certain changes, and a TODO for each of the others
 ```
 
-`ubq convert` knows tap, tape, ava, `node:test` with `node:assert`, vitest,
-jest, `bun:test`, mocha with `node:assert`, and Playwright Test. It changes imports, test
-definitions, and assertions. Where a person or an agent must
-decide (subtests, module mocks), it writes a `TODO(ubq)`
-comment with the instruction.
+`ubq convert` knows tap, tape, ava, `node:test` with `node:assert`,
+vitest, jest, `bun:test`, mocha with `node:assert`, and Playwright
+Test. It changes imports, test definitions, and assertions. Where a
+person or an agent must decide (subtests, module mocks), it writes a
+`TODO(ubq)` comment with the instruction.
 
 ## Requirements and limits
 
-- Node 22.18 or later, or Bun 1.4 or later, or Deno. In a CommonJS test file,
-  `require('./file')` with no extension needs Node 24.18 or
+- Node 22.18 or later, or Bun 1.4 or later, or Deno. In a CommonJS
+  test file, `require('./file')` with no extension needs Node 24.18 or
   later of Node 24, or Node 26.5 or later.
 - On Bun before 1.4.6, `ubq` cannot run a CommonJS file of the
   project, because of a fault in Bun

@@ -83,14 +83,14 @@ used. `ubq guide types` has the rest.
 Use `npx ubq` if `ubq` is not on the path. On Bun: `bun
 node_modules/ubqtest/cli.js`.
 
-The last line of the output is the summary: `pass: 12 tests (run
-7)` or `fail: 2 failed, 10 passed (run 8: ubq failures 8)`. The command in a failed summary prints the failures
-of that run again. Use it with the number: with no number, `ubq
-failures` shows the newest run of the store, and a different
-person or agent can have a newer run. Passed
+The last line of the output is the summary: `pass: 12 tests (run 7)`
+or `fail: 2 failed, 10 passed (run 8: ubq failures 8)`. The command in
+a failed summary prints the failures of that run again. Use it with
+the number: with no number, `ubq failures` shows the newest run of the
+store, and a different person or agent can have a newer run. Passed
 tests print nothing. After a selection, `N not selected` counts the
-tests that did not run in the files that ran. It does not count
-the tests of files that did not run.
+tests that did not run in the files that ran. It does not count the
+tests of files that did not run.
 
 A run does not list code that no test ran. `ubq uncovered` lists
 it, and `ubq check` names the changed lines that no test ran. To
@@ -139,10 +139,10 @@ environment, the time, or the order of the tests.
 code changed and the version of ubq changed since that run, the
 line names the two versions.
 
-A run prints 20 failure blocks at most, and 20 type error blocks
-at most. Then one line gives the count of the others: `and 3 more
-failures.` The command of the summary line prints all of them. In CI (`CI` is set),
-each failure block prints.
+A run prints 20 failure blocks at most, and 20 type error blocks at
+most. Then one line gives the count of the others: `and 3 more
+failures.` The command of the summary line prints all of them. In CI
+(`CI` is set), each failure block prints.
 
 At a terminal, `FAIL`, `ERROR`, `TYPE`, `SURVIVED`, and `fail` are
 red, and `pass` is cyan. There is no color in a pipe or a file, in
@@ -192,10 +192,11 @@ with the `ubq show` command.
   the timer of `AbortSignal.timeout` do not count.
 - A test that changes `process.env` or the working directory and
   does not put the change back fails. Use `env()` and `cleanup()`.
-- A test that takes more than its time limit fails (default 5000
-  ms), also a test that does not await: it fails when it ends. The message lists what the test left open. Then ubq runs
-  that test one more time, and a `HANG` block names the line that
-  opened each thing: `Timeout opened at test/a.test.ts:18:32`.
+- A test that takes more than its time limit fails (default 5000 ms),
+  also a test that does not await: it fails when it ends. The message
+  lists what the test left open. Then ubq runs that test one more
+  time, and a `HANG` block names the line that opened each thing:
+  `Timeout opened at test/a.test.ts:18:32`.
 - Two tests with the same name in one group are an error. The
   other tests run, and the run shows each duplicate.
 - The name of a test or of a group must not have ` > ` in it: the
@@ -822,11 +823,11 @@ What the store is, and what to expect from it:
 - **A new version of ubq** can need a different form of the store.
   It then removes the stored data, and the history starts again.
 
-A run record has the variables of the environment that can change
-a result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,
-`UBQ_COVERAGE_CHECK`, and `UBQ_BROWSER`, and the
-version of ubq. If they differ from the run before, `ubq failures` and `ubq show` print a line that names them:
-`environment: TZ=UTC. In run 7: TZ not set`.
+A run record has the variables of the environment that can change a
+result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,
+`UBQ_COVERAGE_CHECK`, and `UBQ_BROWSER`, and the version of ubq. If
+they differ from the run before, `ubq failures` and `ubq show` print a
+line that names them: `environment: TZ=UTC. In run 7: TZ not set`.
 
 More run commands:
 
@@ -966,17 +967,16 @@ place, name the agent or a folder: `ubq skill cursor`, `ubq skill
 .myagent/skills`.
 
 `ubq skill` does not change the settings of the agent. For Claude
-Code, it prints a note: ask the user about a stop hook. If the
-user wants it, `ubq skill --hook` adds `ubq check --hook` to
-`.claude/settings.json` as a stop hook of Claude Code, and says
-so. A hook of an older ubq gets the new command with no
-`--hook`. The hook does nothing in
-a project that does not have `ubqtest`, such as one that removed
-it: remove the entry in `hooks.Stop` of that file too. While `ubq check` finds a problem,
-Claude Code cannot end its turn: it gets the report and works on.
-When it stops again with the same report, the hook lets it stop,
-so that it can tell the user what it could not do. A different
-report blocks again.
+Code, it prints a note: ask the user about a stop hook. If the user
+wants it, `ubq skill --hook` adds `ubq check --hook` to
+`.claude/settings.json` as a stop hook of Claude Code, and says so. A
+hook of an older ubq gets the new command with no `--hook`. The hook
+does nothing in a project that does not have `ubqtest`, such as one
+that removed it: remove the entry in `hooks.Stop` of that file too.
+While `ubq check` finds a problem, Claude Code cannot end its turn: it
+gets the report and works on. When it stops again with the same
+report, the hook lets it stop, so that it can tell the user what it
+could not do. A different report blocks again.
 
 ## Tests with a DOM
 
@@ -1326,9 +1326,9 @@ test('the server answers', async () => {
 
 ## Tests of a Cloudflare Worker
 
-The test file runs in workerd, the runtime of Workers, with the
-local bindings of the wrangler config (D1, R2, KV, Durable
-Objects, Workflows, vars). The project must have `wrangler`. Tell ubq which
+The test file runs in workerd, the runtime of Workers, with the local
+bindings of the wrangler config (D1, R2, KV, Durable Objects,
+Workflows, vars). The project must have `wrangler`. Tell ubq which
 test files are Workers tests, in `package.json`:
 
 ```json
@@ -1409,10 +1409,10 @@ test('lists the notes', async () => {
 A `.tsx` or `.jsx` file needs the `transform` key (`ubq guide
 requirements`): workerd does not run JSX.
 
-Not available in a Workers test file: `testdir`, `mockImport`,
-and `assert.snapshot`. A test that goes over its time limit fails, but the
-report does not list what the test left open. `SELF` of the
-vitest plugin is `exports.default` of `cloudflare:workers`.
+Not available in a Workers test file: `testdir`, `mockImport`, and
+`assert.snapshot`. A test that goes over its time limit fails, but the
+report does not list what the test left open. `SELF` of the vitest
+plugin is `exports.default` of `cloudflare:workers`.
 
 ## Faster runs
 
@@ -1541,17 +1541,17 @@ map names: the result is the same as for a test that loads the
 source. After a change to a source file, build again before the
 tests run: until then, the run has no coverage of that file.
 
-A test helper is a file that is part of the tests and is not a
-test file: a setup module, or the scenario of an end-to-end test.
-`ubq uncovered` does not list its code, and `ubq mutate --diff`
-does not change it. Do not write tests for a helper. With no
-`helpers` key, a helper is each file in a folder with the name
-`test`, `tests`, or `__tests__`. The key replaces that rule:
-`"helpers": ["src/testing/**"]`. An empty list means that no file
-is a helper. `include` and `exclude` choose the test files, and a
-test file is never a helper: the rule is for the other files that
-the tests load, such as a module of test data. A change to a helper still makes `ubq --changed` run
-the tests that loaded it.
+A test helper is a file that is part of the tests and is not a test
+file: a setup module, or the scenario of an end-to-end test. `ubq
+uncovered` does not list its code, and `ubq mutate --diff` does not
+change it. Do not write tests for a helper. With no `helpers` key, a
+helper is each file in a folder with the name `test`, `tests`, or
+`__tests__`. The key replaces that rule: `"helpers":
+["src/testing/**"]`. An empty list means that no file is a helper.
+`include` and `exclude` choose the test files, and a test file is
+never a helper: the rule is for the other files that the tests load,
+such as a module of test data. A change to a helper still makes `ubq
+--changed` run the tests that loaded it.
 
 Code that no test can run can have a comment with the reason:
 `// ubq: not measured: <reason>`. Examples: a fallback for a
@@ -1663,11 +1663,12 @@ have `wrangler`: `ubq guide workers`.
 
 ### Source that Node cannot run
 
-If the source of a project has syntax that cannot be erased
-(`enum`, `namespace`, a parameter property, a decorator), or a
-test loads a `.tsx` or `.jsx` file, `ubq doctor` names the files. The person who owns the project chooses
-one of three. Do not choose for them: a compiler in the test run,
-or a change of runtime, is a surprise to a maintainer.
+If the source of a project has syntax that cannot be erased (`enum`,
+`namespace`, a parameter property, a decorator), or a test loads a
+`.tsx` or `.jsx` file, `ubq doctor` names the files. The person who
+owns the project chooses one of three. Do not choose for them: a
+compiler in the test run, or a change of runtime, is a surprise to a
+maintainer.
 
 1. **The TypeScript of the project.** `ubq convert
    --transform=typescript` sets `"transform": "typescript"` in the

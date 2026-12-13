@@ -286,15 +286,14 @@ that failed in its last run, because a test that stopped at a
 failure has no complete coverage.
 
 Some files change each test, and no test loads them as code: the
-dependencies and the configuration in `package.json`,
-`tsconfig.json`, and the lock file. The store has a hash of them
-for each test file. If one differs, `--changed` runs the test
-file whole. A JSON module that a test process loads gets a
-coverage row for all of the file, on Node and Deno: a change to
-it is a change to code that ran. The store has no record of a
-file that a test reads with a function. With nothing to run, `--failed` and `--changed` exit
-with 0: the state is good. A change that no test runs exits with
-2.
+dependencies and the configuration in `package.json`, `tsconfig.json`,
+and the lock file. The store has a hash of them for each test file. If
+one differs, `--changed` runs the test file whole. A JSON module that
+a test process loads gets a coverage row for all of the file, on Node
+and Deno: a change to it is a change to code that ran. The store has
+no record of a file that a test reads with a function. With nothing to
+run, `--failed` and `--changed` exit with 0: the state is good. A
+change that no test runs exits with 2.
 
 Only the test files that a plain `ubq` runs count for `--failed`,
 `--changed`, and `ubq check`. After `ubq` passes with no file
@@ -479,15 +478,15 @@ that. `ubq check --hook` gives the same answer in
 the form of a stop hook of a coding agent, and blocks one time
 for each different report.
 
-`ubq review` lists the changes to the tests that a person must
-look at: a removed test, a new skip, fewer or changed assertions,
-a changed snapshot, an assertion that cannot fail, a new `not
-measured` comment. It reads the source at the base commit and
-now. For a file that had the tests of a different tool at the
-base, it compares the assertions with those that `ubq convert`
-makes from the old file. The command always gives the same text,
-so each difference is a change by hand. An agent that must make tests pass can make a test weaker,
-and such a change is short in a diff.
+`ubq review` lists the changes to the tests that a person must look
+at: a removed test, a new skip, fewer or changed assertions, a changed
+snapshot, an assertion that cannot fail, a new `not measured` comment.
+It reads the source at the base commit and now. For a file that had
+the tests of a different tool at the base, it compares the assertions
+with those that `ubq convert` makes from the old file. The command
+always gives the same text, so each difference is a change by hand. An
+agent that must make tests pass can make a test weaker, and such a
+change is short in a diff.
 
 ### Speed
 

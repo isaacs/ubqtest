@@ -20,21 +20,20 @@ has the API and the rules of ubq.
    step too.
 3. **Convert.** `npx ubq convert test` (give the folders and files
    that have tests). `--dry` shows the report and changes no file.
-   `--from jest` (or `vitest`, or `mocha`) gives the tool of the
-   files that import no test tool: use it if a `note` says that
-   the tool is a guess.
-   The command changes the files in place. If `git status` is
-   clean before it, `git diff` shows only its changes. It is safe to run the command again on one file. The
-   command keeps the code correct, and then runs the formatter of
-   the project (prettier, oxfmt, biome, or dprint) on the files
-   that it changed. It finds the formatter in the `package.json`
-   of the project, or of a folder around it. If the formatter is
-   not installed or fails, a note gives the command to run by
-   hand. The command adds `.ubq` to `.prettierignore`,
-   `.eslintignore`, and the `ignorePatterns` of `.oxfmtrc.json`
-   (or `.jsonc`) and `.oxlintrc.json` in the project root, if they
-   exist. For `eslint.config.*`, `biome.json`, or a JSON config
-   with comments, a note says to add it by hand.
+   `--from jest` (or `vitest`, or `mocha`) gives the tool of the files
+   that import no test tool: use it if a `note` says that the tool is
+   a guess. The command changes the files in place. If `git status` is
+   clean before it, `git diff` shows only its changes. It is safe to
+   run the command again on one file. The command keeps the code
+   correct, and then runs the formatter of the project (prettier,
+   oxfmt, biome, or dprint) on the files that it changed. It finds the
+   formatter in the `package.json` of the project, or of a folder
+   around it. If the formatter is not installed or fails, a note gives
+   the command to run by hand. The command adds `.ubq` to
+   `.prettierignore`, `.eslintignore`, and the `ignorePatterns` of
+   `.oxfmtrc.json` (or `.jsonc`) and `.oxlintrc.json` in the project
+   root, if they exist. For `eslint.config.*`, `biome.json`, or a JSON
+   config with comments, a note says to add it by hand.
 4. **Do each TODO.** The command writes `// TODO(ubq): ...` above
    each statement that it cannot change. If a file has the same
    text more than one time, only the first TODO has the full
@@ -51,9 +50,9 @@ has the API and the rules of ubq.
    do not type it again: a string can have characters that you
    cannot see.
 5. **Run.** `npx ubq`. Do one failure at a time: `npx ubq
-   <file>:<line>` runs one test. The summary line of a failed run
-   has the command that prints its failures again, with the run
-   number (`ubq failures 812`): use that number. Read "Failures after the
+   <file>:<line>` runs one test. The summary line of a failed run has
+   the command that prints its failures again, with the run number
+   (`ubq failures 812`): use that number. Read "Failures after the
    conversion" below before you change a test.
 6. **Compare.** The count of tests that pass must be the count of
    step 1, or you must know the reason for each difference. A
@@ -65,27 +64,26 @@ has the API and the rules of ubq.
    (select max(id) from run) group by file"`. The count of tap and
    tape has one more assertion for each subtest: subtract the
    count of subtests.
-7. **Clean up.** Set `"test": "ubq"`
-   in the `scripts` of `package.json`. Remove the old test tool, its plugins, and its
+7. **Clean up.** Set `"test": "ubq"` in the `scripts` of
+   `package.json`. Remove the old test tool, its plugins, and its
    configuration (`.taprc`, `vitest.config.*`, `jest.config.*`,
-   `.mocharc.*`, `c8` and `nyc` settings), and the entries for
-   the old tool in `types` of `tsconfig.json`. The report of step
-   3 names the files that still import the old tool, such as an
-   `env.d.ts`: change them first. The old tool can bring packages
-   that the project uses, such as `@types/node` or `typescript`:
-   after you remove it, make sure that the build and the type
-   check still work. Change the test command of CI, and of each
-   other caller: search the scripts, the source, and the documents
-   of the project for the old command (`grep -rn 'bun test'`). A
-   caller that stays can pass with no test: `bun test` of
-   converted files runs 0 tests and exits with 0. ubq needs
-   Node 22.18 or later, or Bun 1.4 or later, or Deno: if the CI matrix or a machine that runs the
-   tests has an older version,
-   tell the user, and do not remove it with no answer. The folder `.ubq/` has the run store, and git ignores it
-   with no setup. The store is the same on each branch, each
-   process in the folder uses it, and `rm -rf .ubq` is safe: `ubq
-   guide stored` says what to expect from it. Commit
-   `ubq-snapshots/`.
+   `.mocharc.*`, `c8` and `nyc` settings), and the entries for the old
+   tool in `types` of `tsconfig.json`. The report of step 3 names the
+   files that still import the old tool, such as an `env.d.ts`: change
+   them first. The old tool can bring packages that the project uses,
+   such as `@types/node` or `typescript`: after you remove it, make
+   sure that the build and the type check still work. Change the test
+   command of CI, and of each other caller: search the scripts, the
+   source, and the documents of the project for the old command (`grep
+   -rn 'bun test'`). A caller that stays can pass with no test: `bun
+   test` of converted files runs 0 tests and exits with 0. ubq needs
+   Node 22.18 or later, or Bun 1.4 or later, or Deno: if the CI matrix
+   or a machine that runs the tests has an older version, tell the
+   user, and do not remove it with no answer. The folder `.ubq/` has
+   the run store, and git ignores it with no setup. The store is the
+   same on each branch, each process in the folder uses it, and `rm
+   -rf .ubq` is safe: `ubq guide stored` says what to expect from it.
+   Commit `ubq-snapshots/`.
 
 Do not change the source of the project to make a test pass,
 unless the test found a defect. Do not make an assertion weaker.
@@ -156,11 +154,11 @@ ubq runs files whose names end in `.test.ts` (or `.test.js`,
 names, do one of these:
 
 - Rename them: `test/parse.ts` to `test/parse.test.ts`.
-- Add the pattern to `package.json`:
-  `"ubq": { "include": ["test/**/*.ts"], "exclude": ["test/fixtures/**", "test/helpers/**"] }`.
-  Each file that `include` finds must be a test file. A helper
-  file with no tests is an error ("the file registered no
-  tests"): put it in `exclude`.
+- Add the pattern to `package.json`: `"ubq": { "include":
+  ["test/**/*.ts"], "exclude": ["test/fixtures/**", "test/helpers/**"]
+  }`. Each file that `include` finds must be a test file. A helper
+  file with no tests is an error ("the file registered no tests"): put
+  it in `exclude`.
 
 ## Imports of the source
 
@@ -183,25 +181,24 @@ names, do one of these:
 
 ## Source that Node cannot run
 
-- Node runs TypeScript with the types removed, and no other
-  change. Source with `enum`, `namespace`, a decorator, or a parameter property
-  (`constructor(private x: number)`) does not load. `ubq doctor`
-  names the files that have such syntax. Node 26 has no option to
-  run it. Stop, and ask the user to choose one of the three in
-  the `FIX` line: `ubq convert --transform=typescript`, `ubq
-  convert --transform=swc`, or Bun. "Source that Node cannot run"
-  in `ubq guide requirements` has what each one costs. Do not choose for the
+- Node runs TypeScript with the types removed, and no other change.
+  Source with `enum`, `namespace`, a decorator, or a parameter
+  property (`constructor(private x: number)`) does not load. `ubq
+  doctor` names the files that have such syntax. Node 26 has no option
+  to run it. Stop, and ask the user to choose one of the three in the
+  `FIX` line: `ubq convert --transform=typescript`, `ubq convert
+  --transform=swc`, or Bun. "Source that Node cannot run" in `ubq
+  guide requirements` has what each one costs. Do not choose for the
   user: a compiler in the test run or a change of runtime is a
   surprise to a maintainer. Do this before step 3: with the
-  `transform` key, `ubq convert` does not write a TODO for an
-  `enum` or a parameter property, and in a project whose
-  JavaScript is CommonJS it keeps `require` and `__dirname`.
-  With each of the three, the tsconfig does not set
-  `erasableSyntaxOnly`: with that option, the type checker
-  reports the syntax in each run.
-  `ubq doctor` also says which of the files the tests import. If
-  the user changes only those, do not set `erasableSyntaxOnly`:
-  the other files still have the syntax.
+  `transform` key, `ubq convert` does not write a TODO for an `enum`
+  or a parameter property, and in a project whose JavaScript is
+  CommonJS it keeps `require` and `__dirname`. With each of the three,
+  the tsconfig does not set `erasableSyntaxOnly`: with that option,
+  the type checker reports the syntax in each run. `ubq doctor` also
+  says which of the files the tests import. If the user changes only
+  those, do not set `erasableSyntaxOnly`: the other files still have
+  the syntax.
 - If the user chooses to change a `const enum` or an `enum` to
   an object, the change is in more than one file:
 
@@ -776,106 +773,97 @@ Things to check by hand:
   gets a TODO too: the name is the real export, not a spy. Assert
   on the spy that the mock has.
 - **`expect.any`, `expect.objectContaining`, `expect.anything`,
-  `expect.arrayContaining`.**
-  `assert.match` with a partial object does the work of
-  `objectContaining`. The object `any` of ubqtest has the
-  functions for the others. In a pattern (`toMatchObject`, an
-  object for `toThrow`), the command writes them:
-  `expect.any(Number)` becomes `any.number`, `expect.any(URL)`
-  becomes `any.instanceOf(URL)`, `expect.anything()` becomes
-  `any.defined`, and `expect.arrayContaining([a, b])` becomes
-  `any.arrayWith(a, b)`. As with `expect.any(String)`,
-  `any.string` also takes a boxed value (`new String('a')`). For
-  `typeof` only, use `any.typeof('string')`. `any.object` is not
-  `null`, and `expect.any(Object)` took `null`. An element of `any.arrayWith`
-  matches as a pattern, so an object in it is partial: the
-  command writes it only for elements that are plain values and
-  matchers. An element `expect.objectContaining(x)` becomes
-  `any.objectWith(x)`, and an element that is a whole object
-  becomes a function that compares each key: `(item: unknown) =>
-  isMatchOnly(item, { id: 7 })`. So does an element that is a
-  name or a call. For a list that is not an array literal,
+  `expect.arrayContaining`.** `assert.match` with a partial object
+  does the work of `objectContaining`. The object `any` of ubqtest has
+  the functions for the others. In a pattern (`toMatchObject`, an
+  object for `toThrow`), the command writes them: `expect.any(Number)`
+  becomes `any.number`, `expect.any(URL)` becomes
+  `any.instanceOf(URL)`, `expect.anything()` becomes `any.defined`,
+  and `expect.arrayContaining([a, b])` becomes `any.arrayWith(a, b)`.
+  As with `expect.any(String)`, `any.string` also takes a boxed value
+  (`new String('a')`). For `typeof` only, use `any.typeof('string')`.
+  `any.object` is not `null`, and `expect.any(Object)` took `null`. An
+  element of `any.arrayWith` matches as a pattern, so an object in it
+  is partial: the command writes it only for elements that are plain
+  values and matchers. An element `expect.objectContaining(x)` becomes
+  `any.objectWith(x)`, and an element that is a whole object becomes a
+  function that compares each key: `(item: unknown) =>
+  isMatchOnly(item, { id: 7 })`. So does an element that is a name or
+  a call. For a list that is not an array literal,
   `expect.arrayContaining(list)` becomes
   `any.arrayWith(...list.map(item => (value: unknown) =>
-  isMatchOnly(value, item)))`. In a file with its own value `any`, the matchers
-  stay, with a TODO.
-  In an exact comparison (`toEqual`, `toHaveBeenCalledWith`,
-  `toHaveBeenLastCalledWith`, `toHaveBeenNthCalledWith`) with a
-  matcher, the command writes `assert.matchOnly`, or `isMatchOnly`
-  for "a call of the spy has these arguments". A pattern of
-  `matchOnly` permits no key that it does not have, at each depth,
-  so the check stays exact: `toEqual({ id: 1, time:
-  expect.any(Number) })` becomes `assert.matchOnly(a, { id: 1,
-  time: any.number })`. As
-  `assert.deepEqual`, it is more strict than `toEqual` for a key
-  with the value `undefined`.
-  With `objectContaining` and no object around it, the command
-  writes `assert.match` or `isMatch`, which permit other keys.
-  For `objectContaining` in an exact comparison, the command
-  writes `any.objectWith({ ... })`, or `any.objectWith(value)`:
-  the object at that place can have other keys, and each object
-  below it and around it can not.
-  A matcher as the value of `toHaveProperty('k', value)` makes
-  the value a pattern: `assert.match(Object(a)['k'], any.string)`.
-  A constant with a matcher in its value (`const ATTR = { time:
-  expect.any(Number) }`) becomes a pattern, and an exact
-  comparison that uses the name becomes `assert.matchOnly`. The
-  same for a function that returns such a value (`const span = id
-  => expect.objectContaining({ id })`, or a `function`): its
-  result is a pattern. The name must have one declaration in its
-  block, and a use in the expected value of `toEqual`,
-  `toStrictEqual`, `toMatchObject`, `toContainEqual`,
-  `toHaveBeenCalledWith`, or `toHaveBeenLastCalledWith`. Each
-  other use must be outside an `expect()` call. Each matcher of
-  a function must be in a value that it returns, or the function
-  must have no `expect()` call: it then builds its result from
-  constants with matchers. The value can have a spread of one of
-  two objects: `...(c ? { id: expect.any(String) } : {})`. The same for `...(c && { id: expect.any(String) })`. Each argument of `toMatchObject` is
-  such a use: `toMatchObject(LIST.map(row => ({ ...row })))`.
-  An import of such a constant or function is a pattern too, if
-  the file that exports it is in the same run of `ubq convert`:
-  `expect(a).toEqual({ ip: ADDRESS })` becomes
-  `assert.matchOnly(a, { ip: ADDRESS })`. An export that reads a
-  value of its file with a matcher is a pattern too: `export
-  const event = () => ({ ...BASE })`. This is for a named
-  import from a relative path. Convert the helper files and the
-  test files in one run.
-  A matcher outside an `expect()` call is a value for code that
-  the command does not see: the argument of a helper
-  (`runner.expect({ id: expect.any(String) })`), or a constant
-  that the file gives to a helper or exports. It gets the form
-  that is correct in `assert.match` and in `assert.matchOnly`:
+  isMatchOnly(value, item)))`. In a file with its own value `any`, the
+  matchers stay, with a TODO. In an exact comparison (`toEqual`,
+  `toHaveBeenCalledWith`, `toHaveBeenLastCalledWith`,
+  `toHaveBeenNthCalledWith`) with a matcher, the command writes
+  `assert.matchOnly`, or `isMatchOnly` for "a call of the spy has
+  these arguments". A pattern of `matchOnly` permits no key that it
+  does not have, at each depth, so the check stays exact: `toEqual({
+  id: 1, time: expect.any(Number) })` becomes `assert.matchOnly(a, {
+  id: 1, time: any.number })`. As `assert.deepEqual`, it is more
+  strict than `toEqual` for a key with the value `undefined`. With
+  `objectContaining` and no object around it, the command writes
+  `assert.match` or `isMatch`, which permit other keys. For
+  `objectContaining` in an exact comparison, the command writes
+  `any.objectWith({ ... })`, or `any.objectWith(value)`: the object at
+  that place can have other keys, and each object below it and around
+  it can not. A matcher as the value of `toHaveProperty('k', value)`
+  makes the value a pattern: `assert.match(Object(a)['k'],
+  any.string)`. A constant with a matcher in its value (`const ATTR =
+  { time: expect.any(Number) }`) becomes a pattern, and an exact
+  comparison that uses the name becomes `assert.matchOnly`. The same
+  for a function that returns such a value (`const span = id =>
+  expect.objectContaining({ id })`, or a `function`): its result is a
+  pattern. The name must have one declaration in its block, and a use
+  in the expected value of `toEqual`, `toStrictEqual`,
+  `toMatchObject`, `toContainEqual`, `toHaveBeenCalledWith`, or
+  `toHaveBeenLastCalledWith`. Each other use must be outside an
+  `expect()` call. Each matcher of a function must be in a value that
+  it returns, or the function must have no `expect()` call: it then
+  builds its result from constants with matchers. The value can have a
+  spread of one of two objects: `...(c ? { id: expect.any(String) } :
+  {})`. The same for `...(c && { id: expect.any(String) })`. Each
+  argument of `toMatchObject` is such a use:
+  `toMatchObject(LIST.map(row => ({ ...row })))`. An import of such a
+  constant or function is a pattern too, if the file that exports it
+  is in the same run of `ubq convert`: `expect(a).toEqual({ ip:
+  ADDRESS })` becomes `assert.matchOnly(a, { ip: ADDRESS })`. An
+  export that reads a value of its file with a matcher is a pattern
+  too: `export const event = () => ({ ...BASE })`. This is for a named
+  import from a relative path. Convert the helper files and the test
+  files in one run. A matcher outside an `expect()` call is a value
+  for code that the command does not see: the argument of a helper
+  (`runner.expect({ id: expect.any(String) })`), or a constant that
+  the file gives to a helper or exports. It gets the form that is
+  correct in `assert.match` and in `assert.matchOnly`:
   `expect.objectContaining(x)` becomes `any.objectWith(x)`, and
-  `expect.arrayContaining([a, b])` becomes `any.arrayWith(a, b)`.
-  The command gives a note with the count and the files. The
-  code that gets the value must compare with `assert.match` or
-  `assert.matchOnly`: `assert.deepEqual` fails for a pattern, with
-  a hint. For a typed parameter that gets the value, use
-  `Pattern<T>` of `ubqtest`: `(expected: Pattern<Event>)`. This is
-  not for a matcher in the value of a constant that an `expect()`
-  call of the file uses, and not for a table of `each`: the file then shows the
-  comparison, and the rules above apply.
-  In `toMatchObject`, `objectContaining` of a value that a
-  partial object does not compare in the same way (a name, or an
-  object with an object in it) becomes `any.objectWith`.
-  A function in a pattern does the work of `expect.not`:
+  `expect.arrayContaining([a, b])` becomes `any.arrayWith(a, b)`. The
+  command gives a note with the count and the files. The code that
+  gets the value must compare with `assert.match` or
+  `assert.matchOnly`: `assert.deepEqual` fails for a pattern, with a
+  hint. For a typed parameter that gets the value, use `Pattern<T>` of
+  `ubqtest`: `(expected: Pattern<Event>)`. This is not for a matcher
+  in the value of a constant that an `expect()` call of the file uses,
+  and not for a table of `each`: the file then shows the comparison,
+  and the rules above apply. In `toMatchObject`, `objectContaining` of
+  a value that a partial object does not compare in the same way (a
+  name, or an object with an object in it) becomes `any.objectWith`. A
+  function in a pattern does the work of `expect.not`:
   `expect.not.stringContaining(a)` becomes `(value: unknown) =>
   !(typeof value === 'string' && value.includes(a))`, and
   `expect.not.objectContaining(x)` becomes `(value: unknown) =>
-  !isMatch(value, any.objectWith(x))`.
-  `expect.stringContaining('')` becomes `any.string`.
-  `expect.stringContaining(value)`, with a value that is not a
-  literal, becomes `(value: unknown) => typeof value === 'string'
-  && value.includes(...)`.
-  A matcher stays, with a TODO, where no pattern does the same
-  check: each other `expect.not`. Assert on that part by itself.
-  `expect.stringMatching(/re/)` becomes the RegExp,
-  `expect.stringMatching(value)` becomes `new RegExp(value)`, and
-  `expect.fail('text')` becomes `assert.fail('text')`.
-  `expect.stringContaining('text')` becomes a RegExp, in a
-  pattern (`toMatchObject`, `toThrow`) and in a comparison
-  (`toEqual`, `toHaveBeenCalledWith`): those become `matchOnly`
-  and `isMatch`, where a RegExp tests a string.
+  !isMatch(value, any.objectWith(x))`. `expect.stringContaining('')`
+  becomes `any.string`. `expect.stringContaining(value)`, with a value
+  that is not a literal, becomes `(value: unknown) => typeof value ===
+  'string' && value.includes(...)`. A matcher stays, with a TODO,
+  where no pattern does the same check: each other `expect.not`.
+  Assert on that part by itself. `expect.stringMatching(/re/)` becomes
+  the RegExp, `expect.stringMatching(value)` becomes `new
+  RegExp(value)`, and `expect.fail('text')` becomes
+  `assert.fail('text')`. `expect.stringContaining('text')` becomes a
+  RegExp, in a pattern (`toMatchObject`, `toThrow`) and in a
+  comparison (`toEqual`, `toHaveBeenCalledWith`): those become
+  `matchOnly` and `isMatch`, where a RegExp tests a string.
 - **`toContainEqual(b)`.** The command writes
   `assert(list.some(item => isDeepEqual(item, b)))`.
   `isDeepEqual` gives true or false by the rules of
@@ -887,41 +875,39 @@ Things to check by hand:
   `assert.contains(list, x)` for each literal, when `list` is a
   name or a path of names (`res.names`).
 - **`it.each(table)`.** A `for` loop around `test()`.
-  `describe.each(table)` is a `for` loop around `describe()`.
-  `ubq convert` makes the loop when the table is an array of
-  arrays, of objects, or of values with no array in them. The
-  table can have a cast (`[...] as const`), or be a name that the
-  file declares as such an array, one time or in a block around
-  the call: the table then keeps its own types. A value that the name
-  uses (`%s`, `%d`, `%i`, `%j`, `$key`) is in the name if it is a
-  literal in each row. If not, the index of the row is in the name
-  in its place: `'%s is %s'` becomes `` `${i} is ${expected}` ``.
-  `%#` and `$#` become the index. The index is also in the place
-  of a value that the test gives no name to: a second `%s` with
-  one parameter. A `$key` that the parameter `({ a })` does not
-  have goes into it: `({ a, key })`. If two rows give one name, the command
-  adds the index: `row x (0)`. The types of the parameters go on
-  the table: `as [number, string][]`. A parameter with no type
-  that the test does not read is `unknown` there. The type
-  argument of `it.each<[Row, number]>` goes on the table in the
-  same way, if the parameters have no types. A row can have
-  a matcher (`expect.any(URL)`): the name of its place is then a
+  `describe.each(table)` is a `for` loop around `describe()`. `ubq
+  convert` makes the loop when the table is an array of arrays, of
+  objects, or of values with no array in them. The table can have a
+  cast (`[...] as const`), or be a name that the file declares as such
+  an array, one time or in a block around the call: the table then
+  keeps its own types. A value that the name uses (`%s`, `%d`, `%i`,
+  `%j`, `$key`) is in the name if it is a literal in each row. If not,
+  the index of the row is in the name in its place: `'%s is %s'`
+  becomes `` `${i} is ${expected}` ``. `%#` and `$#` become the index.
+  The index is also in the place of a value that the test gives no
+  name to: a second `%s` with one parameter. A `$key` that the
+  parameter `({ a })` does not have goes into it: `({ a, key })`. If
+  two rows give one name, the command adds the index: `row x (0)`. The
+  types of the parameters go on the table: `as [number, string][]`. A
+  parameter with no type that the test does not read is `unknown`
+  there. The type argument of `it.each<[Row, number]>` goes on the
+  table in the same way, if the parameters have no types. A row can
+  have a matcher (`expect.any(URL)`): the name of its place is then a
   pattern, if the test uses the name in the expected value of
-  `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`,
-  or a check of the arguments of a spy, and in no other place of
-  an `expect()` call. With no types, a table of
-  plain values gets `as const`, and a table of rows with other
-  values gets `satisfies [unknown, unknown][]`: each name of the
-  loop then has the type of its place in the row. A table that
-  the file does not show (`it.each(ROWS.filter(f))`, an import)
-  becomes a loop if the test takes names of a row, `({ a, b })`
-  with no type, and the name of the test reads one of them and
-  no other value: `'case $a'`. Two rows with one name then fail
-  in the run: put a different value in the name. For each other form, the
-  command writes a TODO. Then each test name must be different:
-  put the value in the name. `%s` of an object is `[object
-  Object]`, and `%j` of `NaN` and of `null` are both `null`: use
-  `JSON.stringify(value)`, or the index.
+  `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, or a
+  check of the arguments of a spy, and in no other place of an
+  `expect()` call. With no types, a table of plain values gets `as
+  const`, and a table of rows with other values gets `satisfies
+  [unknown, unknown][]`: each name of the loop then has the type of
+  its place in the row. A table that the file does not show
+  (`it.each(ROWS.filter(f))`, an import) becomes a loop if the test
+  takes names of a row, `({ a, b })` with no type, and the name of the
+  test reads one of them and no other value: `'case $a'`. Two rows
+  with one name then fail in the run: put a different value in the
+  name. For each other form, the command writes a TODO. Then each test
+  name must be different: put the value in the name. `%s` of an object
+  is `[object Object]`, and `%j` of `NaN` and of `null` are both
+  `null`: use `JSON.stringify(value)`, or the index.
 - **A test function that a helper gives.** In a file that imports
   no test function, a parameter with the name `test` is the test
   function: `helper((run, test) => { test.each(rows)(...) })`.
@@ -1016,33 +1002,30 @@ Things to check by hand:
   factory has each name.
 
   In a file with these mock objects, a dynamic import of a project
-  module becomes a call of `mockImport` with the mocks:
-  `await import('../src/cart')` becomes `await mockImport(() =>
+  module becomes a call of `mockImport` with the mocks: `await
+  import('../src/cart')` becomes `await mockImport(() =>
   import('../src/cart'), [[() => import('../src/payment'),
-  paymentMock]])`. Each such call gives a new instance of the
-  module if it imports a mock. vitest gives the same instance to
-  each import until `vi.resetModules()`: if a test needs one
-  instance in two imports, load it one time and keep the result. An import of a
-  package stays. In a factory, `await import('../src/payment')`
-  of the replaced module is the real module, as
-  `importOriginal()` is.
+  paymentMock]])`. Each such call gives a new instance of the module
+  if it imports a mock. vitest gives the same instance to each import
+  until `vi.resetModules()`: if a test needs one instance in two
+  imports, load it one time and keep the result. An import of a
+  package stays. In a factory, `await import('../src/payment')` of the
+  replaced module is the real module, as `importOriginal()` is.
 
-  The command leaves the TODO for a call with no
-  factory, a call in a function, a factory with other statements
-  or with a key that is not a plain name, a `vi.hoisted` call
-  that stays (see below),
-  `vi.doMock`, a `require` call, a dynamic import of a replaced
-  module in a different form than the one above, or with a path
-  that is not a literal, a dynamic import at
-  the top level before the last `vi.mock` call, a file that uses an export of
-  the replaced project module that the factory does not have, and
-  code before the last `vi.mock` call that uses a name of the new
-  instance. The text below is for those files. These calls change
-  the module for the whole file. `mockImport` gives a new instance of the
-  module under test with its dependency replaced. A list of
-  loaders gives one instance with each module of the list. At the top
-  level of the file, that instance is for each test, as with
-  `vi.mock`:
+  The command leaves the TODO for a call with no factory, a call in a
+  function, a factory with other statements or with a key that is not
+  a plain name, a `vi.hoisted` call that stays (see below),
+  `vi.doMock`, a `require` call, a dynamic import of a replaced module
+  in a different form than the one above, or with a path that is not a
+  literal, a dynamic import at the top level before the last `vi.mock`
+  call, a file that uses an export of the replaced project module that
+  the factory does not have, and code before the last `vi.mock` call
+  that uses a name of the new instance. The text below is for those
+  files. These calls change the module for the whole file.
+  `mockImport` gives a new instance of the module under test with its
+  dependency replaced. A list of loaders gives one instance with each
+  module of the list. At the top level of the file, that instance is
+  for each test, as with `vi.mock`:
 
   ```ts
   const payment = { charge: spy(async () => ({ id: 'r1' })) }
@@ -1146,20 +1129,20 @@ Things to check by hand:
   `spy<F>(() => v)`, and `vi.fn() as Mock<F>` becomes `spy<F>()`.
   For a better check, give the function its parameters:
   `spy((id: number) => v)`.
-- **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes
-  back when its test ends. ubq has no call that puts the method
-  back before that. The command removes a hook that only
-  restores, and each call. If the spy has no other use, `const
-  s = vi.spyOn(...)` becomes `spyOn(...)`. A call that is not at the end of a
-  test gets a TODO: if the code after it needs the real method,
-  move that code to a new test. A helper of the project can give
-  a restore function (`restore: () => spy.mockRestore()`), and a
-  test file can assign it to a variable that a hook calls
-  (`restore = m.restore`, with `afterEach(() => restore())`). If
-  the helper and the test files are in the same run, the command
-  removes the variable, the hook, and each assignment. It removes
-  the function from the helper if no other code of the run reads
-  it. Else a TODO stays at the hook or at the function.
+- **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes back
+  when its test ends. ubq has no call that puts the method back before
+  that. The command removes a hook that only restores, and each call.
+  If the spy has no other use, `const s = vi.spyOn(...)` becomes
+  `spyOn(...)`. A call that is not at the end of a test gets a TODO:
+  if the code after it needs the real method, move that code to a new
+  test. A helper of the project can give a restore function (`restore:
+  () => spy.mockRestore()`), and a test file can assign it to a
+  variable that a hook calls (`restore = m.restore`, with
+  `afterEach(() => restore())`). If the helper and the test files are
+  in the same run, the command removes the variable, the hook, and
+  each assignment. It removes the function from the helper if no other
+  code of the run reads it. Else a TODO stays at the hook or at the
+  function.
 - **Fake timers.** Make the clock in the test that uses it, or
   in a `beforeEach` hook. The clock goes back when the test ends.
   A test that ends with a timer that waits on its clock fails.
@@ -1234,12 +1217,12 @@ Things to check by hand:
   calls of a spy in a test: `s.calls.length = 0`.
 - **`vi.stubGlobal(name, value)`.** `ubq convert` makes it
   `stub(globalThis, name, value)`, and `vi.stubEnv(name, value)`
-  `env({ [name]: value })`. Both put the old value back when the
-  test ends. The command deletes `vi.unstubAllGlobals()` and
+  `env({ [name]: value })`. Both put the old value back when the test
+  ends. The command deletes `vi.unstubAllGlobals()` and
   `vi.unstubAllEnvs()` in a hook, and as the last statement of a
-  function. At other places a TODO stays: delete the call. If the type checker reports a fake value
-  with too few properties, cast it: `{ userAgent: 'x' } as
-  Navigator`.
+  function. At other places a TODO stays: delete the call. If the type
+  checker reports a fake value with too few properties, cast it: `{
+  userAgent: 'x' } as Navigator`.
 - **`vi.waitFor(fn)`, `vi.waitUntil(fn)`.** `await
   assert.eventually(() => value, pattern)`. `ubq convert` changes
   the statement `await vi.waitUntil(fn)` to `await
@@ -1299,27 +1282,25 @@ Things to check by hand:
   compiler for TypeScript and JSX. Tell the user about each test
   file that needs one.
 - **A Cloudflare Worker (`cloudflare:test`,
-  `@cloudflare/vitest-pool-workers`).** These tests run in the
-  Workers runtime with ubq too. Read `ubq guide
-  workers`. The command reads `vitest.config.*` of
-  the project and writes the `workers` key to `package.json`: one
-  entry for each project of the config, with its wrangler config,
-  its test files, and the plain values of `miniflare.bindings` as
-  `vars`. Read the notes that it prints: a value that is not plain
-  must go into `vars` by hand. Each other key of `miniflare`
-  (such as `serviceBindings`) gets a note: ubq uses the wrangler
-  config for them. A binding for the D1 migrations
-  (`TEST_MIGRATIONS: await readD1Migrations(...)`) gets no note
-  and is not in `vars`: `migrate` does that work. If the project
-  has a copy of its wrangler config for the tests, which leaves
-  out `containers` or a service binding, the copy is not
-  necessary: ubq loads a config with them. A service binding to
-  a Worker that is not this one answers `fetch` with 503. A test
-  that checks that status can need a change. If a setup file of the config only
-  applied D1 migrations, the command adds `await migrate('DB')`
-  to each test file of that project, and says that the setup file
-  can go. The command also changes these names of
-  `cloudflare:test`:
+  `@cloudflare/vitest-pool-workers`).** These tests run in the Workers
+  runtime with ubq too. Read `ubq guide workers`. The command reads
+  `vitest.config.*` of the project and writes the `workers` key to
+  `package.json`: one entry for each project of the config, with its
+  wrangler config, its test files, and the plain values of
+  `miniflare.bindings` as `vars`. Read the notes that it prints: a
+  value that is not plain must go into `vars` by hand. Each other key
+  of `miniflare` (such as `serviceBindings`) gets a note: ubq uses the
+  wrangler config for them. A binding for the D1 migrations
+  (`TEST_MIGRATIONS: await readD1Migrations(...)`) gets no note and is
+  not in `vars`: `migrate` does that work. If the project has a copy
+  of its wrangler config for the tests, which leaves out `containers`
+  or a service binding, the copy is not necessary: ubq loads a config
+  with them. A service binding to a Worker that is not this one
+  answers `fetch` with 503. A test that checks that status can need a
+  change. If a setup file of the config only applied D1 migrations,
+  the command adds `await migrate('DB')` to each test file of that
+  project, and says that the setup file can go. The command also
+  changes these names of `cloudflare:test`:
 
   | vitest plugin | ubq |
   | --- | --- |

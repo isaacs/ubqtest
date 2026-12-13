@@ -29,8 +29,8 @@ ubq sql "select id, ms from test \
 ## Tables
 
 A run keeps the rows of the last 50 runs in `run`, `test`,
-`file_error`, `type_error`, and `output`. The coverage tables keep the last
-coverage of each test, from any run.
+`file_error`, `type_error`, and `output`. The coverage tables keep the
+last coverage of each test, from any run.
 
 Some columns hold JSON as text. Use the SQLite function
 `json_extract` to read a field of it.
