@@ -10,6 +10,7 @@ import { loadParser, parseImports, scanImports } from '../src/mock.ts'
 import { cli, project, remove } from './setup.ts'
 
 const bun = spawnSync('bun', ['--version']).status === 0
+const deno = spawnSync('deno', ['--version']).status === 0
 
 const SHAPE = "must be an arrow function of the form () => import('...')"
 
@@ -276,7 +277,7 @@ export const run = (): string[] => [d.a(), d.b(), all.a(), all.b()]
   'src/counts.ts': "import { bump } from './state.ts'\nexport const next = (): number => bump()\n",
   'src/own.ts': 'let n = 0\nexport const next = (): number => ++n\n',
   'src/both.ts':
-    "import { next } from './own.ts'\nimport { a } from './dep.ts'\nexport const both = (): unknown[] => [next(), a()]\n",
+    "import { next } from './own.ts'\nimport { a } from './dep'\nexport const both = (): unknown[] => [next(), a()]\n",
   'src/object.ts': "import s from './state.ts'\nexport const next = (): number => s.bump()\n",
   'partial.test.ts': `import { assert, mockImport, spy, spyOn, stub, test } from 'ubqtest'
 import * as state from './src/state.ts'
@@ -324,24 +325,30 @@ test('an empty mock gives a new instance of a module', async () => {
   const counts = await mockImport(() => import('./src/counts.ts'), [[() => import('./src/state.ts'), {}]])
   assert.equal(counts.next(), 1)
   assert.equal(state.n, before)
-  // With no mock, the module under test is new, and state.ts is not.
+  // With no mock, the module under test is the one of the test file.
   const shared = await mockImport(() => import('./src/counts.ts'), [])
+  assert.equal(shared, await import('./src/counts.ts'))
   assert.equal(shared.next(), before + 1)
+  // An empty mock of the module under test gives a new instance of it.
+  const own = await mockImport(() => import('./src/own.ts'), [[() => import('./src/own.ts'), {}]])
+  assert.notEqual(own, await import('./src/own.ts'))
 })
 
 test('a list of modules under test is one instance', async () => {
-  // own.ts imports no mock. It is new, and both.ts imports that one.
+  // own.ts imports no mock. It is the module of the test file, and
+  // both.ts, which imports a mock, is new and imports that one.
   const [{ both }, own] = await mockImport(
     [() => import('./src/both.ts'), () => import('./src/own.ts')],
     [[() => import('./src/dep.ts'), dep]],
   )
-  assert.equal(own.next(), 1)
-  assert.deepEqual(both(), [2, 'mock a'])
+  assert.equal(own, await import('./src/own.ts'))
+  const n = own.next()
+  assert.deepEqual(both(), [n + 1, 'mock a'])
 })
 `,
 }
 
-test('a partial mock, modules that stay, and a mock that changes in a test, on Node and on Bun', () => {
+test('a partial mock, modules that stay, and a mock that changes in a test, on Node, Bun, and Deno', () => {
   const p = project()
   cleanup(() => remove(p.dir))
   for (const [file, source] of Object.entries(PARTIAL)) writeFileSync(join(p.dir, file), source)
@@ -350,5 +357,9 @@ test('a partial mock, modules that stay, and a mock that changes in a test, on N
   if (bun) {
     const onBun = spawnSync('bun', [cli, 'partial.test.ts'], { cwd: p.dir, encoding: 'utf8' })
     assert.equal(onBun.stdout, 'pass: 7 tests (run 2)\n', onBun.stdout + onBun.stderr)
+  }
+  if (deno) {
+    const onDeno = spawnSync('deno', ['run', '-A', cli, 'partial.test.ts'], { cwd: p.dir, encoding: 'utf8' })
+    assert.match(onDeno.stdout, /^pass: 7 tests /, onDeno.stdout + onDeno.stderr)
   }
 })

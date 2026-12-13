@@ -367,15 +367,16 @@ knows.
 
 ### Module mocks
 
-`mockImport` gives a new instance of a module with some of its
-dependencies replaced. It uses the module hooks of the runtime
+`mockImport` gives a module with some of its dependencies
+replaced. It uses the module hooks of the runtime
 (`module.registerHooks` on Node and Deno, `Bun.plugin` on Bun),
 with no change to the source and no hoisting. A mock is partial:
 each export that it does not name is the real one. Only the
-module under test, the mocked modules, and the modules on a path
-of imports to a mock are new instances. ubq finds those paths
-from the text of the imports, which is fast, and can find an
-import in a string: the cost is a new instance that was not
+mocked modules and the modules on a path of imports to a mock are
+new instances. A module under test that imports no mock is the
+one that the test file has. ubq finds those paths from the text
+of the imports, which is fast, and can find an import in a
+string: the cost is a new instance that was not
 necessary. For the few files of an instance, the parser gives the
 imports, so a string there stays as it is.
 

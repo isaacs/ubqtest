@@ -1,51 +1,18 @@
 // Coverage on Node through source counters, in place of V8
 // snapshots: `node --import ubqtest/counters-preload test/foo.ts`.
 // A load hook adds counters to each project file.
-import { statSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { announce } from './child-coverage.ts'
 import { setDefines } from './config.ts'
 import { setDom } from './dom.ts'
 import { parserBeforeHooks, startCounters } from './counter-collector.ts'
-import { builtin, liveTimers, withCounters } from './load-hook.ts'
+import { builtin, isFile, liveTimers, names, withCounters } from './load-hook.ts'
 
 const deno = !!process.versions.deno
 /** The codes of an import or a require that names no file, or names a folder. */
 const NOT_FOUND = new Set(['ERR_MODULE_NOT_FOUND', 'ERR_UNSUPPORTED_DIR_IMPORT', 'MODULE_NOT_FOUND'])
 
-// TypeScript source often imports `./a.js` for the file `./a.ts`:
-// that is the name of the file after a build. Source for a bundler
-// imports `./a` for the file `./a.ts`, and `./dir` for the file
-// `./dir/index.ts`. Node and Deno look for the file with the name
-// as it is written.
-const SOURCE: Record<string, string[]> = {
-  '.js': ['.ts', '.tsx'],
-  '.mjs': ['.mts'],
-  '.cjs': ['.cts'],
-  '.jsx': ['.tsx'],
-}
-const ENDS = ['.ts', '.tsx', '.mts', '.js', '.mjs', '.jsx', '.cjs', '.json']
-/** The other names of a relative import that names no file, in the order of the search. */
-const names = (specifier: string): string[] => {
-  // `./a?copy=1` is a new instance of `./a.ts`: the query stays.
-  const [, path, query] = /^([^?#]*)(.*)$/s.exec(specifier) as unknown as [string, string, string]
-  const ext = /\.[cm]?jsx?$/.exec(path)?.[0]
-  const dir = path.replace(/\/$/, '')
-  return [
-    ...((ext && SOURCE[ext]) || []).map(source => path.slice(0, -ext!.length) + source),
-    ...ENDS.map(end => path + end),
-    ...ENDS.map(end => `${dir}/index${end}`),
-  ].map(name => name + query)
-}
-const isFile = (url: string): boolean => {
-  try {
-    return !url.startsWith('file:') || statSync(fileURLToPath(url)).isFile()
-    // ubq: not measured: only Deno gives the URL of a file that does not exist
-  } catch {
-    return false
-  }
-}
 parserBeforeHooks()
 registerHooks({
   resolve(specifier, context, next) {

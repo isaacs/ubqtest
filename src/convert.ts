@@ -553,7 +553,7 @@ const VI: Record<string, string> = {
   hoisted:
     'ubq has no hoisting. Make these values at the top level of the file, before the code that uses them, or in the test.',
   resetModules:
-    "Use mockImport(() => import('<the module>'), []) in the test. It gives a new instance of the module. A project module that it imports is new only if it is in the list: [() => import('<the dependency>'), {}].",
+    "Use mockImport(() => import('<the module>'), [[() => import('<the module>'), {}]]) in the test. The empty mock gives a new instance of the module. A project module that it imports is new only if it is in the list too: [() => import('<the dependency>'), {}].",
   importActual:
     "A mock of mockImport gives only the exports to replace, and each other export is the real one: delete this call and its spread. For the real module in other code: await import('<the module>').",
 }

@@ -1,7 +1,7 @@
 // The load hook that adds source counters to project files, for a
 // test process (`counters-preload.ts`) and for a process below one
 // (`child-coverage.ts`).
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 // Not a named import: Bun does not have the function that removes types.
 import * as nodeModule from 'node:module'
 import { join, sep } from 'node:path'
@@ -75,6 +75,39 @@ export const liveTimers = (specifier: string, importer: string | undefined): str
   return join(import.meta.dirname, `timers${m[1] ? '-promises' : ''}${end}`)
 }
 
+// TypeScript source often imports `./a.js` for the file `./a.ts`:
+// that is the name of the file after a build. Source for a bundler
+// imports `./a` for the file `./a.ts`, and `./dir` for the file
+// `./dir/index.ts`. Node and Deno look for the file with the name
+// as it is written.
+const SOURCE: Record<string, string[]> = {
+  '.js': ['.ts', '.tsx'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts'],
+  '.jsx': ['.tsx'],
+}
+const ENDS = ['.ts', '.tsx', '.mts', '.js', '.mjs', '.jsx', '.cjs', '.json']
+/** The other names of a relative import that names no file, in the order of the search. */
+// ubq: not measured: this module loads before the counters start
+export const names = (specifier: string): string[] => {
+  // `./a?copy=1` is a new instance of `./a.ts`: the query stays.
+  const [, path, query] = /^([^?#]*)(.*)$/s.exec(specifier) as unknown as [string, string, string]
+  const ext = /\.[cm]?jsx?$/.exec(path)?.[0]
+  const dir = path.replace(/\/$/, '')
+  return [
+    ...((ext && SOURCE[ext]) || []).map(source => path.slice(0, -ext!.length) + source),
+    ...ENDS.map(end => path + end),
+    ...ENDS.map(end => `${dir}/index${end}`),
+  ].map(name => name + query)
+}
+export const isFile = (url: string): boolean => {
+  try {
+    return !url.startsWith('file:') || statSync(fileURLToPath(url)).isFile()
+    // ubq: not measured: only Deno gives the URL of a file that does not exist
+  } catch {
+    return false
+  }
+}
 /**
  * The result of the load of `url` with counters, if `find` gives a
  * collector for the path. `result` is what the runtime loaded.
