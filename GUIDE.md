@@ -1151,7 +1151,9 @@ test('the command prints its version', () => {
 - It works for a child on Node, Bun, or Deno, and for the
   processes that the child starts. For Deno, the test process
   must be Node, and the test must start `deno run`, `deno test`,
-  or `deno serve` itself, not through a shell.
+  or `deno serve` itself, not through a shell. On Bun, the
+  `.cjs` and `.cts` files of a child have no coverage: Bun does
+  not run CommonJS code that a plugin gives it.
 - Stop a server with `child.kill()` in `cleanup`, and wait for its
   `close` event. The child writes its counts when it gets the
   signal. A child that ends with SIGKILL, and each child that is

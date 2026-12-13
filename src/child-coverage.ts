@@ -316,8 +316,10 @@ export const startChild = (): void => {
         name: `ubqtest child coverage ${i}`,
         setup(build) {
           const escaped = scopes()[i]![0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          // Not `.cjs` or `.cts`: Bun does not run the CommonJS code
+          // that a plugin gives it.
           build.onLoad(
-            { filter: new RegExp(`^${escaped}[\\\\/](?!.*node_modules).*\\.([cm]?[jt]s|[jt]sx)$`) },
+            { filter: new RegExp(`^${escaped}[\\\\/](?!.*node_modules).*\\.(m?[jt]s|[jt]sx)$`) },
             ({ path }) => {
               const source = readFileSync(path, 'utf8')
               // Bun gives a file to one plugin. The plugin of a test

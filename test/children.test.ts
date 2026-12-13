@@ -166,6 +166,24 @@ test('bun build', () => {
   assert.equal(p.ubq().last, 'pass: 1 test')
 })
 
+test('a CommonJS child on Bun', { skip: !bun && 'bun is not installed' }, () => {
+  const p = make()
+  writeFileSync(join(p.dir, 'lib/dep.cjs'), 'module.exports = 42\n')
+  writeFileSync(join(p.dir, 'lib/app.cjs'), "console.log('ok', require('./dep.cjs'))\n")
+  writeFileSync(
+    join(p.dir, 'test/cjs.test.ts'),
+    `import { spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+test('bun app.cjs', () => {
+  const r = spawnSync('bun', ['lib/app.cjs'], { encoding: 'utf8' })
+  assert.equal(r.stdout, 'ok 42\\n', r.stderr)
+})
+`,
+  )
+  assert.equal(p.ubq().last, 'pass: 1 test')
+})
+
 test(
   'with the runner on Bun, a child with a new environment has coverage too',
   { skip: !bun && 'bun is not installed' },
