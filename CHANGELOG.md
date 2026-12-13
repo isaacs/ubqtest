@@ -47,6 +47,11 @@
   `--require`. `ubq convert` follows a local module that
   re-exports `test` to its tool, and `ubq review` compares the
   tests that a wrapper function makes.
+  After it converts TypeScript files, `ubq convert` runs the type
+  check and adds a cast, with a TODO, at each spy or stub form that
+  it wrote and that has a type error. The mock object of
+  `mockImport` can leave out keys at any depth. The type
+  parameters of `mockImport` changed: the first is now the loader.
 
 ## 1.7
 
