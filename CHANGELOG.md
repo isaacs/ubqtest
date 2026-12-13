@@ -50,7 +50,9 @@
   tests that a wrapper function makes.
   After it converts TypeScript files, `ubq convert` runs the type
   check and adds a cast, with a TODO, at each spy or stub form that
-  it wrote and that has a type error. The mock object of
+  it wrote and that has a type error. `vi.fn() as unknown as
+  typeof fetch` becomes `spy<typeof fetch>()`, and `test.fails` as
+  a value gets a TODO with the `fails` option. The mock object of
   `mockImport` can leave out keys at any depth. The type
   parameters of `mockImport` changed: the first is now the loader.
 
