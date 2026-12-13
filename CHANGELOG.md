@@ -37,6 +37,17 @@
   `ubq --shard 1/4` runs a part of the test files, for a split
   over CI jobs.
 
+- `mockImport` makes a new instance only of what a mock reaches.
+  A module under test, or a module in the list of loaders, that
+  imports no mock is the module that the test file has, so a spy
+  on it sees the calls of the code under test. For a new instance
+  of a module with no mock, give it an empty mock:
+  `[() => import('./a.ts'), {}]`. A child that starts with `node
+  -r tsx/cjs` runs as CommonJS: the coverage module loads with
+  `--require`. `ubq convert` follows a local module that
+  re-exports `test` to its tool, and `ubq review` compares the
+  tests that a wrapper function makes.
+
 ## 1.7
 
 - `ubq doctor` and the `transform` key read the config that a
