@@ -250,6 +250,9 @@ it can to the `ubq` key of `package.json`.
 - A setup file of a vitest config (`test.setupFiles`) gets a
   note: ubq has no setup files. See "A setup file" in "Hooks"
   below.
+- A JUnit reporter of the old tool (`reporters: ['junit']` of
+  vitest, `jest-junit`) is the `junit` key: `"ubq": { "junit":
+  "results.xml" }`. The command does not write the key.
 - Vite puts each value of its `define` in the source, such as
   `__DEBUG_BUILD__`. With ubq, the source throws `ReferenceError:
   __DEBUG_BUILD__ is not defined`. Give the values in the
@@ -389,7 +392,9 @@ Things to check by hand:
   folders. For a symbolic link, call `symlinkSync` of `node:fs`
   after `testdir()`.
 - **A script that runs before all files (`before` in `.taprc`).**
-  Make it a module that each test file imports. Each test file
+  Make it the `pretest` key: `"pretest": "node test/setup.ts"`.
+  It runs one time, before the tests. Or make it a module that
+  each test file imports. Each test file
   is its own process, and the files run at the same time: the
   module must be safe to run more than one time, also at the same
   time. With an `await` in it, or a call that fails if its work
@@ -541,7 +546,10 @@ Things to check by hand:
   the `.md` report of each old snapshot, run `ubq --update`, and
   compare the new files with the reports. Then delete the old
   files.
-- **`t.try`.** `passes(fn)` runs assertions and gives `true` or `false`, with no record of a failure: `if (await passes(async () => check(value)))`. It has no `commit` or `discard`. Assert on the result to keep a check.
+- **`t.try`.** `passes(fn)` runs assertions and gives `true` or
+  `false`, with no record of a failure: `if (await passes(async
+  () => check(value)))`. It has no `commit` or `discard`. Assert
+  on the result to keep a check.
 
 ## node:test and node:assert
 
@@ -1542,9 +1550,8 @@ Things to check by hand:
   The values that `provide` of vitest gave to the tests go in
   that line. A teardown (`globalTeardown`, or the function that
   `globalSetup` returns) is the `posttest` key, or the stop of the
-  service. See `ubq guide
-  service`. Setup for each test file goes in a module that each
-  test file imports.
+  service. See `ubq guide service`. Setup for each test file goes
+  in a module that each test file imports.
 - **A library that needs `describe`, `it`, and `afterAll`.** The
   `RuleTester` of ESLint makes its tests with these functions.
   Give it the functions of ubq. It checks each case with

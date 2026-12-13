@@ -128,12 +128,13 @@ earlier stored run. It names the lines that the test ran in that
 run and that are different now: the change that most likely broke
 it. A place can be `src/a.ts:12 (lines removed)` or `src/a.ts
 (removed)`. The line leaves out files of the `build` key and files
-that git ignores: a test can write such a file on each run. A test that fails again keeps the line of its first
-failure. If no line that the test runs changed, the line names
-the changed lines that ran while its test file loaded, such as a
-constant of a module. If none of those changed, the line says so:
-then the cause is outside the code, such as a data file, a
-snapshot, the environment, the time, or the order of the tests.
+that git ignores: a test can write such a file on each run. A test
+that fails again keeps the line of its first failure. If no line
+that the test runs changed, the line names the changed lines that
+ran while its test file loaded, such as a constant of a module.
+If none of those changed, the line says so: then the cause is
+outside the code, such as a data file, a snapshot, the
+environment, the time, or the order of the tests.
 `ubq --repeat 10 '<test id>'` tells if the test is flaky. If no
 code changed and the version of ubq changed since that run, the
 line names the two versions.
@@ -200,6 +201,9 @@ with the `ubq show` command.
 - The name of a test or of a group must not have ` > ` in it: the
   ID of a test is `file > group > test`.
 - A call to `process.exit` in a test file is an error.
+- A failed assertion fails the test, also if code catches its
+  error. To try assertions, use `passes(fn)`.
+- A test with the `fails` option fails if it does not fail.
 
 Do not weaken a test to get a pass. Each of these rules catches a
 test that would pass for the wrong reason.
@@ -656,7 +660,7 @@ whole guide.
 | `ubq guide mock` | Mocks | a mock that fails the type check, a module that a package imports, "replaced no import" |
 | `ubq guide types` | Type checks | a `TYPE` block, a tsconfig with `references`, a monorepo |
 | `ubq guide stored` | Questions about stored runs | an earlier run, a flaky or slow test, coverage, SQL, a run that does not end |
-| `ubq guide ci` | CI | GitHub Actions: annotations, the cache, the summary, a review comment |
+| `ubq guide ci` | CI | GitHub Actions: annotations, the cache, the summary, a review comment. JUnit XML |
 | `ubq guide agents` | Agents | the skill, and the stop hook of Claude Code |
 | `ubq guide dom` | Tests with a DOM | a component, Testing Library, jsdom, happy-dom |
 | `ubq guide browser` | Tests in a browser | code that runs in a browser |

@@ -115,7 +115,7 @@ A test file is also a plain program: `node test/parse.test.ts`,
 | `ubq --repeat <n> ...` | Runs tests n times and counts the failures of each, to find a flaky test. |
 | `ubq --baseline <commit> ...` | Shows only the failures that the commit does not have. |
 | `ubq --max-time <ms> ...` | Stops the run after that time. Each file that did not end is an error. |
-| `ubq failures`, `ubq show`, `ubq history`, `ubq diff`, `ubq slow` | Questions about stored runs. |
+| `ubq failures`, `ubq show`, `ubq history`, `ubq diff`, `ubq slow` | Questions about stored runs. `ubq show --junit` prints a run as JUnit XML. |
 | `ubq sql <query>` | A read-only SQL query on the store of runs. See [docs/store.md](docs/store.md). |
 | `ubq uncovered`, `ubq covers <file>:<line>` | Code of the program that no test ran (exit code 1 if there is some). The tests that ran a line. |
 | `ubq uncovered --diff` | Code that you changed and that no test runs. |
@@ -245,8 +245,8 @@ comment with the instruction.
 - Configuration is the `ubq` key of `package.json`: `include`,
   `exclude`, `helpers`, `build`, `timeout`, `dom`, `browser`,
   `workers`, `define`, `env`, `transform`, `coverage`,
-  `baseline`, `pretest`, `service`, `posttest`, and four
-  switches.
+  `baseline`, `pretest`, `service`, `posttest`, `junit`, and
+  four switches.
   Most projects need none.
   See [docs/config.md](docs/config.md).
 

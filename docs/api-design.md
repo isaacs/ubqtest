@@ -64,12 +64,13 @@ runs at once and must not be async. So each test has its ID,
 line can select a test by its ID or its line. For the same reason a
 name must be unique in its group, and must not have ` > ` in it.
 
-**Two options: `skip` and `timeout`.** Each other option throws.
-`skip` is the reason, as text, so a skipped test always says why.
-`false` means "do not skip", which permits a condition in the option.
-For a condition that the test knows only while it runs, the test
-function calls `skip('reason')`. There is no `only`: a selection
-belongs to one run, not to the file.
+**Three options: `skip`, `fails`, and `timeout`.** Each other option
+throws. `skip` is the reason, as text, so a skipped test always says
+why. `false` means "do not skip", which permits a condition in the
+option. For a condition that the test knows only while it runs, the
+test function calls `skip('reason')`. `fails` is also a reason: the
+test must fail, and it fails if it passes. There is no `only`: a
+selection belongs to one run, not to the file.
 
 **One test at a time, in the order of the file.** Each test has its
 own coverage record, and two tests that run at the same time cannot
@@ -338,6 +339,7 @@ and child processes stop with the test.
 | `expect(x).toBe(y)` chains | `assert.equal(x, y)` and the other assertions | A chain cannot narrow a type, and is longer. |
 | `test.only`, `describe.only` | `ubq <file>:<line>`, `ubq '<test id>'` | A selection belongs to one run, not to the file. |
 | `test.skip`, `test.todo`, `skipIf` | `{ skip: 'reason' }`, or `skip('reason')` in the test | One form, and a skip always has its reason. |
+| `test.fails`, `test.failing` | `{ fails: 'reason' }` | One form, and a test that must fail always has its reason. |
 | `test.each` | a `for` loop around `test()` | A loop is plain code, and the name is a template string. |
 | `retry` | none. `ubq --repeat <n>` | A retry hides a flaky test. |
 | Subtests, `t.plan`, `t.end` | `describe`. A test ends when its function ends. | Subtests share state, and one cannot run alone. |
@@ -347,10 +349,11 @@ and child processes stop with the test.
 | Soft assertions | none | One failure for each test keeps the output short. |
 
 Some of these names exist in the types as properties that cannot be
-called: `test.skip`, `test.todo`, `test.only`, `test.each`,
-`assert.ok`, `assert.strictEqual`, `assert.deepStrictEqual`, and
-`assert.toMatchSnapshot`. The type error has the text of the correct
-call, and a call at run time throws the same text.
+called: `test.skip`, `test.todo`, `test.fails`, `test.only`,
+`test.each`, `assert.ok`, `assert.strictEqual`,
+`assert.deepStrictEqual`, and `assert.toMatchSnapshot`. The type
+error has the text of the correct call, and a call at run time throws
+the same text.
 
 ## Rules at run time
 
@@ -363,6 +366,7 @@ reason. None has an opt-out.
 | `assert.rejects` or `assert.eventually` with no `await` fails the test. | The check did not end before the test ended. |
 | An assertion or an error that comes after its test ended fails that test. A fixture call after the test ended throws. | The test did not await its work. |
 | A test that changes `process.env` or the working directory and does not put the change back fails. ubq puts the old values back. | The next test must not depend on this test. |
+| A failed assertion fails the test, also if code catches its error. `passes(fn)` tries assertions and gives true or false. | A `catch` in a helper must not hide a failure. |
 | A test that takes more than its time limit fails, also a test that does not await. | A test that hangs must not stop the run. |
 | A test whose promise can never settle fails. | The event that the test waits for cannot come. |
 | If the tests ended and the process does not exit, the file has an error. | A test or the file left something open. |

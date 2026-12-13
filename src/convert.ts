@@ -390,7 +390,7 @@ const TODO = {
   describeBody:
     'This code was in a test of tap, and ran after the tests before it. In describe(), it runs when the file loads, before each test of the file. If it changes the process or a value from outside (process.chdir, a property of process, a variable), move it into a beforeAll or beforeEach hook of the group.',
   before:
-    'This file was the before script of tap, which ran it one time before all test files. ubq has no such script, and this command did not change the file. Make it a module that each test file imports, with no tests or assertions in it. Each test file is its own process, and the files run at the same time: the module must be safe to run more than one time, also at the same time.',
+    'This file was the before script of tap, which ran it one time before all test files. This command did not change the file. Make it the pretest key of the ubq configuration, a command that runs one time before the tests: "pretest": "node <this file>". Or make it a module that each test file imports, with no tests or assertions in it. Each test file is its own process, and the files run at the same time: the module must be safe to run more than one time, also at the same time.',
   rootAssert:
     'This assertion is in no test. It runs when the file loads, and a failure is an error of the file, not of a test. If it is a check of the code under test, put it in a test().',
   message:

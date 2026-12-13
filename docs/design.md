@@ -527,7 +527,8 @@ A tool that starts a process for each file cannot be as fast as
   setup in the agent, and it uses context only when it runs. HTTP
   needs a port, which is open to each user of the machine.
 - **No reporter option and no TAP output.** A program reads the
-  store.
+  store. A CI tool that reads JUnit XML gets it from `ubq show
+  --junit` or the `junit` key.
 - **No config file, and no CLI flag for a policy.** JSON in
   `package.json` has no logic, and each tool can read it.
 - **No plugins, no transform of the source, and no alias key.**
