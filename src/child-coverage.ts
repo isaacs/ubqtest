@@ -246,6 +246,12 @@ declare const Bun: {
   }): void
 }
 
+// The keys of two values of a test process. The hook reads them
+// with no call of `Symbol.for`: a program can replace that
+// function while it loads a module.
+const COLLECTOR = Symbol.for('ubqtest.collector')
+const TEST_SOURCE = Symbol.for(SOURCE)
+
 /**
  * True for a file that the collector of a test process has. A
  * project can be in a folder of a second project, so a file can be
@@ -255,7 +261,7 @@ declare const Bun: {
  */
 // ubq: not measured: child-preload.ts runs it before counters start
 const taken = (path: string): boolean =>
-  !!(globalThis as Record<symbol, unknown>)[Symbol.for('ubqtest.collector')] && path.startsWith(projectRoot() + sep)
+  !!(globalThis as Record<symbol, unknown>)[COLLECTOR] && path.startsWith(projectRoot() + sep)
 
 /** For a process below a test process: counts for each project of the list. */
 // ubq: not measured: child-preload.ts runs it before counters start
@@ -316,7 +322,7 @@ export const startChild = (): void => {
               const source = readFileSync(path, 'utf8')
               // Bun gives a file to one plugin. The plugin of a test
               // process has a function that adds its counters.
-              const mine = (globalThis as Record<symbol, unknown>)[Symbol.for(SOURCE)] as
+              const mine = (globalThis as Record<symbol, unknown>)[TEST_SOURCE] as
                 | ((path: string) => string)
                 | undefined
               if (taken(path) && mine)

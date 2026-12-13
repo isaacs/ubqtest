@@ -101,6 +101,39 @@ console.log(greet(name) + '!')
   )
 })
 
+test('a child that replaces Symbol.for while it loads a module', () => {
+  const p = make()
+  mkdirSync(join(p.dir, 'node_modules/dep'), { recursive: true })
+  writeFileSync(join(p.dir, 'node_modules/dep/index.js'), 'module.exports = 42\n')
+  // As miniflare does while it loads source-map-support.
+  writeFileSync(
+    join(p.dir, 'lib/child.cjs'),
+    `const original = Symbol.for
+Symbol.for = key => {
+  if (key !== 'only/this') throw new Error('unexpected key ' + key)
+  return Symbol(key)
+}
+try {
+  console.log(require('dep'))
+} finally {
+  Symbol.for = original
+}
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'test/child.test.ts'),
+    `import { spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+test('the child', () => {
+  const r = spawnSync('node', ['lib/child.cjs'], { encoding: 'utf8' })
+  assert.equal(r.stdout, '42\\n', r.stderr)
+})
+`,
+  )
+  assert.equal(p.ubq().last, 'pass: 1 test')
+})
+
 test('a child process on Bun has coverage too', { skip: !bun && 'bun is not installed' }, () => {
   const p = make()
   writeFileSync(
