@@ -194,7 +194,7 @@ export const undefinedKeysCommand = (args: string[], out: (text: string) => void
   for (const [file, count] of added) out(counted`added ${count} key|keys to ${file}`)
   if (skipped.length)
     out(
-      counted`not added: ${skipped.length} key|keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, isDeepEqual, or isMatchOnly, or the file changed after run ${last}: ${skipped.join(', ')}`,
+      counted`not added: ${skipped.length} key|keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, assert.wasCalledWith, isDeepEqual, or isMatchOnly, or the file changed after run ${last}: ${skipped.join(', ')}`,
     )
   // After the last run: a place of a failure is a place in the file as it was in that run.
   const formatted = added.size ? formatFiles(root, [...added.keys()]) : undefined

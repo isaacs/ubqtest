@@ -696,8 +696,9 @@ Things to check by hand:
   changed.
   `ubq convert --undefined-keys` reads the failures of the last
   run, and adds `key: undefined` to each expected value that is
-  an object literal in the call of `assert.deepEqual` or
-  `assert.matchOnly`, or of the one `isDeepEqual` or
+  an object literal in the call of `assert.deepEqual`,
+  `assert.matchOnly`, or `assert.wasCalledWith`, or of the one
+  `isDeepEqual` or
   `isMatchOnly` call in an `assert(value)`. A failure names the
   keys of the first failed assertion of its test, so the command
   runs `ubq --failed` and reads the new failures, until no

@@ -255,6 +255,7 @@ test('assertions after the end of the test', () => {
     assert.match('a', /a/)
     assert.snapshot('a')
     void assert.eventually(() => 1, 1)
+    assert.wasCalledWith(spy(), [])
     assert.equal(1, 2)
   }, 10)
   assert(true)
@@ -410,9 +411,9 @@ test('each kind of failed assertion has a report with the two values and the pla
   // The values of the isDeepEqual calls of a failed assert(value).
   fail(
     'assert: no call of a spy has the arguments',
-    50,
+    51,
     '  expected a truthy value, got false',
-    '  at asserts.test.ts:54:3',
+    '  at asserts.test.ts:55:3',
     "  > assert(s.calls.some(call => isDeepEqual(call.args, ['c'])))",
     '  isDeepEqual call 1 gave false',
     "    actual:   [ 'a', 1 ]",
@@ -425,9 +426,9 @@ test('each kind of failed assertion has a report with the two values and the pla
   )
   fail(
     'assert: a call of a spy has the arguments',
-    56,
+    57,
     '  expected a truthy value, got false',
-    '  at asserts.test.ts:60:3',
+    '  at asserts.test.ts:61:3',
     "  > assert(!s.calls.some(call => isDeepEqual(call.args, ['b'])))",
     '  isDeepEqual call 1 gave false',
     "    actual:   [ 'a' ]",
@@ -441,18 +442,18 @@ test('each kind of failed assertion has a report with the two values and the pla
   // Only the calls after the last assertion.
   fail(
     'assert: isDeepEqual before a different assertion',
-    65,
+    66,
     '  expected a truthy value, got false',
-    '  at asserts.test.ts:67:3',
+    '  at asserts.test.ts:68:3',
     '  > assert(false)',
   )
   // isMatch has the same report, with the place of the first difference.
   const long = `'${'x'.repeat(70)}'`
   fail(
     'assert: no call of a spy matches the pattern',
-    69,
+    70,
     '  expected a truthy value, got false',
-    '  at asserts.test.ts:72:3',
+    '  at asserts.test.ts:73:3',
     '  > assert(s.calls.some(call => isMatch(call.args, [{ id: 7, tags: { port: 80 } }])))',
     '  isMatch call 1 gave false',
     '    actual:   [',
@@ -472,9 +473,9 @@ test('each kind of failed assertion has a report with the two values and the pla
   // The form for a value that is not an Error.
   fail(
     'rejects: a value that is not an Error',
-    77,
+    78,
     '  the promise rejected with a different error',
-    '  at asserts.test.ts:78:16',
+    '  at asserts.test.ts:79:16',
     "  > await assert.rejects(Promise.reject(Symbol('full')), Error)",
     '  actual:   Symbol(full)',
     '  expected: an instance of Error',
@@ -482,9 +483,9 @@ test('each kind of failed assertion has a report with the two values and the pla
   )
   fail(
     'matchOnly: a key that the pattern does not have',
-    80,
+    81,
     '  expected value to match the pattern, with no other keys',
-    '  at asserts.test.ts:81:10',
+    '  at asserts.test.ts:82:10',
     "  > assert.matchOnly({ id: 1, user: { name: 'ann', age: 3 } }, { id: 1, user: { name: /^a/ } })",
     '  .user.age',
     '    actual:   3',

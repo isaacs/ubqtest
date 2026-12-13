@@ -50,8 +50,8 @@ export interface SpyFunction {
    * ```ts
    * const send = spy((to: string) => to.length)
    * notify(send)
-   * assert.equal(send.calls.length, 1)
-   * assert.deepEqual(send.calls[0]?.args, ['ann'])
+   * assert.wasCalledTimes(send, 1)
+   * assert.wasCalledWith(send, ['ann'])
    * ```
    *
    * For a result that changes, set `impl`: `s.impl = () => 2`.
@@ -154,7 +154,7 @@ type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof 
  * ```ts
  * const log = spyOn(console, 'log', () => {})
  * greet('ann')
- * assert.deepEqual(log.calls[0]?.args, ['hello, ann'])
+ * assert.wasCalledWith(log, ['hello, ann'])
  * ```
  */
 export const spyOn = <T extends object, K extends MethodKeys<T>>(

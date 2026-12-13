@@ -1,5 +1,5 @@
 // Each call here must be a compile error. See test/types.ts.
-import { assert, isMatch, mockImport, spyOn, test } from 'ubqtest'
+import { assert, isMatch, mockImport, spy, spyOn, test } from 'ubqtest'
 import { parse } from './src/shape.ts'
 
 test.skip('x', () => {})
@@ -43,3 +43,8 @@ test('isMatch', () => {
   isMatch({ n: 1 }, { m: 1 })
 })
 test.fails('x', () => {})
+test('spy assertions', () => {
+  const s = spy((a: string) => a)
+  assert.wasCalledWith(s, [1])
+  assert.wasCalledTimes(() => {}, 1)
+})

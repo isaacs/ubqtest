@@ -236,6 +236,8 @@ assert.lessThan(value, target)     // value < target
 assert.greaterThanOrEqual(value, target)   // value >= target
 assert.lessThanOrEqual(value, target)      // value <= target
 assert.close(value, target, precision?)   // the difference is less than 10 ** -precision / 2. The default precision is 2: less than 0.005.
+assert.wasCalledTimes(spy, n)      // the spy has n calls. A failure shows the arguments of each call.
+assert.wasCalledWith(spy, [a, b])  // a call of the spy has the arguments, as matchOnly. A failure shows the differences from the nearest call.
 assert.throws(fn, expected)        // expected is required. Returns the error.
 await assert.rejects(promise, expected)   // resolves to the error
 await assert.eventually(fn, pattern)      // as match. Calls fn again until it matches, 2000 ms at most.
@@ -251,7 +253,7 @@ any.instanceOf(URL)                // an instance of the class
 any.arrayWith({ id: 7 }, /^b/)     // an array that has an element for each pattern, with other elements, in each order. An object is partial, as in match.
 any.objectWith({ id: 7 })          // in matchOnly: an object that can have other keys at this level. The objects below it can not.
 isDeepEqual(a, b)                  // true or false, by the rules of deepEqual. Not an assertion. A failed assert(value) shows the values of its calls.
-isMatch(actual, pattern)           // true or false, by the rules of match. Not an assertion. assert(s.calls.some(call => isMatch(call.args, [{ id: 7 }])))
+isMatch(actual, pattern)           // true or false, by the rules of match. Not an assertion. assert(list.some(item => isMatch(item, { id: 7 })))
 isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
 passes(() => check(item))          // true if no assertion in the function failed. A failed one does not fail the test. Async function: a promise
 
@@ -301,13 +303,16 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   whose result has no use, and `ubq review` lists an assertion
   that moved into `passes` as a weaker test. There is no
   `fails(fn)`: use `!passes(fn)`.
-- "The list has an element of this shape", and "a call of the spy
-  has these arguments": `assert(list.some(item => isMatch(item,
-  pattern)))`, `assert(s.calls.some(call => isMatch(call.args,
-  [pattern])))`. `isDeepEqual` and `isMatchOnly` are the same with
-  the rules of `deepEqual` and of `matchOnly`. If the assertion
-  fails, the report shows each call, with the place of its first
-  difference.
+- "A call of the spy has these arguments":
+  `assert.wasCalledWith(s, [pattern])`. "The spy has n calls":
+  `assert.wasCalledTimes(s, n)`. A failure shows the calls. If a
+  spy has no calls, the failure has a hint: the code under test
+  can use a different instance of the module of the spy.
+- "The list has an element of this shape": `assert(list.some(item
+  => isMatch(item, pattern)))`. `isDeepEqual` and `isMatchOnly` are
+  the same with the rules of `deepEqual` and of `matchOnly`. If the
+  assertion fails, the report shows each call, with the place of
+  its first difference.
 - The pattern must fit the type of the value. For a pattern that
   does not, on purpose: `assert.match<unknown>(value, pattern)`.
 - The expected value of `equal` and `deepEqual` must have the type
@@ -324,9 +329,8 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   implementation has its types: if the test calls the spy itself,
   give the implementation the parameters of that call,
   `spy((event: Event) => event)`. The `args` of a call are
-  `unknown[]`: compare them with `assert.deepEqual` or
-  `assert.match`, and test the type of an argument before you
-  read a property of it.
+  `unknown[]`: compare them with `assert.wasCalledWith`, and test
+  the type of an argument before you read a property of it.
 - To change what a spy does after it is made, set `impl`:
   `s.impl = () => 2`. The change stays until the code sets `impl`
   again. For one call only: `s.next.push(() => 3)`. Each call
@@ -433,7 +437,7 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
       [() => import('../src/payment.ts'), { charge }],
     ])
     await checkout(items, 'card-1')
-    assert.deepEqual(charge.calls[0]?.args, ['card-1', 700])
+    assert.wasCalledWith(charge, ['card-1', 700])
   })
   ```
 

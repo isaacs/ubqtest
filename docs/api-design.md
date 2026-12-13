@@ -151,11 +151,17 @@ value fails: in plain JavaScript, `null <= 5` is true.
 **`isDeepEqual`, `isMatch`, and `isMatchOnly` in place of many
 assertions.** They give true or false, and they are not assertions.
 With `assert` and `some`, they state "the list has an element of
-this shape" and "a call of the spy has these arguments":
-`assert(s.calls.some(call => isMatch(call.args, [{ id: 7 }])))`. No
-special assertion for a spy or an array is necessary. If such an
+this shape": `assert(list.some(item => isMatch(item, { id: 7 })))`.
+No special assertion for an array is necessary. If such an
 `assert` fails, the report shows the result of each of these calls,
 8 at most.
+
+**Two assertions for spies.** `assert.wasCalledTimes(s, n)` and
+`assert.wasCalledWith(s, [args])` read `s.calls`. A check such as
+`assert.equal(s.calls.length, 2)` reports only the two numbers. The
+spy assertions show the arguments of each call, or the differences
+from the nearest call. For a spy with no calls, they give a hint:
+the code under test can use a different instance of the module.
 
 `assert.type<Actual, Expected>()` checks types: the type check of
 the run fails if the two types are not the same.
@@ -217,7 +223,7 @@ const { checkout } = await mockImport(() => import('../src/cart.ts'), [
   [() => import('../src/payment.ts'), { charge }],
 ])
 await checkout(items, 'card-1')
-assert.deepEqual(charge.calls[0]?.args, ['card-1', 700])
+assert.wasCalledWith(charge, ['card-1', 700])
 ```
 
 **A spy is a function with a list of calls.** `spy.calls` has one
@@ -347,7 +353,7 @@ and child processes stop with the test.
 | `retry` | none. `ubq --repeat <n>` | A retry hides a flaky test. |
 | Subtests, `t.plan`, `t.end` | `describe`. A test ends when its function ends. | Subtests share state, and one cannot run alone. |
 | `doesNotThrow` | call the function, then assert on its result | A function that throws fails the test in any case. |
-| Assertions for spies (`toHaveBeenCalledWith`) | `assert` with `isDeepEqual` or `isMatch` on `spy.calls` | Calls are plain records, and the normal assertions read them. |
+| Assertions for spies (`toHaveBeenCalledWith`) | `assert.wasCalledWith`, `assert.wasCalledTimes` | Calls are plain records in `spy.calls`. The two assertions show the calls when they fail. |
 | `vi.mock`, `jest.mock` | `mockImport` | No code moves to the top of the file, and the mock has the types of the module. |
 | Soft assertions | none | One failure for each test keeps the output short. |
 

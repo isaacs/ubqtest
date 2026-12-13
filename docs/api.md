@@ -21,7 +21,7 @@ the order of the alphabet.
   - [`afterEach`](#aftereach)
   - [`any`](#any)
   - [`assert`](#assert)
-    - [`assert()`](#assert-1), [`assert.close`](#assert-close), [`assert.contains`](#assert-contains), [`assert.deepEqual`](#assert-deepequal), [`assert.equal`](#assert-equal), [`assert.eventually`](#assert-eventually), [`assert.fail`](#assert-fail), [`assert.greaterThan`](#assert-greaterthan), [`assert.greaterThanOrEqual`](#assert-greaterthanorequal), [`assert.lessThan`](#assert-lessthan), [`assert.lessThanOrEqual`](#assert-lessthanorequal), [`assert.match`](#assert-match), [`assert.matchOnly`](#assert-matchonly), [`assert.notContains`](#assert-notcontains), [`assert.notEqual`](#assert-notequal), [`assert.rejects`](#assert-rejects), [`assert.snapshot`](#assert-snapshot), [`assert.throws`](#assert-throws), [`assert.type`](#assert-type), [Names that `assert` does not have](#names-that-assert-does-not-have)
+    - [`assert()`](#assert-1), [`assert.close`](#assert-close), [`assert.contains`](#assert-contains), [`assert.deepEqual`](#assert-deepequal), [`assert.equal`](#assert-equal), [`assert.eventually`](#assert-eventually), [`assert.fail`](#assert-fail), [`assert.greaterThan`](#assert-greaterthan), [`assert.greaterThanOrEqual`](#assert-greaterthanorequal), [`assert.lessThan`](#assert-lessthan), [`assert.lessThanOrEqual`](#assert-lessthanorequal), [`assert.match`](#assert-match), [`assert.matchOnly`](#assert-matchonly), [`assert.notContains`](#assert-notcontains), [`assert.notEqual`](#assert-notequal), [`assert.rejects`](#assert-rejects), [`assert.snapshot`](#assert-snapshot), [`assert.throws`](#assert-throws), [`assert.type`](#assert-type), [`assert.wasCalledTimes`](#assert-wascalledtimes), [`assert.wasCalledWith`](#assert-wascalledwith), [Names that `assert` does not have](#names-that-assert-does-not-have)
   - [`beforeAll`](#beforeall)
   - [`beforeEach`](#beforeeach)
   - [`cleanup`](#cleanup)
@@ -481,6 +481,34 @@ assert.type<typeof shape, Shape | undefined>()
 assert.type<Actual extends SameType<Actual, Expected>, Expected extends SameType<Actual, Expected>>(): void;
 ```
 
+#### `assert.wasCalledTimes`
+
+Passes if the spy has `times` calls. A failure shows the
+arguments of each call.
+
+```ts
+assert.wasCalledTimes(send, 1)
+```
+
+```ts
+assert.wasCalledTimes(spy: Spy, times: number, message?: string): void;
+```
+
+#### `assert.wasCalledWith`
+
+Passes if a call of the spy has the arguments `args`, by the
+rules of `matchOnly`: a function of `any` tests the value at its
+place. A failure shows the differences from the call that is
+nearest.
+
+```ts
+assert.wasCalledWith(send, ['ann', { id: any.number }])
+```
+
+```ts
+assert.wasCalledWith<F extends AnyFn, const P extends Pattern<Parameters<F>> = Pattern<Parameters<F>>>(spy: Spy<F>, args: P & Checked<P>, message?: string): void;
+```
+
 #### Names that `assert` does not have
 
 Each of these names is a compile error, with the name to use in its place.
@@ -632,10 +660,10 @@ const isDeepEqual: (a: unknown, b: unknown) => boolean;
 
 True if `actual` has the shape of `pattern`, by the rules of
 `assert.match`. It is not an assertion. Use it for a condition
-that `assert.match` cannot state, such as "a call of the spy has
-arguments of this shape": `assert(s.calls.some(call =>
-isMatch(call.args, [{ id: 7 }])))`. If that assertion fails, the
-report shows the values of each call.
+that `assert.match` cannot state, such as "the list has an
+element of this shape": `assert(list.some(item => isMatch(item,
+{ id: 7 })))`. If that assertion fails, the report shows the
+values of each call.
 
 ```ts
 const isMatch: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>) => boolean;
@@ -645,8 +673,8 @@ const isMatch: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: 
 
 True if `actual` has the shape of `pattern` and no other keys, by
 the rules of `assert.matchOnly`. It is not an assertion. Use it as
-`isMatch`: `assert(s.calls.some(call => isMatchOnly(call.args,
-[{ id: 7 }])))`.
+`isMatch`:
+`assert(list.some(item => isMatchOnly(item, { id: 7 })))`.
 
 ```ts
 const isMatchOnly: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>) => boolean;
@@ -739,8 +767,8 @@ A function that records each call in `calls`, and then calls
 ```ts
 const send = spy((to: string) => to.length)
 notify(send)
-assert.equal(send.calls.length, 1)
-assert.deepEqual(send.calls[0]?.args, ['ann'])
+assert.wasCalledTimes(send, 1)
+assert.wasCalledWith(send, ['ann'])
 ```
 
 For a result that changes, set `impl`: `s.impl = () => 2`.
@@ -795,7 +823,7 @@ test ends. A second `spyOn` on the same key replaces the first.
 ```ts
 const log = spyOn(console, 'log', () => {})
 greet('ann')
-assert.deepEqual(log.calls[0]?.args, ['hello, ann'])
+assert.wasCalledWith(log, ['hello, ann'])
 ```
 
 ```ts
@@ -1306,8 +1334,6 @@ The package does not export these types. The signatures above
 use them, so a reader needs them.
 
 ### `AnyFn`
-
-A function with any arguments and any result.
 
 ```ts
 type AnyFn = (...args: any[]) => any;

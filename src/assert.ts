@@ -5,12 +5,15 @@ import { type Diff, diffDeep, diffEqual, equalDeep, show, showDiffs } from './fo
 import { type Hint, hint } from './hint.ts'
 import { now, setTimeout } from './real.ts'
 import { checkSnapshot } from './snapshot.ts'
+import type { Spy } from './spy.ts'
 import { userFrames } from './stack.ts'
 import { current, type TestState } from './state.ts'
 import { counted } from './counted.ts'
 
 /** The count of `isDeepEqual`, `isMatch`, and `isMatchOnly` calls that a failure of `assert` shows. */
 const MAX_COMPARED = 8
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyFn = (...args: any[]) => any
 /** The lines of a value of one of these calls in a report: a report can have 16 such values. */
 const MAX_COMPARED_LINES = 12
 
@@ -248,6 +251,30 @@ export interface Assert {
   notContains(actual: string | null | undefined, expected: string, message?: string): void
   notContains<T>(actual: Iterable<T> | null | undefined, expected: T, message?: string): void
   /**
+   * Passes if the spy has `times` calls. A failure shows the
+   * arguments of each call.
+   *
+   * ```ts
+   * assert.wasCalledTimes(send, 1)
+   * ```
+   */
+  wasCalledTimes(spy: Spy, times: number, message?: string): void
+  /**
+   * Passes if a call of the spy has the arguments `args`, by the
+   * rules of `matchOnly`: a function of `any` tests the value at its
+   * place. A failure shows the differences from the call that is
+   * nearest.
+   *
+   * ```ts
+   * assert.wasCalledWith(send, ['ann', { id: any.number }])
+   * ```
+   */
+  wasCalledWith<F extends AnyFn, const P extends Pattern<Parameters<F>> = Pattern<Parameters<F>>>(
+    spy: Spy<F>,
+    args: P & Checked<P>,
+    message?: string,
+  ): void
+  /**
    * Passes if `fn` throws an error that fits `expected`: a RegExp
    * tests the message, a class tests `instanceof`, an object is a
    * `match` pattern. `expected` is required. Returns the error.
@@ -413,11 +440,13 @@ const fail = (
   called = new Error(),
 ): never => {
   const stack = userFrames(called.stack)
-  // Only the two exact assertions give the hint for these keys,
+  // Only the exact assertions give the hint for these keys,
   // and `assert` for a call of `isDeepEqual` or `isMatchOnly`.
   const keys =
     assertion === 'assert' ||
-    (/^(deepEqual|matchOnly)$/.test(assertion) && diff?.undefinedKeys && onlyUndefinedKeys(diff as KeysDiff))
+    (/^(deepEqual|matchOnly|wasCalledWith)$/.test(assertion) &&
+      diff?.undefinedKeys &&
+      onlyUndefinedKeys(diff as KeysDiff))
       ? diff?.undefinedKeys
       : undefined
   const failure: Failure = {
@@ -656,6 +685,25 @@ const undefinedKeys = (diff: KeysDiff, lead = 'each difference is a key'): strin
     ? `\nhint: ${lead} with the value undefined that the expected value does not have. toEqual of vitest and jest passes for such a key, and ubq does not. Remove the key from the value, or add it to the expected value with the value undefined. To add each key to an expected value that is an object literal: ubq convert --undefined-keys. The keys: ${diff.undefinedKeys.join(', ')}`
     : ''
 
+/** The calls of a spy. Throws a TypeError for a value that is not a spy. */
+const callsOf = (assertion: string, spy: Spy): Spy['calls'] => {
+  if (typeof spy !== 'function' || !Array.isArray(spy.calls))
+    throw new TypeError(`assert.${assertion} needs a spy as its first argument, got ${show(spy)}`)
+  return spy.calls
+}
+
+/**
+ * The arguments of each call of a spy, one line for each, or a
+ * hint for a spy with no calls.
+ */
+const showCalls = (calls: Spy['calls']): string =>
+  calls.length
+    ? `. The calls:${calls
+        .slice(0, MAX_COMPARED)
+        .map((call, i) => `\n  ${i + 1}: ${show(call.args, MAX_COMPARED_LINES)}`)
+        .join('')}${calls.length > MAX_COMPARED ? `\n  and ${calls.length - MAX_COMPARED} more` : ''}`
+    : '\nhint: if the code under test imports the function from a module, check that it uses the same instance of the module as the test. With mockImport, give the spy in the mock of the module.'
+
 const methods = {
   equal(actual: unknown, expected: unknown, message?: string): void {
     const state = begin()
@@ -742,6 +790,47 @@ const methods = {
     const state = begin()
     const at = find(actual, expected)
     if (state && at !== -1) containsFailure(state, 'notContains', actual, expected, at, message)
+  },
+  wasCalledTimes(spy: Spy, times: number, message?: string): void {
+    const calls = callsOf('wasCalledTimes', spy)
+    const state = begin()
+    if (state && calls.length !== times)
+      fail(
+        state,
+        'wasCalledTimes',
+        counted`expected ${times} call|calls of the spy, it has ${calls.length} call|calls` + showCalls(calls),
+        message,
+      )
+  },
+  wasCalledWith(spy: Spy, args: unknown, message?: string): void {
+    const calls = callsOf('wasCalledWith', spy)
+    const state = begin()
+    if (!state) return
+    let near: { diffs: Diff[]; more: number; undefinedKeys: string[] } | undefined
+    let at = 0
+    for (const [i, call] of calls.entries()) {
+      const diff = diffDeep(call.args, args, 'only')
+      if (!diff.diffs.length) return
+      if (!near || diff.diffs.length + diff.more < near.diffs.length + near.more) [near, at] = [diff, i]
+    }
+    if (!near)
+      return fail(
+        state,
+        'wasCalledWith',
+        'expected a call of the spy with the arguments, it has 0 calls' + showCalls(calls),
+        message,
+      )
+    const where = `calls[${at}].args`
+    for (const d of near.diffs) d.path = where + d.path
+    fail(
+      state,
+      'wasCalledWith',
+      counted`expected a call of the spy with the arguments. It has ${calls.length} call|calls, and the differences are from the nearest one` +
+        undefinedKeys(near),
+      message,
+      near,
+      { actual: calls.map(call => call.args), expected: args },
+    )
   },
   throws(fn: () => unknown, expected: ErrorMatch, message?: string): Error {
     checkExpected('throws', expected)
@@ -887,10 +976,10 @@ export const isDeepEqual = (a: unknown, b: unknown): boolean => record('isDeepEq
 /**
  * True if `actual` has the shape of `pattern`, by the rules of
  * `assert.match`. It is not an assertion. Use it for a condition
- * that `assert.match` cannot state, such as "a call of the spy has
- * arguments of this shape": `assert(s.calls.some(call =>
- * isMatch(call.args, [{ id: 7 }])))`. If that assertion fails, the
- * report shows the values of each call.
+ * that `assert.match` cannot state, such as "the list has an
+ * element of this shape": `assert(list.some(item => isMatch(item,
+ * { id: 7 })))`. If that assertion fails, the report shows the
+ * values of each call.
  */
 export const isMatch = <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>): boolean =>
   record('isMatch', actual, pattern, !diffDeep(actual, pattern, true).diffs.length)
@@ -898,8 +987,8 @@ export const isMatch = <T, const P extends Pattern<T> = Pattern<T>>(actual: T, p
 /**
  * True if `actual` has the shape of `pattern` and no other keys, by
  * the rules of `assert.matchOnly`. It is not an assertion. Use it as
- * `isMatch`: `assert(s.calls.some(call => isMatchOnly(call.args,
- * [{ id: 7 }])))`.
+ * `isMatch`:
+ * `assert(list.some(item => isMatchOnly(item, { id: 7 })))`.
  */
 export const isMatchOnly = <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>): boolean =>
   record('isMatchOnly', actual, pattern, !diffDeep(actual, pattern, 'only').diffs.length)

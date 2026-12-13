@@ -44,16 +44,17 @@ test('a spy call', () => assert(s.calls.some(call => isDeepEqual(call.args, [{ i
 test('two comparisons', () => assert(isDeepEqual({ a: undefined }, {}) && isMatchOnly({ a: undefined }, {})))
 test('a partial pattern', () => assert(isMatch({ a: undefined }, { b: 1 })))
 test('one', () => assert.deepEqual({ a: undefined }, {})); test('two', () => assert.deepEqual({ b: undefined }, {}))
+test('wasCalledWith', () => assert.wasCalledWith(s, [{ id: 1 }, 'e']))
 `,
   )
-  assert.equal(p.ubq('keys.test.ts').last, 'fail: 14 failed, 0 passed')
+  assert.equal(p.ubq('keys.test.ts').last, 'fail: 15 failed, 0 passed')
   // The command runs the failed tests again, for the second
   // assertion of a test.
   assert.deepEqual(p.ubq('convert', '--undefined-keys').out.split('\n'), [
-    'added 14 keys to keys.test.ts',
-    'not added: 4 keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, isDeepEqual, or isMatchOnly, or the file changed after run 3: keys.test.ts:14 .a, keys.test.ts:15 [1].a, keys.test.ts:21 .a, keys.test.ts:26 .a',
+    'added 15 keys to keys.test.ts',
+    'not added: 4 keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, assert.wasCalledWith, isDeepEqual, or isMatchOnly, or the file changed after run 3: keys.test.ts:14 .a, keys.test.ts:15 [1].a, keys.test.ts:21 .a, keys.test.ts:26 .a',
     'note: this command did not format the code: prettier is not installed. To format the changed files: npx prettier --write keys.test.ts',
-    'convert: 14 keys with the value undefined added in 1 file, with 2 runs of the failed tests. In run 3, 6 tests failed: ubq failures 3',
+    'convert: 15 keys with the value undefined added in 1 file, with 2 runs of the failed tests. In run 3, 6 tests failed: ubq failures 3',
     '',
   ])
   assert.deepEqual(readFileSync(file, 'utf8').split('\n').slice(3, 19), [
@@ -78,11 +79,12 @@ test('one', () => assert.deepEqual({ a: undefined }, {})); test('two', () => ass
     readFileSync(file, 'utf8'),
     "assert(s.calls.some(call => isDeepEqual(call.args, [{ id: 1, links: undefined }, 'e']))))\n",
   )
+  assert.contains(readFileSync(file, 'utf8'), "assert.wasCalledWith(s, [{ id: 1, links: undefined }, 'e']))\n")
   // A second time: each key is there.
   assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'convert: no failure of run 1 names a key')
   // The file changed after the run: no place has its call.
   writeFileSync(file, "import { assert, test } from 'ubqtest'\ntest('t', () => assert(true))\n")
-  assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'not added: 17 keys.')
+  assert.contains(p.ubq('convert', '--undefined-keys', '1').out, 'not added: 18 keys.')
   // Each failed test passes with its keys: a different last line.
   writeFileSync(
     join(p.dir, 'pass.test.ts'),

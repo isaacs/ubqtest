@@ -27,6 +27,11 @@
   `any.boolean`, `any.bigint`, and `any.symbol` also match a
   boxed value, as `expect.any` does. `any.typeof('string')`
   checks only `typeof`.
+  `assert.wasCalledTimes(spy, n)` and `assert.wasCalledWith(spy,
+  [args])` check the calls of a spy. A failure shows the arguments
+  of each call, or the differences from the nearest call. For a spy
+  with no calls, it has a hint: the code under test can use a
+  different instance of the module.
 
 - Setup and reports for CI. The `pretest` key runs a command
   before the tests, and `posttest` after them. The `service` key
