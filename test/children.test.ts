@@ -126,6 +126,8 @@ test('the child', async () => {
   assert.equal(r.last, 'pass: 1 test', r.out)
   assert.deepEqual(lines(p.ubq('covers', 'lib/cli.ts:7').out), ['no test ran lib/cli.ts:7'])
   // The options of the child keep each option that is not of ubq.
+  // On Deno, ubq does not change the options that a spawn gets.
+  if (process.versions.deno) return
   const env = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS} --no-deprecation`, UBQ_CHILD_COVERAGE: '0' }
   const child = spawnSync('node', ['-p', '[process.env.NODE_OPTIONS, process.env.BUN_OPTIONS]'], {
     encoding: 'utf8',
