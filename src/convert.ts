@@ -2083,9 +2083,8 @@ export const convertSource = (
       return matcher.args.every(safeArg)
     }
     if (node.type === 'Literal') return !node.regex
-    if (node.type === 'TemplateLiteral') return !(node.expressions as Node[]).length
-    if (node.type === 'UnaryExpression')
-      return (node.argument as Node).type === 'Literal' && !(node.argument as Node).regex
+    // Each of these gives text, a number, a bigint, or a boolean.
+    if (/^(TemplateLiteral|UnaryExpression|BinaryExpression)$/.test(node.type)) return true
     if (/^TS(As|Satisfies|NonNull)Expression$/.test(node.type)) return safeArg(node.expression as Node)
     if (node.type === 'ArrayExpression')
       return (node.elements as (Node | null)[]).every(e => e?.type !== 'SpreadElement' && safeArg(e))
@@ -2094,6 +2093,42 @@ export const convertSource = (
         p => p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method && safeArg(p.value as Node),
       )
     return nameOf(node) === 'undefined'
+  }
+  /**
+   * The parts of an argument of a spy check to put in
+   * `any.deepEqual(...)`, so that `assert.wasCalledWith` compares
+   * them as values: each part that `safeArg` does not accept, and
+   * that has no matcher. Undefined if a part that is not safe has a
+   * matcher.
+   */
+  const valueParts = (node: Node, literal = false): Node[] | undefined => {
+    if (safeArg(node)) return []
+    const matcher = matcherOf(node) ?? notMatcherOf(node)
+    if (matcher) {
+      // The argument of objectContaining and arrayContaining stays a
+      // literal: only the parts in it can change.
+      const ok = onlyPattern(node) && /^(object|array)Containing$/.test(matcher.name) && matcher.args.length === 1
+      return ok ? valueParts(matcher.args[0]!, true) : undefined
+    }
+    const parts =
+      node.type === 'ArrayExpression' && (node.elements as (Node | null)[]).every(e => e && e.type !== 'SpreadElement')
+        ? (node.elements as Node[]).map(e => valueParts(e))
+        : node.type === 'ObjectExpression' &&
+            (node.properties as Node[]).every(
+              p => p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method,
+            )
+          ? (node.properties as Node[]).map(p => valueParts(p.value as Node))
+          : undefined
+    if (parts) return parts.every(Boolean) ? (parts.flat() as Node[]) : undefined
+    return literal || hasMatcher(node) ? undefined : [node]
+  }
+  /** Puts each part in `any.deepEqual(...)`: see valueParts. */
+  const wrapValues = (parts: Node[]): void => {
+    for (const part of parts) {
+      replace(part.start, part.start, 'any.deepEqual(')
+      replace(part.end, part.end, ')')
+    }
+    if (parts.length) used.add('any')
   }
   /** True for a call on `expect(value)`: `expect(value).toBe(1)`. */
   const expectCall = (node: Node): boolean => {
@@ -4086,10 +4121,12 @@ export const convertSource = (
     ) {
       changes++
       used.add('assert')
-      const safe = args.every(safeArg)
+      const parts = args.map(arg => valueParts(arg))
       const kind = patternArgs(node, args)
+      const safe = parts.every(Boolean) && (!!kind || !args.some(hasMatcher))
       // The pattern of wasCalledWith has the rules of matchOnly.
       if (safe && kind) onlyPatterns.add(node)
+      if (safe) wrapValues(parts.flat() as Node[])
       const check = safe ? 'wasCalledWith(' : `${kind ?? 'deepEqual'}(`
       const head = `assert.wasCalledTimes(${text(subject)}, 1)\n${indentAt(node.start)}assert.${check}`
       const calls = safe ? '' : '.calls[0]?.args'
@@ -4101,11 +4138,14 @@ export const convertSource = (
       }
       return all
     }
-    if (method === 'toHaveBeenCalledWith' && !not && !promise && args.every(safeArg)) {
+    const parts = method === 'toHaveBeenCalledWith' && !not && !promise && args.map(arg => valueParts(arg))
+    const values = parts && parts.every(Boolean) ? (parts.flat() as Node[]) : undefined
+    if (values && (patternArgs(node, args) || !args.some(hasMatcher))) {
       // jest and vitest pass if any call had the arguments.
       changes++
       used.add('assert')
       if (patternArgs(node, args)) onlyPatterns.add(node)
+      wrapValues(values)
       replace(node.start, subject.start, 'assert.wasCalledWith(')
       if (!args.length) replace(subject.end, node.end, ', [])')
       else {

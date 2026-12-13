@@ -664,7 +664,7 @@ gets a TODO too.
 | `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)` | `assert(s.calls.length > 0)`, `assert.wasCalledTimes(s, n)` |
 | `not.toHaveBeenCalled()` | `assert.wasCalledTimes(s, 0)` |
 | `toHaveBeenCalledWith('a', { n: 1 })` | `assert.wasCalledWith(s, ['a', { n: 1 }])` |
-| `toHaveBeenCalledWith('a', handler)` | `assert(s.calls.some(call => isDeepEqual(call.args, ['a', handler])))` |
+| `toHaveBeenCalledWith('a', handler)` | `assert.wasCalledWith(s, ['a', any.deepEqual(handler)])` |
 | `toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), expect.any(String))` | `assert.wasCalledWith(s, [any.objectWith({ id: 1 }), any.string])` |
 | `toEqual(expect.objectContaining({ id: 1 }))` | `assert.match(a, { id: 1 })` |
 | `toEqual({ id: 1, time: expect.any(Number) })` | `assert.matchOnly(a, { id: 1, time: any.number })` |
@@ -675,7 +675,7 @@ gets a TODO too.
 | `toHaveBeenLastCalledWith(...args)` | `assert.deepEqual(s.calls.at(-1)?.args, [...args])` |
 | `not.toHaveBeenCalledWith(...args)` | `assert(!s.calls.some(call => isDeepEqual(call.args, [...args])))` |
 | `toHaveBeenNthCalledWith(2, ...args)` | `assert.deepEqual(s.calls[1]?.args, [...args])` |
-| `toHaveBeenCalledExactlyOnceWith('a')`, `toHaveBeenCalledExactlyOnceWith(handler)` | `assert.wasCalledTimes(s, 1)`, then `assert.wasCalledWith(s, ['a'])`, or `assert.deepEqual(s.calls[0]?.args, [handler])` |
+| `toHaveBeenCalledExactlyOnceWith(handler)` | `assert.wasCalledTimes(s, 1)`, then `assert.wasCalledWith(s, [any.deepEqual(handler)])` |
 | `toBeCalled`, `toBeCalledTimes`, `toBeCalledWith`, `lastCalledWith`, `nthCalledWith` | as `toHaveBeenCalled` and the others |
 | `toBeTypeOf('string')` | `assert.equal(typeof a, 'string')` |
 | `toMatchSnapshot()` | `assert.snapshot(a)` |
@@ -718,19 +718,17 @@ Things to check by hand:
   `wasCalledWith` has the rules of `assert.matchOnly`: a function
   in the arguments tests the value at its place, and a RegExp
   tests a string. jest compares the two as values. So the command
-  writes `wasCalledWith` only if no argument can be a function or
-  a RegExp: each argument, at each depth, is a literal (not a
-  RegExp), a template with no `${}`, an object or array literal
-  of such values, or a matcher of `expect` that has a pattern
-  form. For an argument that is a name, a property, a call, a
-  spread, a function, or a RegExp, the command writes
-  `assert(s.calls.some(call => isDeepEqual(call.args, [...args])))`,
-  or `isMatch` or `isMatchOnly` with a matcher. The same rule
-  applies to the second line of `toHaveBeenCalledExactlyOnceWith`,
-  which is then `assert.deepEqual(s.calls[0]?.args, [...args])`.
-  The two forms are more strict than jest: they do not ignore a
-  key with the value `undefined`. A check that passed in jest can
-  fail for that reason.
+  puts each part of the arguments that can be a function or a
+  RegExp in `any.deepEqual(...)`, which compares it as a value: a
+  name, a property, a call, a function, a RegExp, or a literal
+  with a spread or a computed key. `toHaveBeenCalledWith(user)`
+  becomes `assert.wasCalledWith(s, [any.deepEqual(user)])`. If
+  such a part has a matcher of `expect` in it, the command writes
+  `assert(s.calls.some(call => isMatchOnly(call.args, [...args])))`.
+  The same rule applies to the second line of
+  `toHaveBeenCalledExactlyOnceWith`. The forms are more strict
+  than jest: they do not ignore a key with the value `undefined`.
+  A check that passed in jest can fail for that reason.
 - **`toThrow()` and `rejects.toThrow()` with no argument** become
   `assert.throws(fn, Error)` and `assert.rejects(p, Error)`. jest
   passes for each thrown value. If the code throws a value that

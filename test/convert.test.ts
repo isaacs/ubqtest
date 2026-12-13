@@ -758,7 +758,7 @@ test('vitest: rejects, checks of many calls of one spy, optional chains, and str
 it('a', async () => {
   const fn = vi.fn()
   expect(fn).toHaveBeenCalledWith('a')
-  expect(fn).toHaveBeenCalledWith('b', call)
+  expect(fn).not.toHaveBeenCalledWith('b', call)
   expect(fn).toHaveBeenLastCalledWith('b')
   expect(a ?? b).not.toHaveBeenCalledWith()
   expect(a ?? b).toHaveBeenCalledWith(1)
@@ -773,7 +773,7 @@ it('a', async () => {
   expect(() => f()).toThrow(expect.stringContaining('x'))
   const made = vi.fn().mockReturnValue({ a: 1 } as T)
   expect((list[0]?.fn as Mock).mock.calls.length).toBe(1)
-  expect(made).toHaveBeenCalledWith(call, entry, one)
+  expect(made).not.toHaveBeenCalledWith(call, entry, one)
   expect(made).toHaveBeenCalledWith(2)
 })
 it('b', () => {
@@ -798,7 +798,7 @@ expect(fn).toHaveBeenCalledWith('a')
     "  assert.wasCalledWith(fn, ['a'])",
     // A name can hold a function, so the check compares values. The
     // arguments use the name `call`.
-    "  assert(fn.calls.some(entry => isDeepEqual(entry.args, ['b', call])))",
+    "  assert(!fn.calls.some(entry => isDeepEqual(entry.args, ['b', call])))",
     "  assert.deepEqual(fn.calls.at(-1)?.args, ['b'])",
     '  assert(!(a ?? b).calls.some(call => isDeepEqual(call.args, [])))',
     '  assert.wasCalledWith(a ?? b, [1])',
@@ -822,7 +822,7 @@ expect(fn).toHaveBeenCalledWith('a')
     // The `)` of a cast stays.
     '  assert.equal((list[0]?.fn as Mock).calls.length, 1)',
     // The arguments use each name for the call.
-    '  assert(made.calls.some(_call => isDeepEqual(_call.args, [call, entry, one])))',
+    '  assert(!made.calls.some(_call => isDeepEqual(_call.args, [call, entry, one])))',
     '  assert.wasCalledWith(made, [2])',
     '})',
     "test('b', () => {",
@@ -3206,32 +3206,50 @@ it('a', () => {
   ])
 })
 
-test('vitest: wasCalledWith only where no argument can be a function or a RegExp', () => {
+test('vitest: wasCalledWith compares a part that can be a function or a RegExp as a value', () => {
   const r = convert(`import { expect, it, vi } from 'vitest'
 it('a', () => {
   const s = vi.fn()
-  expect(s).toHaveBeenCalledWith(-1, \`t\`, null, undefined, 2n, { a: [true] } as const, expect.any(Foo), expect.stringMatching(/a/))
-  expect(s).toHaveBeenCalledWith(/re/, \`\${x}\`)
+  expect(s).toHaveBeenCalledWith(-1, \`t\${x}\`, a + 1, null, undefined, 2n, { a: [true] } as const, expect.any(Foo), expect.stringMatching(/a/))
+  expect(s).toHaveBeenCalledWith(/re/, user.id)
   expect(s).toHaveBeenCalledWith({ f() {} })
   expect(s).toHaveBeenCalledWith([...list])
   expect(s).toHaveBeenCalledWith({ [k]: 1 }, s)
   expect(s).toHaveBeenCalledExactlyOnceWith(handler)
-  expect(s).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ a: h }))
+  expect(s).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ a: h }), expect.arrayContaining([h]))
+  expect(s).toHaveBeenCalledWith(expect.objectContaining(h))
+  expect(s).toHaveBeenCalledWith({ ...h, id: expect.any(Number) })
+  expect(s).toHaveBeenCalledWith([{ ...h, id: expect.any(Number) }])
+  expect(s).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(h))
 })
 `)
   assert.deepEqual(r!.code.slice(3, -1), [
-    '  assert.wasCalledWith(s, [-1, `t`, null, undefined, 2n, { a: [true] } as const, any.instanceOf(Foo), /a/])',
+    '  assert.wasCalledWith(s, [-1, `t${x}`, a + 1, null, undefined, 2n, { a: [true] } as const, any.instanceOf(Foo), /a/])',
     // A RegExp, a name, a call, or a function in an argument: the
-    // check stays a comparison of values.
-    '  assert(s.calls.some(call => isDeepEqual(call.args, [/re/, `${x}`])))',
-    '  assert(s.calls.some(call => isDeepEqual(call.args, [{ f() {} }])))',
-    '  assert(s.calls.some(call => isDeepEqual(call.args, [[...list]])))',
-    '  assert(s.calls.some(call => isDeepEqual(call.args, [{ [k]: 1 }, s])))',
+    // part is a value to compare.
+    '  assert.wasCalledWith(s, [any.deepEqual(/re/), any.deepEqual(user.id)])',
+    '  assert.wasCalledWith(s, [any.deepEqual({ f() {} })])',
+    '  assert.wasCalledWith(s, [any.deepEqual([...list])])',
+    '  assert.wasCalledWith(s, [any.deepEqual({ [k]: 1 }), any.deepEqual(s)])',
     '  assert.wasCalledTimes(s, 1)',
-    '  assert.deepEqual(s.calls[0]?.args, [handler])',
+    '  assert.wasCalledWith(s, [any.deepEqual(handler)])',
     '  assert.wasCalledTimes(s, 1)',
-    '  assert.matchOnly(s.calls[0]?.args, [any.objectWith({ a: h })])',
+    '  assert.wasCalledWith(s, [any.objectWith({ a: any.deepEqual(h) }), any.arrayWith((item: unknown) => isMatchOnly(item, any.deepEqual(h)))])',
+    // A matcher in a part that cannot be a pattern: the old form.
+    '  assert(s.calls.some(call => isMatchOnly(call.args, [any.objectWith(h)])))',
+    '  assert(s.calls.some(call => isMatchOnly(call.args, [{ ...h, id: any.number }])))',
+    '  assert(s.calls.some(call => isMatchOnly(call.args, [[{ ...h, id: any.number }]])))',
+    '  assert.wasCalledTimes(s, 1)',
+    '  assert.matchOnly(s.calls[0]?.args, [any.objectWith(h)])',
   ])
+  // A matcher with no pattern form stays, with a TODO.
+  const other = convert(`import { expect, it, vi } from 'vitest'
+it('a', () => {
+  const s = vi.fn()
+  expect(s).toHaveBeenCalledExactlyOnceWith(expect.any())
+})
+`)
+  assert.contains(other!.code, '  assert.deepEqual(s.calls[0]?.args, [expect.any()])')
 })
 
 test('vitest: expect.fail, and stringMatching with a RegExp as the expected error', () => {

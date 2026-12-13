@@ -102,6 +102,12 @@ const key = (k: string): string => (/^[A-Za-z_$][\w$]*$/.test(k) ? `.${k}` : `[$
  */
 export const OBJECT_WITH = new WeakMap<object, object>()
 
+/**
+ * The value of each `any.deepEqual` function. In a pattern, the
+ * comparison is by the rules of `deepEqual` with that value.
+ */
+export const DEEP_EQUAL = new WeakMap<object, { value: unknown }>()
+
 /** The text of a key or an element that a value does not have. */
 export const MISSING = '(missing)'
 const COUNTER = new RegExp(`${COUNTER_NAME}\\[\\d+\\]\\+\\+[;,]?\\s*`, 'g')
@@ -169,6 +175,14 @@ export const diffDeep = (
   }
   const walk = (a: unknown, e: unknown, path: string, open = false): void => {
     if (Object.is(a, e)) return
+    const exact = partial && typeof e === 'function' && DEEP_EQUAL.get(e)
+    if (exact) {
+      const d = diffDeep(a, exact.value)
+      for (const one of d.diffs) add(path + one.path, one.actual, one.expected, one.note)
+      more += d.more
+      undefinedKeys.push(...d.undefinedKeys.map(k => path + k))
+      return
+    }
     const inner = partial && typeof e === 'function' && OBJECT_WITH.get(e)
     if (inner) {
       if (typeof a === 'object' && a !== null) return walk(a, inner, path, true)

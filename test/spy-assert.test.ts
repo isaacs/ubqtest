@@ -42,6 +42,17 @@ test('with, undefined key', () => {
   s({ id: 1, at: undefined })
   assert.wasCalledWith(s, [{ id: 1 }])
 })
+test('with a function as a value', () => {
+  const handler = spy()
+  const on = spy()
+  on('click', handler)
+  assert.wasCalledWith(on, ['click', any.deepEqual(handler)])
+  assert.wasCalledTimes(handler, 0)
+  // The function itself, as a test outside a pattern.
+  assert.deepEqual([any.deepEqual([handler])([handler]), any.deepEqual(/a/)(/b/)], [true, false])
+  on('key', { re: /a/, id: 1 })
+  assert.wasCalledWith(on, ['key', any.deepEqual({ re: /b/, id: 1 })])
+})
 test('with, no calls', () => assert.wasCalledWith(spy(), ['x']))
 test('not a spy', () => assert.wasCalledWith((() => {}) as never, []))
 `,
@@ -80,6 +91,13 @@ test('not a spy', () => assert.wasCalledWith((() => {}) as never, []))
       '  calls[0].args[0].at',
       '    actual:   undefined',
       '    expected: (missing)',
+    ],
+    [
+      'FAIL s.test.ts > with a function as a value',
+      '  expected a call of the spy with the arguments. It has 2 calls, and the differences are from the nearest one',
+      '  calls[1].args[1].re',
+      '    actual:   /a/',
+      '    expected: /b/',
     ],
     ['FAIL s.test.ts > with, no calls', '  expected a call of the spy with the arguments, it has 0 calls', hint],
     [

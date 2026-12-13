@@ -1,5 +1,5 @@
 // The built-in functions for a pattern.
-import { diffDeep, OBJECT_WITH, show } from './format.ts'
+import { DEEP_EQUAL, diffDeep, equalDeep, OBJECT_WITH, show } from './format.ts'
 
 /** A function in a pattern: it tests the value at its place. */
 type Predicate = (value: unknown) => boolean
@@ -91,6 +91,21 @@ export const any = {
       value => !diffDeep(value, test, true).diffs.length,
     )
     OBJECT_WITH.set(test, pattern)
+    return test
+  },
+  /**
+   * A value that is deeply equal to `value`, by the rules of
+   * `assert.deepEqual`. A function or a RegExp in `value` is a value
+   * to compare, not a test. A failure shows the path of each
+   * difference.
+   *
+   * ```ts
+   * assert.wasCalledWith(on, ['click', any.deepEqual(handler)])
+   * ```
+   */
+  deepEqual: (value: unknown): Predicate => {
+    const test = named(`any.deepEqual(${show(value)})`, actual => equalDeep(actual, value))
+    DEEP_EQUAL.set(test, { value })
     return test
   },
 }

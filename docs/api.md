@@ -196,6 +196,17 @@ const any: {
      * ```
      */
     objectWith: (pattern: Record<string, unknown>) => Predicate;
+    /**
+     * A value that is deeply equal to `value`, by the rules of
+     * `assert.deepEqual`. A function or a RegExp in `value` is a value
+     * to compare, not a test. A failure shows the path of each
+     * difference.
+     *
+     * ```ts
+     * assert.wasCalledWith(on, ['click', any.deepEqual(handler)])
+     * ```
+     */
+    deepEqual: (value: unknown) => Predicate;
 };
 ```
 

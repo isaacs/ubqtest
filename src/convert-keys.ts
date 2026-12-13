@@ -26,7 +26,10 @@ const steps = (path: string): (string | number)[] =>
     m[1] !== undefined ? m[1] : m[2] !== undefined ? +m[2] : (JSON.parse(m[3]!) as string),
   )
 
-/** The value that a pattern has at the place of a node: `x as T` is `x`, and `any.objectWith(x)` is `x`. */
+/**
+ * The value that a pattern has at the place of a node: `x as T` is
+ * `x`, and `any.objectWith(x)` and `any.deepEqual(x)` are `x`.
+ */
 const inner = (node: Node | null | undefined): Node | undefined => {
   if (!node) return undefined
   if (/^(TS(As|Satisfies|NonNull)|Parenthesized)Expression$/.test(node.type)) return inner(node.expression as Node)
@@ -37,7 +40,7 @@ const inner = (node: Node | null | undefined): Node | undefined => {
     if (
       callee.type === 'MemberExpression' &&
       name(callee.object as Node) === 'any' &&
-      name(callee.property as Node) === 'objectWith' &&
+      /^(objectWith|deepEqual)$/.test(String(name(callee.property as Node))) &&
       args.length === 1
     )
       return inner(args[0])
