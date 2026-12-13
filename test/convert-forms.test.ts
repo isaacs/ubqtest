@@ -476,6 +476,12 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
   ],
   ['no tool', 'a.ts', ['export const x = 1'], undefined],
   [
+    'a script with node:assert and a method named test',
+    'a.ts',
+    ["import * as assert from 'node:assert/strict'", "assert.ok(/a/.test('a'), 'x')"],
+    undefined,
+  ],
+  [
     'cloudflare forms',
     'a.ts',
     [

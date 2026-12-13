@@ -966,7 +966,7 @@ export const convertSource = (
     // jest and mocha give their functions as globals. mocha has no
     // assertions of its own: a file can use node:assert with it.
     const expects = /\bexpect\s*\(/.test(source)
-    if (other || !/\b(describe|it|test)\s*\(/.test(source) || (!expects && !removed.length)) return undefined
+    if (other || !/(?<![\w$.])(describe|it|test)\s*\(/.test(source) || (!expects && !removed.length)) return undefined
     framework = globals ?? (expects ? 'jest' : 'mocha')
     // A file with `require` and no import is CommonJS, and stays
     // so: it gets ubqtest with `require`. Not in a package that is
