@@ -9,6 +9,9 @@
   `mockImport` only what reaches a mock. `ubq review`, `ubq
   check`, `ubq doctor`, and the `since` line give fewer false
   notes, and review says how many tests it did not compare.
+  To turn off coverage for one child that the module of ubq
+  breaks, a test sets `UBQ_CHILD_COVERAGE` to `0` in the
+  environment of that child.
 
 - `passes(fn)` tries assertions: it returns true or false, and a
   failed assertion in `fn` does not fail the test. A failed

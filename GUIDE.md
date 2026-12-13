@@ -1181,6 +1181,17 @@ test('the command prints its version', () => {
   or Bun.
 - An error stack that the child prints has the correct lines. The
   columns can be too large, because the code has counters.
+- If the module breaks a child, turn off coverage for that child:
+  set `UBQ_CHILD_COVERAGE` to `0` in the environment that the test
+  gives it. ubq then does not add the module to that child or to
+  the processes below it, and the code that only they run shows
+  as not run. If the runner is Deno, also remove the module from
+  `NODE_OPTIONS` and `BUN_OPTIONS`. Please report the problem, so
+  that ubq can work with that child.
+
+  ```ts
+  spawnSync('wrangler', ['dev'], { env: { ...process.env, UBQ_CHILD_COVERAGE: '0' } })
+  ```
 
 ## Tests of a Cloudflare Worker
 

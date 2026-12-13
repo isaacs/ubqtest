@@ -23,6 +23,11 @@ import { projectRoot } from './project.ts'
  * the processes below it.
  */
 const ENV = 'UBQ_CHILD_COVERAGE'
+/**
+ * The value of the variable that a test gives to a child, to turn
+ * off coverage in that child and in each process below it.
+ */
+const OFF = '0'
 // The source is `.ts`, and the bundle is `.js`.
 const PRELOAD = new URL(import.meta.url.endsWith('.ts') ? './child-preload.ts' : './child-preload.js', import.meta.url)
 
@@ -30,7 +35,9 @@ type Scope = [root: string, dir: string]
 const scopes = (text = process.env[ENV]): Scope[] => {
   try {
     // ubq: not measured: ubq sets this for each test process
-    return JSON.parse(text || '[]') as Scope[]
+    const list: unknown = JSON.parse(text || '[]')
+    // ubq: not measured: a test process with coverage off loads no ubq
+    return Array.isArray(list) ? (list as Scope[]) : []
     // ubq: not measured: ubq writes JSON to this variable
   } catch {
     return []
@@ -38,8 +45,20 @@ const scopes = (text = process.env[ENV]): Scope[] => {
 }
 
 type Env = Record<string, string | undefined>
-/** Adds the preload module to the options of Node and Bun in an environment. */
+/**
+ * Adds the preload module to the options of Node and Bun in an
+ * environment. With coverage off, it removes the module.
+ */
 const withPreload = (env: Env): void => {
+  // ubq: not measured: the module loads before counters start
+  if (env[ENV] === OFF) {
+    for (const name of ['NODE_OPTIONS', 'BUN_OPTIONS']) {
+      const value = env[name]?.replace(OPTION, '').trim()
+      if (value) env[name] = value
+      else delete env[name]
+    }
+    return
+  }
   // One copy of the module is enough. A second copy of ubq can be
   // above this process: the built package runs the tests of the
   // source.
@@ -59,6 +78,8 @@ const withPreload = (env: Env): void => {
 }
 /** The preload module of some copy of ubq, in the options of a runtime. */
 const MODULE = /[\\/]child-preload\.[jt]s\b/
+/** The option that loads the preload module, as `withPreload` writes it. */
+const OPTION = /\s*--(import |preload=)\S*[\\/]child-preload\.[jt]s\b/g
 
 /**
  * Deno has no variable that loads a module before the program. It
@@ -124,9 +145,6 @@ export const patchSpawn = (): void => {
   proto.spawn = function (options: { envPairs?: string[]; file?: string; args?: string[] }) {
     const list = process.env[ENV]
     const mutant = process.env[MUTANT]
-    // `args` has the name of the program first.
-    if (list && options?.file && Array.isArray(options.args))
-      options.args = [options.args[0]!, ...forDeno(options.file, options.args.slice(1))]
     if (list && Array.isArray(options?.envPairs)) {
       const env: Env = {}
       for (const name of [ENV, 'NODE_OPTIONS', 'BUN_OPTIONS']) {
@@ -137,6 +155,9 @@ export const patchSpawn = (): void => {
       withPreload(env)
       if (mutant && !options.envPairs.some(pair => pair.startsWith(MUTANT + '='))) env[MUTANT] = mutant
       for (const [name, value] of Object.entries(env)) options.envPairs.push(`${name}=${value}`)
+      // `args` has the name of the program first.
+      if (env[ENV] !== OFF && options.file && Array.isArray(options.args))
+        options.args = [options.args[0]!, ...forDeno(options.file, options.args.slice(1))]
     }
     return spawn.call(this, options)
   }
@@ -144,9 +165,13 @@ export const patchSpawn = (): void => {
   for (const name of ['spawnSync', 'execFileSync', 'execSync']) {
     const real = sync[name]!
     sync[name] = (...args: unknown[]) => {
-      const list = process.env[ENV]
+      const options = args.find(arg => !!arg && typeof arg === 'object' && !Array.isArray(arg)) as
+        | { env?: Env }
+        | undefined
+      const list = options?.env?.[ENV] ?? process.env[ENV]
       // spawnSync and execFileSync have the arguments of the program as a list.
-      if (list && typeof args[0] === 'string' && Array.isArray(args[1])) args[1] = forDeno(args[0], args[1] as string[])
+      if (list && list !== OFF && typeof args[0] === 'string' && Array.isArray(args[1]))
+        args[1] = forDeno(args[0], args[1] as string[])
       return real(...withEnv(args))
     }
   }

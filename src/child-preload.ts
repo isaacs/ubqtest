@@ -4,7 +4,8 @@
 // test process. It changes nothing else in the process.
 import { patchSpawn, startChild } from './child-coverage.ts'
 
-if (process.env.UBQ_CHILD_COVERAGE) {
+// A test turns off coverage in a child with the value `0`.
+if (process.env.UBQ_CHILD_COVERAGE && process.env.UBQ_CHILD_COVERAGE !== '0') {
   startChild()
   patchSpawn()
 }

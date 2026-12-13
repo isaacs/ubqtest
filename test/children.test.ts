@@ -101,6 +101,39 @@ console.log(greet(name) + '!')
   )
 })
 
+test('a test turns off coverage in a child and the processes below it', () => {
+  const p = make()
+  writeFileSync(
+    join(p.dir, 'test/off.test.ts'),
+    `import { execSync, spawn, spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+const env = { ...process.env, UBQ_CHILD_COVERAGE: '0' }
+const options = (code: string) => spawnSync('node', ['-e', code], { encoding: 'utf8', env }).stdout
+test('the child', async () => {
+  assert.equal(spawnSync('node', ['lib/cli.ts', 'a'], { encoding: 'utf8', env }).stdout, 'hello a\\n')
+  const child = spawn('node', ['lib/cli.ts', 'b'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  assert.equal(String(await new Promise(done => child.stdout.once('data', done))), 'hello b\\n')
+  assert.equal(execSync('node lib/cli.ts c', { encoding: 'utf8', env }), 'hello c\\n')
+  const has = "String(process.env.NODE_OPTIONS).includes('child-preload')"
+  assert.equal(options(\`console.log(\${has})\`), 'false\\n')
+  const below = \`require('child_process').spawnSync('node', ['-p', "\${has}"], { env: { PATH: process.env.PATH } }).stdout\`
+  assert.equal(options(\`process.stdout.write(\${below})\`), 'false\\n')
+})
+`,
+  )
+  const r = p.ubq()
+  assert.equal(r.last, 'pass: 1 test', r.out)
+  assert.deepEqual(lines(p.ubq('covers', 'lib/cli.ts:7').out), ['no test ran lib/cli.ts:7'])
+  // The options of the child keep each option that is not of ubq.
+  const env = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS} --no-deprecation`, UBQ_CHILD_COVERAGE: '0' }
+  const child = spawnSync('node', ['-p', '[process.env.NODE_OPTIONS, process.env.BUN_OPTIONS]'], {
+    encoding: 'utf8',
+    env,
+  })
+  assert.equal(child.stdout, "[ '--no-deprecation', undefined ]\n")
+})
+
 test('a child that replaces Symbol.for while it loads a module', () => {
   const p = make()
   mkdirSync(join(p.dir, 'node_modules/dep'), { recursive: true })
