@@ -5392,9 +5392,9 @@ export const convertSource = (
   try {
     after = parse(code, file)
   } catch (error) {
-    // ubq: not measured: no known input makes text that is not code
     const { message } = error as Error
     // The place is in the new text, not in the file.
+    // ubq: not measured: each message of the parser ends with a place
     const line = code.split('\n')[+(/\((\d+):\d+\)$/.exec(message)?.[1] ?? 0) - 1]
     throw new Error(
       `the command made text that is not code (${message.replace(/ \(\d+:\d+\)$/, '')}) from the statement that became: ${line?.trim()}. The file did not change. Convert this file by hand.`,

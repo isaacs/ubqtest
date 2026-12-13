@@ -147,12 +147,13 @@ const testFn = (name: string, a: TestOptions | TestFn, b?: TestFn): void => {
   checkName('test', name)
   if (typeof fn !== 'function') throw new TypeError(`test ${JSON.stringify(name)} has no function`)
   checkOptions('test', name, options)
-  const frames = userFrames(new Error().stack)
+  const stack = new Error().stack
+  const [first] = userFrames(stack, 1)
   // ubq: not measured: a call of test() from a file has a call site
-  file ??= FILE || frames[0]?.file || rel(process.argv[1] ?? '')
+  file ??= FILE || first?.file || rel(process.argv[1] ?? '')
   // A wrapper function can call test(). The place of the test is the
   // first frame in the test file.
-  const at = frames.find(f => f.file === file) ?? frames[0]
+  const at = first?.file === file ? first : (userFrames(stack).find(f => f.file === file) ?? first)
   const id = [file, ...(groups.at(-1)?.path ?? []), name].join(SEPARATOR)
   if (ids.has(id)) {
     // The file does not stop here: one run shows each duplicate.
