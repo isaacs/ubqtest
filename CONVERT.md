@@ -1455,7 +1455,9 @@ Things to check by hand:
     })
   ```
 
-  A fixture with work after `use()` puts that work in
+  `ubq review` compares the tests of such a function. The name
+  and the test function must be arguments with plain names, not
+  `...rest`. A fixture with work after `use()` puts that work in
   `cleanup()`. A `myTest.skip(condition)` in a test becomes `if
   (condition) skip('reason')`, with `skip` from the fixtures.
 - **Screenshots, traces, and video.** ubq keeps none. `toHaveScreenshot`
@@ -1607,7 +1609,9 @@ that the test checks what the old test checked. A test
 with a new name is the same test if the two names have the same
 letters and digits, such as `a > b` and `a, b`. It cannot
 compare a test with a name that is not plain text (`it.each`, a
-loop): count those by hand.
+loop), or a test of a wrapper function that it cannot follow (see
+"Before you say that the work is done" in `ubq guide`): count those
+by hand.
 
 Report to the user:
 

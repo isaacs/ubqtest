@@ -270,10 +270,105 @@ test('ubq review: a note on the tests of the last run that the source does not s
     readFileSync(p.file('test/math.test.ts'), 'utf8').replace('add(1, 1) === 2', 'add(1, 1) > 0'),
   )
   const r = p.review()
-  assert.equal(
-    r.out,
-    'note: in 1 changed file, ubq review did not compare 2 tests of the last run: a function other than test makes them, or their names are not plain text. Read the diff of these tests.\n',
+  assert.deepEqual(r.out.split('\n'), [
+    'assertions changed: test/math.test.ts > math > wrapped (test/math.test.ts:6)',
+    '  - assert(add(1, 1) === 2)',
+    '  + assert(add(1, 1) > 0)',
+    'note: in 1 changed file, ubq review did not compare 1 test of the last run: a function other than test makes it, or its name is not plain text. Read the diff of these tests.',
+    'review: 1 change to review, since the last commit',
+    '',
+  ])
+})
+
+test('ubq review: the tests that a wrapper function makes', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/w.ts'),
+    `import { assert, test } from 'ubqtest'
+export const myTest = (name: string, fn: () => void) => test(name, fn)
+export function both(name: string, fn: () => void) {
+  test(\`\${name} [esm]\`, fn)
+  test(name + ' [cjs]', fn)
+}
+export const withOptions = (name: string, options: { skip?: string }, fn: () => void) =>
+  test(name, options, async () => {
+    await fn()
+  })
+export const computed = (fn: () => void) => test(String(Math.random()), fn)
+export const half = (name: string) => test(name + 1, () => assert(1))
+export const one = (name: string) => test(name)
+`,
   )
+  const ASSERTS = '() => {\n  assert.equal(1, 1)\n  assert.equal(2, 2)\n})\n'
+  writeFileSync(
+    p.file('test/wrap.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { both, computed, half, myTest, withOptions } from './w'
+import { add } from '../lib/math.ts'
+import data from './data.json' with { type: 'json' }
+const local = (n: string, f: () => void) => test(n, f)
+test('direct', ${ASSERTS}myTest('wrapped', ${ASSERTS}both('mode', ${ASSERTS}local('here', ${ASSERTS}withOptions('options', {}, () => assert.equal(add(1, 1), 2))
+computed(() => assert.equal(1, 1))
+half('n')
+test('data', () => assert.equal(data.a, 1))
+`,
+  )
+  // A module that is not code.
+  writeFileSync(p.file('test/data.json'), '{ "a": 1 }\n')
+  assert.equal(p.ubq('test/wrap.test.ts').code, 0)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'wrapped')
+  writeFileSync(
+    p.file('test/wrap.test.ts'),
+    readFileSync(p.file('test/wrap.test.ts'), 'utf8')
+      .replaceAll('  assert.equal(2, 2)\n', '')
+      .replace('{}, () =>', "{ skip: 'later' }, () =>")
+      .replace('computed(() => assert.equal(1, 1))', 'computed(() => {})'),
+  )
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'skipped: test/wrap.test.ts > options (test/wrap.test.ts:18), skip: later',
+    ...[
+      'direct (test/wrap.test.ts:6)',
+      'wrapped (test/wrap.test.ts:9)',
+      'mode [esm] (test/wrap.test.ts:12)',
+      'mode [cjs] (test/wrap.test.ts:12)',
+      'here (test/wrap.test.ts:15)',
+    ].flatMap(t => [`fewer assertions: test/wrap.test.ts > ${t}, 2 before, 1 now`, '  - assert.equal(2, 2)']),
+    'note: in 1 changed file, ubq review did not compare 2 tests of the last run: a function other than test makes them, or their names are not plain text. Read the diff of these tests.',
+    'review: 6 changes to review, since the last commit',
+    '',
+  ])
+})
+
+test('ubq review: a wrapper of the test of the old tool, in a converted file', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/w.ts'),
+    "import { test } from 'vitest'\nexport const myTest = (name: string, fn: () => void) => test(name, fn)\n",
+  )
+  writeFileSync(
+    p.file('test/old.test.ts'),
+    "import { expect } from 'vitest'\nimport { myTest } from './w.ts'\nmyTest('a', () => {\n  expect(1).toBe(1)\n  expect(2).toBe(2)\n})\n",
+  )
+  p.configure({ exclude: ['test/old.test.ts'] })
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'tests of vitest')
+  writeFileSync(
+    p.file('test/w.ts'),
+    "import { test } from 'ubqtest'\nexport const myTest = (name: string, fn: () => void) => test(name, fn)\n",
+  )
+  writeFileSync(
+    p.file('test/old.test.ts'),
+    "import { assert } from 'ubqtest'\nimport { myTest } from './w.ts'\nmyTest('a', () => {\n  assert.equal(1, 1)\n})\n",
+  )
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'fewer assertions: test/old.test.ts > a (test/old.test.ts:3), 2 before the conversion, 1 now',
+    '  - assert.equal(2, 2)',
+    'review: 1 change to review, since the last commit',
+    '',
+  ])
 })
 
 test('ubq review: an assertion that moved into passes() is weaker', () => {
