@@ -63,6 +63,37 @@ test('a hook that the file did not import gets a hint', () => {
   )
 })
 
+test('the message of an error has a line for each cause', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'cause.ts'),
+    `import { test } from 'ubqtest'
+test('chain', () => {
+  const inner = Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' })
+  const mid = Object.assign(new Error('connect ECONNREFUSED', { cause: inner }), { code: 'ECONNREFUSED' })
+  throw new TypeError('fetch failed', { cause: mid })
+})
+test('text', () => {
+  throw new Error('top', { cause: 'a text' })
+})
+test('loop', () => {
+  const e = new Error('top')
+  e.cause = e
+  throw e
+})
+`,
+  )
+  const out = p.ubq('cause.ts').out
+  assert.contains(
+    out,
+    'TypeError: fetch failed\n  cause: Error: connect ECONNREFUSED\n  cause: AggregateError (code ECONNREFUSED)\n  at',
+  )
+  assert.contains(out, 'Error: top\n  cause: a text\n  at')
+  assert.contains(out, `Error: top${'\n  cause: Error: top'.repeat(5)}\n  at`)
+  assert.contains(p.ubq('show', 'cause.ts > chain').out, 'cause: Error: connect ECONNREFUSED\n')
+})
+
 test('NODE_OPTIONS of the env key goes to each test process, with the options of the shell', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))

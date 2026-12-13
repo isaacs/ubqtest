@@ -440,6 +440,23 @@ const hookHint = (text: string): string => {
   return `. Import the hook: import { ${ours} } from 'ubqtest'.${ours === name ? '' : ` ${name} of node:test and mocha is ${ours} in ubq.`}`
 }
 
+/**
+ * A line for each `cause` of an error, at most 5. A line has the
+ * name, the message, and the `code` if the message does not have it.
+ */
+const causeLines = (error: Error): string => {
+  let out = ''
+  let cause = error.cause
+  for (let n = 0; n < 5 && cause !== undefined; n++) {
+    if (!(cause instanceof Error)) return `${out}\ncause: ${String(cause)}`
+    const code = (cause as { code?: unknown }).code
+    out += `\ncause: ${cause.name}${cause.message && `: ${cause.message}`}`
+    if (code !== undefined && !cause.message.includes(String(code))) out += ` (code ${String(code)})`
+    cause = cause.cause
+  }
+  return out
+}
+
 const errorFailure = (error: unknown): Failure => {
   if (error instanceof AssertionFailure) return error.failure
   const isError = error instanceof Error
@@ -454,7 +471,8 @@ const errorFailure = (error: unknown): Failure => {
           ? hookHint(text)
           : text.includes(`${COUNTER_NAME} is not defined`)
             ? `\nhint: the text of a function has the coverage counters of ubq, and it ran in a place that has no counters. String(fn) and fn.toString() give the text with no counters. The toString of a different realm (node:vm, an iframe) does not: get the text in the realm of the test.`
-            : '')
+            : '') +
+        causeLines(error)
       : `threw ${String(error)}`,
     ...(stack[0] && { at: stack[0], stack }),
   }

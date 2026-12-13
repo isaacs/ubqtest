@@ -119,6 +119,10 @@ FAIL test/parse.test.ts > parse > circle
   rerun: ubq test/parse.test.ts:6
 ```
 
+The message of an error has a `cause:` line for each error of its
+`cause` chain, 5 at most, such as `cause: Error: connect
+ECONNREFUSED 127.0.0.1:3000` under `TypeError: fetch failed`.
+
 The `since` line is in the block of a test that passed in an
 earlier stored run. It names the lines that the test ran in that
 run and that are different now: the change that most likely broke
