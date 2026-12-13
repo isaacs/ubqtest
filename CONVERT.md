@@ -317,6 +317,7 @@ it can to the `ubq` key of `package.json`.
 | `t.teardown(fn)`, `t.after(fn)` | `cleanup(fn)` |
 | `t.testdir({ ... })` | `testdir({ ... })` |
 | `t.mockImport('../a.js', { '../b.js': { f } })` | `mockImport(() => import('../a.js'), [[() => import('../b.js'), { f }]])` |
+| `t.mockImport('../a.js')` | `mockImport(() => import('../a.js'), [[() => import('../a.js'), {}]])`: the empty mock gives a new instance, as tap does |
 | `t.comment(...)` | `console.log(...)` |
 | `t.end()`, `t.plan(n)` | removed |
 | `t.end()` in a callback | `end()`, and the test returns `new Promise(end => { ... })` |

@@ -4303,8 +4303,10 @@ export const convertSource = (
       changes++
       used.add('mockImport')
       replace(node.start, spec.start, 'mockImport(() => import(')
+      // tap gives a new instance with no mock. In ubq, an empty mock
+      // of the module does that.
       if (!entries?.length) {
-        replace(spec.end, node.end, '), [])')
+        replace(spec.end, node.end, `), [[() => import(${text(spec)}), {}]])`)
         return []
       }
       let last = spec.end
