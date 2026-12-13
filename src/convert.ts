@@ -5547,15 +5547,18 @@ const ignoreState = (root: string, dry: boolean): { added: string[]; byHand: str
     }
     if (list.some(p => typeof p === 'string' && UBQ_IGNORED.test(p))) continue
     config.ignorePatterns = [...list, '.ubq']
-    // The new entry goes into the text of the list, so that the
-    // layout of the file stays. Not if that gives a different
-    // config, such as for a pattern with `]` in it.
+    // The new entry goes into the text of the list, or a new list
+    // goes before the last `}`, so that the layout of the file
+    // stays. Not if that gives a different config, such as for a
+    // pattern with `]` in it.
     const found = /("ignorePatterns"\s*:\s*\[)([^\]]*?)(\s*\])/.exec(text)
     const items = found?.[2] ?? ''
     const comma = !items.trim() ? '' : items.includes('\n') ? `,${/\n\s*/.exec(items)![0]}` : ', '
+    const body = text.slice(0, text.lastIndexOf('}')).trimEnd()
+    const indent = /\n[ \t]*(?=")/.exec(body)?.[0] ?? ' '
     let next = found
       ? `${text.slice(0, found.index)}${found[1]}${items}${comma}".ubq"${found[3]}${text.slice(found.index + found[0].length)}`
-      : ''
+      : `${body}${body.endsWith('{') ? '' : ','}${indent}"ignorePatterns": [".ubq"]${text.slice(body.length)}`
     try {
       if (!isDeepStrictEqual(JSON.parse(next), config)) next = ''
     } catch {

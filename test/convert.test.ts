@@ -3611,10 +3611,7 @@ test('convert adds .ubq to the ignore files of formatters and linters', () => {
   assert.deepEqual(lines('old'), ['added .ubq to .prettierignore, .eslintignore, .oxfmtrc.json', note])
   assert.equal(readFileSync(join(p.dir, '.prettierignore'), 'utf8'), 'dist\n.ubq\n')
   assert.equal(readFileSync(join(p.dir, '.eslintignore'), 'utf8'), 'dist\n.ubq\n')
-  assert.equal(
-    readFileSync(join(p.dir, '.oxfmtrc.json'), 'utf8'),
-    '{\n  "printWidth": 100,\n  "ignorePatterns": [\n    ".ubq"\n  ]\n}\n',
-  )
+  assert.equal(readFileSync(join(p.dir, '.oxfmtrc.json'), 'utf8'), '{ "printWidth": 100, "ignorePatterns": [".ubq"] }')
   assert.equal(readFileSync(join(p.dir, '.oxlintrc.json'), 'utf8'), '{ "ignorePatterns": ["/.ubq/"] }')
   // A list in the config keeps its layout, on one line or on many.
   const layouts = [
@@ -3622,6 +3619,12 @@ test('convert adds .ubq to the ignore files of formatters and linters', () => {
     [
       '{\n  "ignorePatterns": [\n    "dist"\n  ],\n  "plugins": ["a", "b"]\n}\n',
       '[\n    "dist",\n    ".ubq"\n  ],\n  "plugins": ["a", "b"]\n}\n',
+    ],
+    // No list: a new one goes before the last `}`.
+    ['{}', '{ "ignorePatterns": [".ubq"]}'],
+    [
+      '{\n  "extends": ["../a.json"],\n  "rules": { "no-console": "off" }\n}\n',
+      '{\n  "extends": ["../a.json"],\n  "rules": { "no-console": "off" },\n  "ignorePatterns": [".ubq"]\n}\n',
     ],
     [
       '{\n  "plugins": ["a", "b"],\n  "ignorePatterns": []\n}\n',
