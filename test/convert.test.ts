@@ -351,11 +351,11 @@ describe('group', () => {
     "  test('a', () => {",
     "    const f = spyOn(globalThis, 'fetch', impl)",
     "    spyOn(o, 'k', async () => ({ a: 1 }))",
-    "    const g = spy(async () => { throw new Error('no') })",
+    "    const g = spy(async (..._args: any[]) => { throw new Error('no') })",
     "    assert.equal(f.calls[0]!.args[0], 'u')",
     "    assert.equal(f.calls[1]?.args?.[0], 'u')",
     '    assert.equal(f.calls.length, 2)',
-    "    assert.deepEqual(f.calls[0].args, ['u'])",
+    "    assert.deepEqual(f.calls[0]!.args, ['u'])",
     '    assert.close(1.234, 1.23)',
     '    assert.close(ratio / plain, 1 + bonus, 6)',
     '    assert.greaterThan(staff, 5)',
@@ -817,7 +817,7 @@ expect(fn).toHaveBeenCalledWith('a')
     '  assert.match(fn.calls.at(-1)?.args, [/x/])',
     '  assert.throws(() => f(), /x/)',
     // An object with a cast is an object, not a block.
-    '  const made = spy(() => ({ a: 1 } as T))',
+    '  const made = spy((..._args: any[]) => ({ a: 1 } as T))',
     // The `)` of a cast stays.
     '  assert.equal((list[0]?.fn as Mock).calls.length, 1)',
     // The arguments use each name for the call.
@@ -919,6 +919,177 @@ describe('g', () => {
     symlinkSync(join(modules, name), join(p.dir, 'node_modules', name), 'junction')
   const run = p.ubq('old.ts')
   assert.equal(run.last, 'pass: 3 tests', run.out)
+})
+
+test('vitest: a strict type check passes after the conversion, with a cast at each form that has an error', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        module: 'nodenext',
+        target: 'esnext',
+        strict: true,
+        noUncheckedIndexedAccess: true,
+        noEmit: true,
+        allowImportingTsExtensions: true,
+        types: ['node'],
+      },
+      include: ['old.test.ts', 'clean.test.ts'],
+    }),
+  )
+  const modules = fileURLToPath(new URL('../node_modules/', import.meta.url))
+  for (const name of ['typescript', '@types'])
+    symlinkSync(join(modules, name), join(p.dir, 'node_modules', name), 'junction')
+  writeFileSync(
+    join(p.dir, 'old.test.ts'),
+    `import { describe, expect, it, vi, type Mock } from 'vitest'
+
+interface Client {
+  send(to: string): Promise<{ id: number; name: string }>
+  name: string
+}
+const run = (c: Client) => c.send('ann')
+const size = (s: string) => s.length
+const old: number = 'one'
+
+describe('forms', () => {
+  it('spies', async () => {
+    const send = vi.fn().mockResolvedValue({ id: 1 })
+    await send('ann', 2)
+    const client: Client = { send, name: 'n' }
+    await run(client)
+    await run({ send: vi.fn().mockResolvedValue({ id: 2 }), name: 'm' })
+    expect(send.mock.calls[0][0]).toBe('ann')
+    const first = send.mock.calls[0][0]
+    expect(first.length).toBe(3)
+    expect(send.mock.calls[1][0].length).toBe(3)
+    const [to] = send.mock.calls[1]
+    expect(size(to)).toBe(3)
+    const all = send.mock.calls
+    expect(size(all[0]![0])).toBe(3)
+    expect(size(send.mock.lastCall?.[0])).toBe(3)
+    const [, again = 'x', ...more] = send.mock.calls[1]
+    expect(size(again) + more.length).toBe(1)
+    const last = send.mock.lastCall?.[0]
+    expect(size(last)).toBe(3)
+    expect(send.mock.calls[0][0].length + send.mock.calls[1][0].length).toBe(6)
+    const { length, ...others } = send.mock.calls
+    expect(length + Object.keys(others).length).toBe(4)
+    const o = { f: (n: number) => n }
+    o.f = vi.fn()
+    const text = vi.fn().mockReturnValue('x')
+    o.f = text
+    expect(send).toHaveBeenCalledWith('ann', 2)
+    const count = vi.fn().mockReturnValue(5)
+    expect(count(1, 2)).toBe(5)
+    const make = vi.fn().mockImplementation(() => 'x')
+    expect(make('a')).toBe('x')
+    const typed = vi.fn<(to: string) => number>().mockReturnValue(1)
+    expect(typed('a')).toBe(1)
+    const cast = vi.fn() as Mock<(to: string) => number>
+    cast('a')
+    expect(cast.mock.calls[0][0]).toBe('a')
+    expect(size(String(old))).toBe(3)
+  })
+  it('stubs', () => {
+    vi.stubGlobal('navigator', { userAgent: 'x' })
+    expect(navigator.userAgent).toBe('x')
+    vi.stubGlobal('btoa', () => 1)
+  })
+})
+`,
+  )
+  // A file with only an old type error stays as the conversion
+  // wrote it.
+  writeFileSync(
+    join(p.dir, 'clean.test.ts'),
+    "import { expect, it } from 'vitest'\nconst n: number = 'one'\nit('a', () => expect(n).toBe(n))\n",
+  )
+  const r = p.ubq('convert', 'old.test.ts', 'clean.test.ts')
+  assert(
+    r.out.includes(
+      'note: the type check found errors at 14 places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // TODO(ubq): ubq convert added a type cast. It may be unnecessary.\n',
+    ),
+    r.out,
+  )
+  const cast = '    // TODO(ubq): ubq convert added a type cast. It may be unnecessary.'
+  assert.deepEqual(readFileSync(join(p.dir, 'old.test.ts'), 'utf8').split('\n').slice(10), [
+    "describe('forms', () => {",
+    "  test('spies', async () => {",
+    '    const send = spy(async (..._args: any[]) => ({ id: 1 }))',
+    "    await send('ann', 2)",
+    cast,
+    "    const client: Client = { send: send as any, name: 'n' }",
+    '    await run(client)',
+    cast,
+    "    await run({ send: spy(async (..._args: any[]) => ({ id: 2 })) as any, name: 'm' })",
+    "    assert.equal(send.calls[0]!.args[0], 'ann')",
+    cast,
+    '    const first = (send.calls[0]!.args as any[])[0]',
+    '    assert.equal(first.length, 3)',
+    cast,
+    '    assert.equal((send.calls[1]!.args as any[])[0].length, 3)',
+    cast,
+    '    const [to] = (send.calls[1]!.args as any[])',
+    '    assert.equal(size(to), 3)',
+    cast,
+    '    const all = (send.calls.map(call => call.args) as any[][])',
+    '    assert.equal(size(all[0]![0]), 3)',
+    cast,
+    '    assert.equal(size((send.calls.at(-1)?.args as any[])?.[0]), 3)',
+    cast,
+    "    const [, again = 'x', ...more] = (send.calls[1]!.args as any[])",
+    '    assert.equal(size(again) + more.length, 1)',
+    cast,
+    '    const last = (send.calls.at(-1)?.args as any[])?.[0]',
+    '    assert.equal(size(last), 3)',
+    cast,
+    '    assert.equal((send.calls[0]!.args as any[])[0].length + (send.calls[1]!.args as any[])[0].length, 6)',
+    '    const { length, ...others } = send.calls.map(call => call.args)',
+    '    assert.equal(length + Object.keys(others).length, 4)',
+    '    const o = { f: (n: number) => n }',
+    '    o.f = spy()',
+    "    const text = spy((..._args: any[]) => 'x')",
+    cast,
+    '    o.f = text as any',
+    "    assert(send.calls.some(call => isDeepEqual(call.args, ['ann', 2])))",
+    '    const count = spy((..._args: any[]) => 5)',
+    '    assert.equal(count(1, 2), 5)',
+    "    const make = spy((..._args: any[]) => 'x')",
+    "    assert.equal(make('a'), 'x')",
+    '    const typed = spy<(to: string) => number>(() => 1)',
+    "    assert.equal(typed('a'), 1)",
+    '    // TODO(ubq): ubq has no types of jest or vitest. A spy has the type',
+    "    // Spy<F> of 'ubqtest': import { type Spy } from 'ubqtest'. For an",
+    '    // object of spies, give each key its type: { load:',
+    "    // Spy<Service['load']> }. A function that returns the object gives the",
+    '    // types with no annotation: const make = () => ({ load: spy(async ()',
+    '    // => user) }).',
+    '    const cast = spy<(to: string) => number>()',
+    "    cast('a')",
+    "    assert.equal(cast.calls[0]!.args[0], 'a')",
+    '    assert.equal(size(String(old)), 3)',
+    '  })',
+    "  test('stubs', () => {",
+    cast,
+    "    stub(globalThis, 'navigator', { userAgent: 'x' } as any)",
+    "    assert.equal(navigator.userAgent, 'x')",
+    cast,
+    "    stub(globalThis, 'btoa', (() => 1) as any)",
+    '  })',
+    '})',
+    '',
+  ])
+  assert.equal(
+    readFileSync(join(p.dir, 'clean.test.ts'), 'utf8'),
+    "import { assert, test } from 'ubqtest'\nconst n: number = 'one'\ntest('a', () => assert.equal(n, n))\n",
+  )
+  // The old type errors stay, with no cast.
+  const after = p.ubq('old.test.ts')
+  assert.match(after.out, /^TYPE old\.test\.ts\n.*TS2322.*'string' is not assignable to type 'number'/m)
+  assert.equal(after.last, 'fail: 0 failed, 2 passed, 1 type error, 1 type error in other files', after.out)
 })
 
 test('vitest: other names of matchers, the nth call, exactly one call, typeof, and the hints', () => {
@@ -3510,7 +3681,7 @@ test("a", async () => {
     '  // fn), test(name, { timeout: ms }, fn). For each test of the project:',
     '  // "timeout" in "ubq" in package.json.',
     '  assert.equal(typeof setDefaultTimeout, "function");',
-    '  const one = spy(() => 1);',
+    '  const one = spy((..._args: any[]) => 1);',
     '  // TODO(ubq): Use assert.type<Actual, Expected>(): the type check fails',
     '  // if the type Actual is not exactly Expected. For the type of a value:',
     '  // assert.type<typeof value, Expected>(). For the type of an expression',

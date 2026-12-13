@@ -442,7 +442,10 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
     the code uses an export that the mock does not have: a mock
     with each export that the code uses keeps a module that
     cannot load in a test out of the instance. Code in the
-    dependency that calls its own export calls the real one.
+    dependency that calls its own export calls the real one. An
+    object export of the mock can leave out keys, also in its
+    objects: the code under test gets `undefined` for a key that
+    is not there.
   - **More than one module under test.** Give a list of
     loaders. The modules are in one instance, and the result is a
     list. A test that imports a helper of the project, or a second

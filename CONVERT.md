@@ -280,6 +280,20 @@ it can to the `ubq` key of `package.json`.
   `"skipTypecheck": true` in the `ubq` key, make the tests pass,
   then remove the key and correct the types. Tell the user if
   the key stays.
+- The old tool gave the type `any` in places where ubq gives a
+  type. The arguments of a spy call are `unknown[]`, a spy has
+  the type of its function, and `stub` takes a value of the full
+  type of the global. After it writes the files, `ubq convert`
+  runs the type checker of the project. Where a form that it
+  wrote has a type error, it adds a cast: `(s.calls[0]!.args as
+  any[])`, `spy(...) as any`, `stub(globalThis, 'fetch', value as
+  any)`. Above the statement, it writes `// TODO(ubq): ubq convert
+  added a type cast. It may be unnecessary.` A type error in
+  other code gets no cast. To remove
+  the casts, find them with `grep -rn 'ubq convert added a type
+  cast'`. Give the spy a type, `spy<typeof fetch>()`, or test the
+  type of an argument before you use it, then remove the cast and
+  the TODO.
 - The type check of ubq reads the `tsconfig.json` of each folder
   from a test file up to the project root, and no other file
   name. If the project has the options of its tests in a file
@@ -1111,23 +1125,27 @@ Things to check by hand:
   A spy from a shared helper, or at the top level of a file, lives
   until the file ends. Make it in a function that each test
   calls, so that each test gets a new one.
-- **`fn.mock.calls[0]`** is `fn.calls[0].args` (`fn.calls[0]?.args`
-  if the type check needs it).
+- **`fn.mock.calls[0]`** is `fn.calls[0]!.args` in a TypeScript
+  file, and `fn.calls[0].args` in a JavaScript file.
   `fn.mock.calls` as a list is `fn.calls.map(call => call.args)`,
   and `fn.mock.lastCall` is `fn.calls.at(-1)?.args`. The command
   writes these.
   `fn.mock.results[0].value` is `fn.calls[0]?.result`.
   `args` has the type `unknown[]`: it compares with a value of
   each type. To read a property of an argument, test its type
-  first, or cast it.
+  first, or cast it. Where the old code read an argument as
+  `any`, the command adds the cast (see "The type check").
 - **`fn.mock.contexts`, `fn.mock.instances`.** Each call of a spy
   has its `this` value: `fn.calls[0]?.this`. The command writes
   `fn.calls.map(call => call.this)` for the list.
-- **`vi.fn().mockReturnValue(v)`** becomes `spy(() => v)`, a
-  function with no parameters. It fits each function type. If the
-  test itself calls the spy with arguments, that call is a type
-  error: give the function the parameters, `spy((id: number) =>
-  v)`.
+- **`vi.fn().mockReturnValue(v)`** becomes `spy((..._args: any[])
+  => v)` in a TypeScript file: as the mock of vitest, it takes
+  each argument. The same is true for `mockResolvedValue`,
+  `mockRejectedValue`, and `mockImplementation(() => v)`. A spy
+  with a type keeps it: `vi.fn<F>().mockReturnValue(v)` becomes
+  `spy<F>(() => v)`, and `vi.fn() as Mock<F>` becomes `spy<F>()`.
+  For a better check, give the function its parameters:
+  `spy((id: number) => v)`.
 - **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes
   back when its test ends. ubq has no call that puts the method
   back before that. The command removes a hook that only
