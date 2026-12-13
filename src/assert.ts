@@ -120,7 +120,12 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 export type SameType<Actual, Expected> =
   Equal<Actual, Expected> extends true ? unknown : { 'the types differ': { actual: Actual; expected: Expected } }
 
-/** The type of `assert`. */
+/**
+ * The type of `assert`. A failed assertion fails the test, also if
+ * code catches the error that it throws: a `try`, a `.catch`, or
+ * `assert.throws` around it. To try assertions and get true or
+ * false, use `passes(fn)`.
+ */
 export interface Assert {
   /**
    * Passes if `value` is truthy. Narrows the type of `value`.
@@ -246,6 +251,8 @@ export interface Assert {
    * Passes if `fn` throws an error that fits `expected`: a RegExp
    * tests the message, a class tests `instanceof`, an object is a
    * `match` pattern. `expected` is required. Returns the error.
+   * A failed assertion in `fn` fails the test, also if `throws`
+   * catches it: to try assertions, use `passes(fn)`.
    *
    * ```ts
    * assert.throws(() => parse('?'), /unknown shape/)
@@ -855,6 +862,12 @@ const methods = {
  * values. Each assertion takes a `message` as its last argument: it
  * goes before the text of the failure.
  *
+ * A failed assertion fails the test also if code catches the error:
+ * a `try` in a helper, a `.catch`, or `assert.throws` around it.
+ * ubq records the failure before the throw. To try assertions and
+ * get true or false, use `passes(fn)`. To test a value with no
+ * assertion, use `isMatch` or `isDeepEqual`.
+ *
  * A test must run one assertion or more.
  */
 export const assert: Assert = Object.assign(assertFn, methods) as Assert
@@ -890,6 +903,41 @@ export const isMatch = <T, const P extends Pattern<T> = Pattern<T>>(actual: T, p
  */
 export const isMatchOnly = <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>): boolean =>
   record('isMatchOnly', actual, pattern, !diffDeep(actual, pattern, 'only').diffs.length)
+
+/**
+ * Runs `fn`, and returns true if no assertion in it failed. A failed
+ * assertion in `fn` does not fail the test, and an assertion in
+ * `fn` does not count as an assertion of the test. Use it to try
+ * checks, such as "the first item that fits these assertions":
+ * `items.find(item => passes(() => check(item)))`. An assertion
+ * that code in `fn` catches also gives false. Each other error goes
+ * through to the test. Spy calls and the other effects of `fn` stay.
+ * For an async `fn`, it returns a promise. Use the result: a call
+ * whose result has no use checks nothing.
+ */
+export const passes = ((fn: () => unknown): boolean | Promise<boolean> => {
+  const parent = current.getStore()
+  // The trial has its own count and failure. The rest is of the test.
+  const trial: TestState | undefined =
+    parent && Object.assign(Object.create(parent) as TestState, { asserts: 0, failure: undefined, compared: undefined })
+  const settle = (threw: boolean, error?: unknown): boolean => {
+    if (threw && !(error instanceof AssertionFailure)) throw error
+    // A caught assertion also counts.
+    return !threw && !trial?.failure
+  }
+  let result: unknown
+  try {
+    result = trial ? current.run(trial, fn) : fn()
+  } catch (error) {
+    return settle(true, error)
+  }
+  if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function')
+    return Promise.resolve(result).then(
+      () => settle(false),
+      (error: unknown) => settle(true, error),
+    )
+  return settle(false)
+}) as <R>(fn: () => R) => [R] extends [never] ? boolean : R extends PromiseLike<unknown> ? Promise<boolean> : boolean
 
 /** Keeps a call for the report of a failed `assert`. Returns `result`. */
 const record = (name: keyof typeof MODE, actual: unknown, expected: unknown, result: boolean): boolean => {

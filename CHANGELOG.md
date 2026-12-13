@@ -10,6 +10,14 @@
   check`, `ubq doctor`, and the `since` line give fewer false
   notes, and review says how many tests it did not compare.
 
+- `passes(fn)` tries assertions: it returns true or false, and a
+  failed assertion in `fn` does not fail the test. A failed
+  assertion still fails the test when other code catches it, and
+  the docs now say so. `ubq doctor` names a call of `passes`
+  whose result has no use, `ubq review` lists an assertion that
+  moved into `passes`, and `ubq convert` writes a TODO at a `try`
+  around an assertion.
+
 ## 1.7
 
 - `ubq doctor` and the `transform` key read the config that a

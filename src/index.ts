@@ -17,6 +17,7 @@ export {
   isDeepEqual,
   isMatch,
   isMatchOnly,
+  passes,
   type Pattern,
   type SameType,
 } from './assert.ts'

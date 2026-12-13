@@ -24,7 +24,8 @@ that loop.
 - **Rules that catch a test that passes for the wrong reason.** A
   test with no assertion fails. A promise that nothing waits for
   fails. Work that goes on after the test ended fails. A test
-  that leaves `process.env` changed fails.
+  that leaves `process.env` changed fails. A failed assertion
+  fails the test, also if code catches its error.
 - **A simple API.** `test`, `describe`, `assert`, the four hooks
   of jest and vitest, and a few helpers. One pattern form for "looks like this", with
   `any.number`, `any.arrayWith(...)`, and the other functions of

@@ -276,6 +276,22 @@ test('ubq review: a note on the tests of the last run that the source does not s
   )
 })
 
+test('ubq review: an assertion that moved into passes() is weaker', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/math.test.ts'),
+    TEST.replace(
+      "import { assert, describe, test } from 'ubqtest'",
+      "import { assert, describe, passes, test } from 'ubqtest'",
+    ).replace('    assert.equal(add(2, 2), 4)', '    if (!passes(() => assert.equal(add(2, 2), 4))) return'),
+  )
+  const r = p.review()
+  assert.contains(
+    r.out,
+    'fewer assertions: test/math.test.ts > math > add (test/math.test.ts:4), 2 before, 1 now\n  - assert.equal(add(2, 2), 4)\n',
+  )
+})
+
 test('ubq review: the forms of names and options, new files, and a package.json that is not JSON', () => {
   const p = setup()
   const FORMS = `import { assert, test } from 'ubqtest'

@@ -172,6 +172,8 @@ const parsed = (
         found.push(node)
         return found
       }
+      // An assertion in passes() does not fail the test.
+      if (!old && role(callee) === 'passes') return found
     }
     for (const child of children(node)) assertsIn(child, found)
     return found

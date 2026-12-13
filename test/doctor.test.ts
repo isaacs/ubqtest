@@ -684,6 +684,44 @@ test('doctor names the test files that set process.env above an import', () => {
   )
 })
 
+test('doctor names each call of passes() with no use of the result', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { check } from './check.ts'
+test('t', async () => {
+  check(1)
+  assert(true)
+})
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'check.ts'),
+    `import { assert, passes } from 'ubqtest'
+// passes(() => assert(x)) in a comment is no call
+export const check = async (n: number): Promise<boolean> => {
+  passes(() => assert.equal(n, 1))
+  await passes(async () => assert.equal(n, 2))
+  if (passes(() => assert.equal(n, 3))) return true
+  return [n].some(v => passes(() => assert.equal(v, 4)))
+}
+`,
+  )
+  // A file that does not parse has no list of calls.
+  writeFileSync(join(p.dir, 'bad.test.ts'), "import { passes } from 'ubqtest'\npasses(() => {\n")
+  assert.deepEqual(
+    p
+      .ubq('doctor')
+      .out.split('\n')
+      .filter(line => line.includes('passes()')),
+    [
+      'FIX  2 calls of passes() have no use of the result: check.ts:4, check.ts:5. passes(fn) gives true or false, and does not fail the test, so such a call checks nothing. Use the result, as in items.find(item => passes(() => check(item))), or assert in the test with no passes.',
+    ],
+  )
+})
+
 test('doctor names the test files of a different tool that ubq does not run', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))

@@ -541,7 +541,7 @@ Things to check by hand:
   the `.md` report of each old snapshot, run `ubq --update`, and
   compare the new files with the reports. Then delete the old
   files.
-- **`t.try`.** ubq has no form of it.
+- **`t.try`.** `passes(fn)` runs assertions and gives `true` or `false`, with no record of a failure: `if (await passes(async () => check(value)))`. It has no `commit` or `discard`. Assert on the result to keep a check.
 
 ## node:test and node:assert
 
@@ -1555,6 +1555,7 @@ Find the kind of the failure before you change a line.
 | after the test ended: ... | The test starts work and does not wait for it. | `await` the work. This was a defect in the old test. |
 | the test changed the environment variable ... | The test sets `process.env` and does not put it back. | `env({ NAME: 'value' })`. |
 | the test did not end in 5000 ms, with `still open: ...` | The test leaves a server, a timer, or a process open. | Close it with `cleanup`. The `HANG` block names the line that opened it. |
+| an assertion fails in a helper that catches it, such as a search for the item that fits | ubq records a failed assertion before the throw, so a `try`, a `.catch`, or `assert.throws` around it does not hide the failure. In the old tool, a caught assertion was only an error. The command writes a TODO at a `try` around an assertion of the old tool. | Try the assertions with `passes(fn)`: `items.find(item => passes(() => check(item)))`. For one value, `isMatch` or `isDeepEqual` is enough. Then assert on the result. |
 | `duplicate test name` | Two tests of one group have one name. | Make the names different. |
 | test name must be a string that is not empty | tap permits an empty name. | Give each test a name. A name from data can be empty, or two can be the same: use `JSON.stringify(value)`, and add ` #2` to a repeat. |
 | the test process ended before the file loaded ubqtest | The file still imports the old tool, or it is not a test file, such as a snapshot file of tap. | Convert it, or put it in `"exclude"`. |

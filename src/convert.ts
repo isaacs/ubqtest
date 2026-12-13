@@ -351,6 +351,8 @@ const TODO = {
     'The name of a test or of a group must not have " > " in it: ubq puts it between the names of the groups in the ID of a test. Use a different mark, such as " - ".',
   eventually:
     "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
+  caught:
+    'In ubq, a failed assertion fails the test also if a catch runs. To try assertions and get true or false: passes(() => check(value)). To test a value with no assertion: isMatch(value, pattern).',
   getter:
     'mockImport reads a getter of the mock object one time, when it loads the module. Use a plain key, and change its value in the test: stub(mock, key, value).',
   fixture:
@@ -2041,6 +2043,15 @@ export const convertSource = (
     }
     return calls > 0 && roleOf(callee) === 'expect'
   }
+  /** True if `node` has a call of `expect()` or of `assert` of the old tool. */
+  const hasAssertion = (node: Node): boolean => {
+    if (node.type === 'CallExpression') {
+      let callee = node.callee as Node
+      while (callee.type === 'MemberExpression') callee = callee.object as Node
+      if (expectCall(node) || roleOf(callee) === 'assert') return true
+    }
+    return children(node).some(hasAssertion)
+  }
   /** The names with a use in an `expect()` call, or in a call on one. */
   let checked: Set<string> | undefined
   /**
@@ -2764,6 +2775,7 @@ export const convertSource = (
       !(parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
       !(parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand)
     if (esm && reference && nameOf(node) === 'require' && !declares('require')) todo(path, TODO.require)
+    if (node.type === 'TryStatement' && node.handler && hasAssertion(node.block as Node)) todo(path, TODO.caught)
     if (realTypes.has(node)) {
       replace(node.start, node.end, `${nameOf(node)!}Real`)
       changes++

@@ -33,6 +33,7 @@ the order of the alphabet.
   - [`isMatchOnly`](#ismatchonly)
   - [`mockImport`](#mockimport)
   - [`onTestFailed`](#ontestfailed)
+  - [`passes`](#passes)
   - [`spy`](#spy)
     - [`spy()`](#spy-1), [`spy.clear`](#spy-clear), [`spy.results`](#spy-results)
   - [`spyOn`](#spyon)
@@ -191,6 +192,12 @@ each method is one check. A failed assertion throws, and the test
 stops there. The report has the place, the source line, and the
 values. Each assertion takes a `message` as its last argument: it
 goes before the text of the failure.
+
+A failed assertion fails the test also if code catches the error:
+a `try` in a helper, a `.catch`, or `assert.throws` around it.
+ubq records the failure before the throw. To try assertions and
+get true or false, use `passes(fn)`. To test a value with no
+assertion, use `isMatch` or `isDeepEqual`.
 
 A test must run one assertion or more.
 
@@ -431,6 +438,8 @@ assert.snapshot(value: unknown, message?: string): void;
 Passes if `fn` throws an error that fits `expected`: a RegExp
 tests the message, a class tests `instanceof`, an object is a
 `match` pattern. `expected` is required. Returns the error.
+A failed assertion in `fn` fails the test, also if `throws`
+catches it: to try assertions, use `passes(fn)`.
 
 ```ts
 assert.throws(() => parse('?'), /unknown shape/)
@@ -653,6 +662,22 @@ onTestFailed(() => console.error(child.output))
 
 ```ts
 const onTestFailed: (fn: () => void | Promise<void>) => void;
+```
+
+### `passes`
+
+Runs `fn`, and returns true if no assertion in it failed. A failed
+assertion in `fn` does not fail the test, and an assertion in
+`fn` does not count as an assertion of the test. Use it to try
+checks, such as "the first item that fits these assertions":
+`items.find(item => passes(() => check(item)))`. An assertion
+that code in `fn` catches also gives false. Each other error goes
+through to the test. Spy calls and the other effects of `fn` stay.
+For an async `fn`, it returns a promise. Use the result: a call
+whose result has no use checks nothing.
+
+```ts
+const passes: <R>(fn: () => R) => [R] extends [never] ? boolean : R extends PromiseLike<unknown> ? Promise<boolean> : boolean;
 ```
 
 ### `spy`

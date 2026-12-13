@@ -247,6 +247,7 @@ any.objectWith({ id: 7 })          // in matchOnly: an object that can have othe
 isDeepEqual(a, b)                  // true or false, by the rules of deepEqual. Not an assertion. A failed assert(value) shows the values of its calls.
 isMatch(actual, pattern)           // true or false, by the rules of match. Not an assertion. assert(s.calls.some(call => isMatch(call.args, [{ id: 7 }])))
 isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
+passes(() => check(item))          // true if no assertion in the function failed. A failed one does not fail the test. Async function: a promise
 
 spy(impl?)                         // records calls in spy.calls: { args, result, error, this }. args is unknown[]. this is not enumerable: deepEqual of a call does not see it
 spyOn(object, key, impl?)          // replaces a method until the test ends. A second spyOn on the key replaces the first.
@@ -278,6 +279,22 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   unknown) => v !== 0 }`. Import `any` from `'ubqtest'`: with no
   import, `any` is the type of TypeScript, and the type error has
   a `hint:` line.
+- A failed assertion fails the test, also if code catches its
+  error: a `try` in a helper, a `.catch`, or `assert.throws`
+  around it. ubq records the failure before the throw, so a
+  `catch` cannot hide it. This differs from vitest, jest, and
+  `node:assert`, where a caught assertion is only an error.
+- To try assertions and get true or false, use `passes(fn)`:
+  `const found = envelopes.find(e => passes(() =>
+  checkEnvelope(e)))`. A failed assertion in `fn` gives `false`,
+  with no record. Another error, such as a `TypeError`, goes
+  through to the test. Assertions in `fn` do not count as
+  assertions of the test, so check the result with a real
+  assertion: `if (!found) checkEnvelope(envelopes[0])` gives the
+  report. Use the result of each call: `ubq doctor` names a call
+  whose result has no use, and `ubq review` lists an assertion
+  that moved into `passes` as a weaker test. There is no
+  `fails(fn)`: use `!passes(fn)`.
 - "The list has an element of this shape", and "a call of the spy
   has these arguments": `assert(list.some(item => isMatch(item,
   pattern)))`, `assert(s.calls.some(call => isMatch(call.args,

@@ -32,7 +32,9 @@ needs Bun 1.4 or later.
 ## To write or correct tests
 
 1. `npx ubq guide`
-2. Write the test. Each name comes from `'ubqtest'`.
+2. Write the test. Each name comes from `'ubqtest'`. A failed
+   assertion fails the test also if code catches its error. To
+   try assertions and get true or false, use `passes(fn)`.
 3. `npx ubq <test file>`. A pass prints one line. A failure block
    has the place, the source line, the difference, and a `rerun:`
    command for that one test. Its `since` line names the lines that
@@ -81,7 +83,8 @@ run in workerd, with the bindings of the wrangler config.
    changes and writes `// TODO(ubq): ...` where you must decide.
 3. A test that passed with the old tool and fails with ubq is
    usually a test that passed for the wrong reason (no assertion,
-   a promise that nothing waited for, a loose comparison). The
+   a promise that nothing waited for, a loose comparison), or a
+   helper that catches a failed assertion (use `passes(fn)`). The
    guide has a table of these. Correct the test. Do not skip it,
    and do not make its assertion weaker.
 4. Report to the user what the guide lists in "When you are done".

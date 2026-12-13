@@ -387,6 +387,37 @@ export const doctor = (out: (text: string) => void): number => {
       counted`${hard.length} file|files has|have syntax that Node cannot run (enum, namespace, a parameter property, a decorator, or the JSX of a .tsx or .jsx file): ${some(hard)}.${which} Node runs only TypeScript syntax that it can erase. ${HARD_CHOICE}`,
     )
 
+  // A call of passes() is a question. With no use of the result, it
+  // checks nothing.
+  const unused: string[] = []
+  for (const file of [...imported()].sort()) {
+    let source = ''
+    try {
+      source = readFileSync(join(root, file), 'utf8')
+    } catch {
+      // ubq: not measured: the list has only files that exist
+    }
+    if (!/\bpasses\s*\(/.test(source) || !source.includes('ubqtest')) continue
+    const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
+    const find = (node: Node): void => {
+      let call = node.type === 'ExpressionStatement' ? (node.expression as Node) : undefined
+      if (call?.type === 'AwaitExpression' || call?.type === 'UnaryExpression') call = call.argument as Node
+      const callee = call?.type === 'CallExpression' ? (call.callee as Node) : undefined
+      if (callee?.type === 'Identifier' && callee.name === 'passes')
+        unused.push(`${file}:${source.slice(0, node.start).split('\n').length}`)
+      children(node).forEach(find)
+    }
+    try {
+      find(parse(source, file))
+    } catch {
+      // A file that does not parse: the run reports it.
+    }
+  }
+  if (unused.length)
+    fix(
+      counted`${unused.length} call|calls of passes() has|have no use of the result: ${some(unused)}. passes(fn) gives true or false, and does not fail the test, so such a call checks nothing. Use the result, as in items.find(item => passes(() => check(item))), or assert in the test with no passes.`,
+    )
+
   /** The first file of the project that imports a relative path with a `.ts` extension. */
   let withTs: string | undefined | null = null
   const tsImport = (): string | undefined =>
