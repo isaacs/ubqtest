@@ -8,6 +8,7 @@
 //   s.calls[0]!.args                -> (s.calls[0]!.args as any[])
 //   s.calls.map(call => call.args)  -> (... as any[][])
 //   const [[a]] = s.calls.map(...)  -> (... as any)
+//   assert.wasCalledWith(s, [a])    -> assert.wasCalledWith(s, [a] as any)
 //   { load: spy(...) }              -> { load: spy(...) as any }
 //   stub(globalThis, 'fetch', v)    -> stub(globalThis, 'fetch', v as any)
 //
@@ -147,6 +148,14 @@ const formsOf = (
       const value = (node.arguments as Node[])[2]
       const loose = !!value && LOOSE.test(value.type)
       if (value) add([loose ? '(' : '', loose ? ') as any' : ' as any'], [[value.start, value.end]], value)
+    } else if (
+      node.type === 'CallExpression' &&
+      source.slice(node.start, node.end).startsWith('assert.wasCalledWith(') &&
+      (node.arguments as Node[])[1]?.type === 'ArrayExpression'
+    ) {
+      // The arguments must fit the parameters of the spy.
+      const args = (node.arguments as Node[])[1]!
+      add(['', ' as any'], [[args.start, args.end]], args)
     } else if (node.type === 'VariableDeclarator' && node.init) {
       // `const [first] = s.calls[0]!.args`: an error at `first`, or
       // at a use of it, is an error of `args`.

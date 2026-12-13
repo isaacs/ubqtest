@@ -284,7 +284,8 @@ it can to the `ubq` key of `package.json`.
   runs the type checker of the project. Where a form that it
   wrote has a type error, it adds a cast: `(s.calls[0]!.args as
   any[])`, `spy(...) as any`, `stub(globalThis, 'fetch', value as
-  any)`. For `const [[a]] = s.calls.map(call => call.args)`, the
+  any)`, `assert.wasCalledWith(s, [...args] as any)`. For
+  `const [[a]] = s.calls.map(call => call.args)`, the
   cast is `as any`. Above the statement, it writes `// TODO(ubq): ubq convert
   added a type cast. It may be unnecessary.` A type error in
   other code gets no cast. To remove
@@ -660,20 +661,21 @@ gets a TODO too.
 | `await expect(p).rejects.toThrow(x)` | `await assert.rejects(p, x)` |
 | `await expect(p).rejects.toBeInstanceOf(C)`, `rejects.toMatchObject(o)` | `await assert.rejects(p, C)`, `await assert.rejects(p, o)` |
 | `await expect(p).resolves.toEqual(b)` | `assert.deepEqual(await p, b)` |
-| `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)` | `assert(s.calls.length > 0)`, `assert.equal(s.calls.length, n)` |
-| `not.toHaveBeenCalled()` | `assert.equal(s.calls.length, 0)` |
-| `toHaveBeenCalledWith(...args)` | `assert(s.calls.some(call => isDeepEqual(call.args, [...args])))` |
-| `toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), expect.any(String))` | `assert(s.calls.some(call => isMatch(call.args, [{ id: 1 }, any.string])))` |
+| `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)` | `assert(s.calls.length > 0)`, `assert.wasCalledTimes(s, n)` |
+| `not.toHaveBeenCalled()` | `assert.wasCalledTimes(s, 0)` |
+| `toHaveBeenCalledWith('a', { n: 1 })` | `assert.wasCalledWith(s, ['a', { n: 1 }])` |
+| `toHaveBeenCalledWith('a', handler)` | `assert(s.calls.some(call => isDeepEqual(call.args, ['a', handler])))` |
+| `toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), expect.any(String))` | `assert.wasCalledWith(s, [any.objectWith({ id: 1 }), any.string])` |
 | `toEqual(expect.objectContaining({ id: 1 }))` | `assert.match(a, { id: 1 })` |
 | `toEqual({ id: 1, time: expect.any(Number) })` | `assert.matchOnly(a, { id: 1, time: any.number })` |
 | `toEqual({ tags: expect.arrayContaining(['a']) })` | `assert.matchOnly(a, { tags: any.arrayWith('a') })` |
 | `toEqual({ id: 1, user: expect.objectContaining({ name: 'a' }) })` | `assert.matchOnly(a, { id: 1, user: any.objectWith({ name: 'a' }) })` |
 | `toContainEqual(expect.objectContaining({ id: 7 }))` | `assert(list.some((item: unknown) => isMatch(item, { id: 7 })))` |
-| `toHaveBeenCalledWith({ id: 1 }, expect.anything())` | `assert(s.calls.some(call => isMatchOnly(call.args, [{ id: 1 }, any.defined])))` |
+| `toHaveBeenCalledWith({ id: 1 }, expect.anything())` | `assert.wasCalledWith(s, [{ id: 1 }, any.defined])` |
 | `toHaveBeenLastCalledWith(...args)` | `assert.deepEqual(s.calls.at(-1)?.args, [...args])` |
 | `not.toHaveBeenCalledWith(...args)` | `assert(!s.calls.some(call => isDeepEqual(call.args, [...args])))` |
 | `toHaveBeenNthCalledWith(2, ...args)` | `assert.deepEqual(s.calls[1]?.args, [...args])` |
-| `toHaveBeenCalledExactlyOnceWith(...args)` | `assert.equal(s.calls.length, 1)`, then `assert.deepEqual(s.calls[0]?.args, [...args])` |
+| `toHaveBeenCalledExactlyOnceWith('a')`, `toHaveBeenCalledExactlyOnceWith(handler)` | `assert.wasCalledTimes(s, 1)`, then `assert.wasCalledWith(s, ['a'])`, or `assert.deepEqual(s.calls[0]?.args, [handler])` |
 | `toBeCalled`, `toBeCalledTimes`, `toBeCalledWith`, `lastCalledWith`, `nthCalledWith` | as `toHaveBeenCalled` and the others |
 | `toBeTypeOf('string')` | `assert.equal(typeof a, 'string')` |
 | `toMatchSnapshot()` | `assert.snapshot(a)` |
@@ -709,14 +711,26 @@ Things to check by hand:
   correct the code.
 - **`toHaveBeenCalledWith`.** jest passes if any call had the
   arguments, and the converted line does the same:
-  `assert(s.calls.some(call => isDeepEqual(call.args, [...args])))`.
-  If it fails, the report shows the arguments of each call, and
-  the place of the first difference. If you know which call it
-  is, the exact form is better:
+  `assert.wasCalledWith(s, [...args])`. If it fails, the report
+  shows the differences from the call that is nearest. If you
+  know which call it is, the exact form is better:
   `assert.deepEqual(s.calls[0]?.args, [...args])`.
-  The new line is more strict than jest: `isDeepEqual` does not
-  ignore a key with the value `undefined`, or the class of an
-  object. A check that passed in jest can fail for that reason.
+  `wasCalledWith` has the rules of `assert.matchOnly`: a function
+  in the arguments tests the value at its place, and a RegExp
+  tests a string. jest compares the two as values. So the command
+  writes `wasCalledWith` only if no argument can be a function or
+  a RegExp: each argument, at each depth, is a literal (not a
+  RegExp), a template with no `${}`, an object or array literal
+  of such values, or a matcher of `expect` that has a pattern
+  form. For an argument that is a name, a property, a call, a
+  spread, a function, or a RegExp, the command writes
+  `assert(s.calls.some(call => isDeepEqual(call.args, [...args])))`,
+  or `isMatch` or `isMatchOnly` with a matcher. The same rule
+  applies to the second line of `toHaveBeenCalledExactlyOnceWith`,
+  which is then `assert.deepEqual(s.calls[0]?.args, [...args])`.
+  The two forms are more strict than jest: they do not ignore a
+  key with the value `undefined`. A check that passed in jest can
+  fail for that reason.
 - **`toThrow()` and `rejects.toThrow()` with no argument** become
   `assert.throws(fn, Error)` and `assert.rejects(p, Error)`. jest
   passes for each thrown value. If the code throws a value that
@@ -798,15 +812,17 @@ Things to check by hand:
   matchers stay, with a TODO. In an exact comparison (`toEqual`,
   `toHaveBeenCalledWith`, `toHaveBeenLastCalledWith`,
   `toHaveBeenNthCalledWith`) with a matcher, the command writes
-  `assert.matchOnly`, or `isMatchOnly` for "a call of the spy has
-  these arguments". A pattern of `matchOnly` permits no key that it
-  does not have, at each depth, so the check stays exact: `toEqual({
+  `assert.matchOnly`, or `assert.wasCalledWith` (or `isMatchOnly`,
+  see `toHaveBeenCalledWith` above) for "a call of the spy has these
+  arguments". A pattern of `matchOnly` permits no key that it does
+  not have, at each depth, so the check stays exact: `toEqual({
   id: 1, time: expect.any(Number) })` becomes `assert.matchOnly(a, {
   id: 1, time: any.number })`. As `assert.deepEqual`, it is more
   strict than `toEqual` for a key with the value `undefined`. With
   `objectContaining` and no object around it, the command writes
   `assert.match` or `isMatch`, which permit other keys. For
-  `objectContaining` in an exact comparison, the command writes
+  `objectContaining` in an exact comparison, and in the arguments
+  of `assert.wasCalledWith`, the command writes
   `any.objectWith({ ... })`, or `any.objectWith(value)`: the object at
   that place can have other keys, and each object below it and around
   it can not. A matcher as the value of `toHaveProperty('k', value)`
@@ -865,7 +881,8 @@ Things to check by hand:
   `assert.fail('text')`. `expect.stringContaining('text')` becomes a
   RegExp, in a pattern (`toMatchObject`, `toThrow`) and in a
   comparison (`toEqual`, `toHaveBeenCalledWith`): those become
-  `matchOnly` and `isMatch`, where a RegExp tests a string.
+  `matchOnly`, and `wasCalledWith` or `isMatch`, where a RegExp
+  tests a string.
 - **`toContainEqual(b)`.** The command writes
   `assert(list.some(item => isDeepEqual(item, b)))`.
   `isDeepEqual` gives true or false by the rules of

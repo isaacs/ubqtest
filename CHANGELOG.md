@@ -31,7 +31,10 @@
   [args])` check the calls of a spy. A failure shows the arguments
   of each call, or the differences from the nearest call. For a spy
   with no calls, it has a hint: the code under test can use a
-  different instance of the module.
+  different instance of the module. `ubq convert` writes them for
+  `toHaveBeenCalledTimes` and `not.toHaveBeenCalled`, and for
+  `toHaveBeenCalledWith` and `toHaveBeenCalledExactlyOnceWith`
+  where no argument can be a function or a RegExp.
 
 - Setup and reports for CI. The `pretest` key runs a command
   before the tests, and `posttest` after them. The `service` key

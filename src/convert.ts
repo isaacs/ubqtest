@@ -190,8 +190,8 @@ const MATCHERS: Record<string, Rule> = {
   toThrow: { 1: 'assert.throws($0, Error)', 2: 'assert.throws($0, $1)' },
   toThrowError: { 1: 'assert.throws($0, Error)', 2: 'assert.throws($0, $1)' },
   toHaveBeenCalled: 'assert(<$0>.calls.length > 0)',
-  toHaveBeenCalledTimes: 'assert.equal(<$0>.calls.length, $1)',
-  toHaveBeenCalledOnce: 'assert.equal(<$0>.calls.length, 1)',
+  toHaveBeenCalledTimes: 'assert.wasCalledTimes($0, $1)',
+  toHaveBeenCalledOnce: 'assert.wasCalledTimes($0, 1)',
   toMatchSnapshot: { 1: 'assert.snapshot($0)' },
   // The precision is the same number: a count of digits, 2 if absent.
   toBeCloseTo: { 2: 'assert.close($0, $1)', 3: 'assert.close($0, $1, $2)' },
@@ -229,7 +229,7 @@ const NOT_MATCHERS: Record<string, Rule> = {
   toBeDefined: 'assert.equal($0, undefined)',
   toBeTruthy: 'assert(!<$0>)',
   toBeFalsy: 'assert($0)',
-  toHaveBeenCalled: 'assert.equal(<$0>.calls.length, 0)',
+  toHaveBeenCalled: 'assert.wasCalledTimes($0, 0)',
   toBeTypeOf: 'assert.notEqual(typeof <$0>, $1)',
   toHaveProperty: { 2: 'assert(!Reflect.has(Object($0), $1))', 3: 'assert(!isDeepEqual(Object($0)[$1], $2))' },
   // Not `assert(!(a instanceof B))`: for a value of the type B, it
@@ -332,7 +332,7 @@ const TODO = {
   hookInTest:
     'This hook is in a test with no subtests, so it has no test to run for. Delete it, or put its work in the test: cleanup(fn) runs fn when the test ends.',
   matcher:
-    'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ... }) is an object that can have other keys.',
+    'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert.wasCalledWith(s, [pattern]), by the rules of assert.matchOnly. In a pattern of assert.matchOnly, any.objectWith({ ... }) is an object that can have other keys.',
   assertions:
     'Delete this call. A test with no assertion fails in ubq. If an assertion is in a callback, make the test wait for the callback: await a promise, then assert on the values that the callback got.',
   throwsText:
@@ -2065,6 +2065,35 @@ export const convertSource = (
     if (found) patterns.add(node)
     if (found === 'matchOnly') onlyPatterns.add(node)
     return found
+  }
+  /**
+   * True if an argument of a spy check can not be a function or a
+   * RegExp, at each depth. assert.wasCalledWith calls a function in
+   * its pattern, and tests a string with a RegExp. jest compares the
+   * two as values.
+   */
+  const safeArg = (node: Node | null): boolean => {
+    if (!node) return false
+    const matcher = matcherOf(node) ?? notMatcherOf(node)
+    if (matcher) {
+      if (!onlyPattern(node)) return false
+      // The class of expect.any is not in the pattern, and the RegExp
+      // of stringMatching tests a string in jest too.
+      if (matcher.name === 'any' || (matcher.name === 'stringMatching' && matcher.args[0]!.regex)) return true
+      return matcher.args.every(safeArg)
+    }
+    if (node.type === 'Literal') return !node.regex
+    if (node.type === 'TemplateLiteral') return !(node.expressions as Node[]).length
+    if (node.type === 'UnaryExpression')
+      return (node.argument as Node).type === 'Literal' && !(node.argument as Node).regex
+    if (/^TS(As|Satisfies|NonNull)Expression$/.test(node.type)) return safeArg(node.expression as Node)
+    if (node.type === 'ArrayExpression')
+      return (node.elements as (Node | null)[]).every(e => e?.type !== 'SpreadElement' && safeArg(e))
+    if (node.type === 'ObjectExpression')
+      return (node.properties as Node[]).every(
+        p => p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method && safeArg(p.value as Node),
+      )
+    return nameOf(node) === 'undefined'
   }
   /** True for a call on `expect(value)`: `expect(value).toBe(1)`. */
   const expectCall = (node: Node): boolean => {
@@ -4057,11 +4086,30 @@ export const convertSource = (
     ) {
       changes++
       used.add('assert')
-      const head = `assert.equal(${text(subject)}.calls.length, 1)\n${indentAt(node.start)}assert.${patternArgs(node, args) ?? 'deepEqual'}(`
+      const safe = args.every(safeArg)
+      const kind = patternArgs(node, args)
+      // The pattern of wasCalledWith has the rules of matchOnly.
+      if (safe && kind) onlyPatterns.add(node)
+      const check = safe ? 'wasCalledWith(' : `${kind ?? 'deepEqual'}(`
+      const head = `assert.wasCalledTimes(${text(subject)}, 1)\n${indentAt(node.start)}assert.${check}`
+      const calls = safe ? '' : '.calls[0]?.args'
       replace(node.start, subject.start, head)
-      if (!args.length) replace(subject.end, node.end, '.calls[0]?.args, [])')
+      if (!args.length) replace(subject.end, node.end, `${calls}, [])`)
       else {
-        replace(subject.end, args[0]!.start, '.calls[0]?.args, [')
+        replace(subject.end, args[0]!.start, `${calls}, [`)
+        replace(args.at(-1)!.end, node.end, '])')
+      }
+      return all
+    }
+    if (method === 'toHaveBeenCalledWith' && !not && !promise && args.every(safeArg)) {
+      // jest and vitest pass if any call had the arguments.
+      changes++
+      used.add('assert')
+      if (patternArgs(node, args)) onlyPatterns.add(node)
+      replace(node.start, subject.start, 'assert.wasCalledWith(')
+      if (!args.length) replace(subject.end, node.end, ', [])')
+      else {
+        replace(subject.end, args[0]!.start, ', [')
         replace(args.at(-1)!.end, node.end, '])')
       }
       return all

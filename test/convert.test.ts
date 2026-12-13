@@ -21,7 +21,7 @@ const { parse, children }: typeof import('../src/instrument.ts') = process.versi
 
 /** The TODO text for a matcher of expect. */
 const MATCHER =
-  'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ... }) is an object that can have other keys.'
+  'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert.wasCalledWith(s, [pattern]), by the rules of assert.matchOnly. In a pattern of assert.matchOnly, any.objectWith({ ... }) is an object that can have other keys.'
 
 /** The lines of a TODO comment. */
 const todo = (text: string, indent = ''): string[] => todoComment(indent, text).trimEnd().split('\n')
@@ -158,7 +158,7 @@ describe('g', () => {
 `)
   assert(r)
   assert.deepEqual(r.code, [
-    "import { assert, describe, isDeepEqual, spy, test } from 'ubqtest'",
+    "import { assert, describe, spy, test } from 'ubqtest'",
     "import { expect } from 'vitest'",
     "describe('g', () => {",
     "  test('a', async () => {",
@@ -170,7 +170,7 @@ describe('g', () => {
     '    await assert.rejects(p, TypeError)',
     '    assert.equal(await p, 1)',
     '    const s = spy(() => 1)',
-    '    assert(s.calls.some(call => isDeepEqual(call.args, [1, 2])))',
+    '    assert.wasCalledWith(s, [1, 2])',
     '    // TODO(ubq): ubq has no toSatisfy. Write an assertion with assert,',
     '    // assert.equal, assert.deepEqual, or assert.match.',
     '    expect(f()).toSatisfy(ok)',
@@ -760,7 +760,7 @@ it('a', async () => {
   expect(fn).toHaveBeenCalledWith('a')
   expect(fn).toHaveBeenCalledWith('b', call)
   expect(fn).toHaveBeenLastCalledWith('b')
-  expect(a ?? b).toHaveBeenCalledWith()
+  expect(a ?? b).not.toHaveBeenCalledWith()
   expect(a ?? b).toHaveBeenCalledWith(1)
   expect(other).toHaveBeenCalledWith('a')
   await expect(p).rejects.toBe(error)
@@ -795,14 +795,15 @@ expect(fn).toHaveBeenCalledWith('a')
     "test('a', async () => {",
     '  const fn = spy()',
     // Two checks of one spy in one function: any call, as in vitest.
-    "  assert(fn.calls.some(call => isDeepEqual(call.args, ['a'])))",
-    // The arguments use the name `call`.
+    "  assert.wasCalledWith(fn, ['a'])",
+    // A name can hold a function, so the check compares values. The
+    // arguments use the name `call`.
     "  assert(fn.calls.some(entry => isDeepEqual(entry.args, ['b', call])))",
     "  assert.deepEqual(fn.calls.at(-1)?.args, ['b'])",
-    '  assert((a ?? b).calls.some(call => isDeepEqual(call.args, [])))',
-    '  assert((a ?? b).calls.some(call => isDeepEqual(call.args, [1])))',
+    '  assert(!(a ?? b).calls.some(call => isDeepEqual(call.args, [])))',
+    '  assert.wasCalledWith(a ?? b, [1])',
     // One check: the last call.
-    "  assert(other.calls.some(call => isDeepEqual(call.args, ['a'])))",
+    "  assert.wasCalledWith(other, ['a'])",
     ...rejects,
     '  await expect(p).rejects.toBe(error)',
     '  await assert.rejects(p, TypeError)',
@@ -822,15 +823,15 @@ expect(fn).toHaveBeenCalledWith('a')
     '  assert.equal((list[0]?.fn as Mock).calls.length, 1)',
     // The arguments use each name for the call.
     '  assert(made.calls.some(_call => isDeepEqual(_call.args, [call, entry, one])))',
-    '  assert(made.calls.some(call => isDeepEqual(call.args, [2])))',
+    '  assert.wasCalledWith(made, [2])',
     '})',
     "test('b', () => {",
-    "  assert(fn.calls.some(call => isDeepEqual(call.args, ['a'])))",
+    "  assert.wasCalledWith(fn, ['a'])",
     '})',
     // Outside an expect() call, with no use that the file shows.
     'const part = /x/',
     // Code that is in no function: the checks of the whole file count.
-    "assert(fn.calls.some(call => isDeepEqual(call.args, ['a'])))",
+    "assert.wasCalledWith(fn, ['a'])",
   ])
 })
 
@@ -988,6 +989,8 @@ describe('forms', () => {
     expect(make('a')).toBe('x')
     const typed = vi.fn<(to: string) => number>().mockReturnValue(1)
     expect(typed('a')).toBe(1)
+    typed(2 as never)
+    expect(typed).toHaveBeenCalledWith(2)
     const cast = vi.fn() as Mock<(to: string) => number>
     cast('a')
     expect(cast.mock.calls[0][0]).toBe('a')
@@ -1016,7 +1019,7 @@ describe('forms', () => {
   const r = p.ubq('convert', 'old.test.ts', 'clean.test.ts')
   assert(
     r.out.includes(
-      'note: the type check found errors at 15 places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // TODO(ubq): ubq convert added a type cast. It may be unnecessary.\n',
+      'note: the type check found errors at 16 places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // TODO(ubq): ubq convert added a type cast. It may be unnecessary.\n',
     ),
     r.out,
   )
@@ -1060,13 +1063,16 @@ describe('forms', () => {
     "    const text = spy((..._args: any[]) => 'x')",
     cast,
     '    o.f = text as any',
-    "    assert(send.calls.some(call => isDeepEqual(call.args, ['ann', 2])))",
+    "    assert.wasCalledWith(send, ['ann', 2])",
     '    const count = spy((..._args: any[]) => 5)',
     '    assert.equal(count(1, 2), 5)',
     "    const make = spy((..._args: any[]) => 'x')",
     "    assert.equal(make('a'), 'x')",
     '    const typed = spy<(to: string) => number>(() => 1)',
     "    assert.equal(typed('a'), 1)",
+    '    typed(2 as never)',
+    cast,
+    '    assert.wasCalledWith(typed, [2] as any)',
     '    const cast = spy<(to: string) => number>()',
     "    cast('a')",
     "    assert.equal(cast.calls[0]!.args[0], 'a')",
@@ -1076,7 +1082,7 @@ describe('forms', () => {
     '    assert.equal(size(head), 3)',
     '    const fetcher = spy<typeof fetch>()',
     "    await fetcher('x')",
-    "    assert(fetcher.calls.some(call => isDeepEqual(call.args, ['x'])))",
+    "    assert.wasCalledWith(fetcher, ['x'])",
     '    assert.equal(size(String(old)), 3)',
     '  })',
     "  test('stubs', () => {",
@@ -1138,7 +1144,7 @@ describe.runIf(a)('c', () => {})
     "import { expect, vi } from 'vitest'",
     "test('a', () => {",
     '  assert(s.calls.length > 0)',
-    '  assert.equal(s.calls.length, 2)',
+    '  assert.wasCalledTimes(s, 2)',
     '  assert.deepEqual(s.calls.at(-1)?.args, [1])',
     "  assert.deepEqual(s.calls[1]?.args, ['b', 3])",
     '  assert.deepEqual(s.calls[0]?.args, [])',
@@ -1148,15 +1154,15 @@ describe.runIf(a)('c', () => {})
       '  ',
     ),
     '  expect(s).toHaveBeenNthCalledWith(n, 1)',
-    '  assert.equal(s.calls.length, 1)',
-    "  assert.deepEqual(s.calls[0]?.args, ['a'])",
+    '  assert.wasCalledTimes(s, 1)',
+    "  assert.wasCalledWith(s, ['a'])",
     // The subject would run two times.
     ...todo(
       'ubq has no toHaveBeenCalledExactlyOnceWith. Write an assertion with assert, assert.equal, assert.deepEqual, or assert.match.',
       '  ',
     ),
     "  expect(s()).toHaveBeenCalledExactlyOnceWith('a')",
-    '  assert.equal(s.calls.length, 0)',
+    '  assert.wasCalledTimes(s, 0)',
     '  assert(!s.calls.some(call => isDeepEqual(call.args, [1, 2])))',
     "  assert.equal(typeof x, 'string')",
     "  assert.notEqual(typeof x, 'number')",
@@ -1365,9 +1371,9 @@ it('a', () => {
     // An object that is not a module.
     "  spyOn(debug, 'error')",
     ...real('now'),
-    '  assert.equal(now.calls.length, 1)',
+    '  assert.wasCalledTimes(now, 1)',
     ...real('time.now'),
-    '  assert(time.now.calls.some(call => isDeepEqual(call.args, [2])))',
+    '  assert.wasCalledWith(time.now, [2])',
     // The file replaces the module with vi.mock.
     ...real('send'),
     '  assert(send.calls.length > 0)',
@@ -1377,7 +1383,7 @@ it('a', () => {
     '  assert(s.calls.length > 0)',
     '  assert.equal(now, time.now)',
   ])
-  assert.equal(r.code[0], "import { assert, isDeepEqual, spyOn, test } from 'ubqtest'")
+  assert.equal(r.code[0], "import { assert, spyOn, test } from 'ubqtest'")
 })
 
 test('vitest: hooks at the top level, a restore hook, and resolves', () => {
@@ -3195,8 +3201,36 @@ it('a', () => {
 })
 `)
   assert.deepEqual(r!.code.slice(5, 7), [
-    '  assert(s.calls.some(call => isDeepEqual(call.args, [1])))',
+    '  assert.wasCalledWith(s, [1])',
     '  assert.deepEqual(s.calls.at(-1)?.args, [])',
+  ])
+})
+
+test('vitest: wasCalledWith only where no argument can be a function or a RegExp', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+it('a', () => {
+  const s = vi.fn()
+  expect(s).toHaveBeenCalledWith(-1, \`t\`, null, undefined, 2n, { a: [true] } as const, expect.any(Foo), expect.stringMatching(/a/))
+  expect(s).toHaveBeenCalledWith(/re/, \`\${x}\`)
+  expect(s).toHaveBeenCalledWith({ f() {} })
+  expect(s).toHaveBeenCalledWith([...list])
+  expect(s).toHaveBeenCalledWith({ [k]: 1 }, s)
+  expect(s).toHaveBeenCalledExactlyOnceWith(handler)
+  expect(s).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ a: h }))
+})
+`)
+  assert.deepEqual(r!.code.slice(3, -1), [
+    '  assert.wasCalledWith(s, [-1, `t`, null, undefined, 2n, { a: [true] } as const, any.instanceOf(Foo), /a/])',
+    // A RegExp, a name, a call, or a function in an argument: the
+    // check stays a comparison of values.
+    '  assert(s.calls.some(call => isDeepEqual(call.args, [/re/, `${x}`])))',
+    '  assert(s.calls.some(call => isDeepEqual(call.args, [{ f() {} }])))',
+    '  assert(s.calls.some(call => isDeepEqual(call.args, [[...list]])))',
+    '  assert(s.calls.some(call => isDeepEqual(call.args, [{ [k]: 1 }, s])))',
+    '  assert.wasCalledTimes(s, 1)',
+    '  assert.deepEqual(s.calls[0]?.args, [handler])',
+    '  assert.wasCalledTimes(s, 1)',
+    '  assert.matchOnly(s.calls[0]?.args, [any.objectWith({ a: h })])',
   ])
 })
 
@@ -3417,7 +3451,7 @@ describe('g', () => {
 `)
   assert(r)
   assert.deepEqual(r.code, [
-    "import { any, assert, beforeEach, describe, isDeepEqual, isMatch, isMatchOnly, test } from 'ubqtest'",
+    "import { any, assert, beforeEach, describe, isDeepEqual, isMatch, test } from 'ubqtest'",
     "import { expect, type Mock, vi } from 'vitest'",
     '// TODO(ubq): An ES module has no require. Use an import statement, await',
     "// import('name'), or createRequire(import.meta.url) of node:module.",
@@ -3442,17 +3476,17 @@ describe('g', () => {
     '    // => user) }).',
     '    const m = fn as Mock',
     '    assert.equal(listener.calls.map(call => call.this)[0], 1)',
-    "    assert(s.calls.some(call => isMatch(call.args, [{ a: 1, b: any.number }, 'c'])))",
+    "    assert.wasCalledWith(s, [any.objectWith({ a: 1, b: any.number }), 'c'])",
     '    assert(!s.calls.some(call => isMatch(call.args, [any.defined])))',
-    '    assert(s.calls.some(call => isMatchOnly(call.args, [{ a: 1 }, any.defined])))',
-    '    assert(s.calls.some(call => isMatchOnly(call.args, [any.objectWith({ a: { b: 1 } })])))',
+    '    assert.wasCalledWith(s, [{ a: 1 }, any.defined])',
+    '    assert.wasCalledWith(s, [any.objectWith({ a: { b: 1 } })])',
     '    assert.match(s.calls[1]?.args, [/x/])',
-    '    assert.equal(s.calls.length, 1)',
-    '    assert.match(s.calls[0]?.args, [any.instanceOf(Foo)])',
+    '    assert.wasCalledTimes(s, 1)',
+    '    assert.wasCalledWith(s, [any.instanceOf(Foo)])',
     '    assert.match(x, { a: [1, any.defined] })',
     '    assert(!isMatch(x, any.string))',
     '    assert.match(x, { a: { b: undefined } })',
-    '    assert(s.calls.some(call => isMatch(call.args, [-1, any.number])))',
+    '    assert.wasCalledWith(s, [-1, any.number])',
     '    // TODO(ubq): ubq has no expect. In a pattern, a partial object does',
     '    // the work of objectContaining, a RegExp does the work of',
     '    // stringContaining and stringMatching, and the object any of ubqtest',
@@ -3463,9 +3497,9 @@ describe('g', () => {
     '    // compares a function as a value: change it to assert.matchOnly. An',
     '    // array in a pattern must have the length of the value: for some',
     '    // elements, any.arrayWith. For a call of a spy with arguments of a',
-    '    // shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))).',
-    '    // In a pattern of assert.matchOnly, any.objectWith({ ... }) is an',
-    '    // object that can have other keys.',
+    '    // shape: assert.wasCalledWith(s, [pattern]), by the rules of',
+    '    // assert.matchOnly. In a pattern of assert.matchOnly, any.objectWith({',
+    '    // ... }) is an object that can have other keys.',
     '    assert(s.calls.some(call => isDeepEqual(call.args, [expect.any(), 1])))',
     '    // TODO(ubq): ubq has no expect. In a pattern, a partial object does',
     '    // the work of objectContaining, a RegExp does the work of',
@@ -3477,9 +3511,9 @@ describe('g', () => {
     '    // compares a function as a value: change it to assert.matchOnly. An',
     '    // array in a pattern must have the length of the value: for some',
     '    // elements, any.arrayWith. For a call of a spy with arguments of a',
-    '    // shape: assert(s.calls.some(call => isMatch(call.args, [pattern]))).',
-    '    // In a pattern of assert.matchOnly, any.objectWith({ ... }) is an',
-    '    // object that can have other keys.',
+    '    // shape: assert.wasCalledWith(s, [pattern]), by the rules of',
+    '    // assert.matchOnly. In a pattern of assert.matchOnly, any.objectWith({',
+    '    // ... }) is an object that can have other keys.',
     '    assert(s.calls.some(call => isDeepEqual(call.args, [[, 1], expect.anything()])))',
     '    // TODO(ubq): A spy gets its implementation as an argument: spy(impl),',
     '    // spyOn(object, key, impl). To change it later: s.impl = () => value.',
@@ -3560,9 +3594,9 @@ it.each([1])('each %s', () => {
     '  // not have. assert.deepEqual compares a function as a value: change it',
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
-    '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
-    '  // }) is an object that can have other keys.',
+    '  // arguments of a shape: assert.wasCalledWith(s, [pattern]), by the rules',
+    '  // of assert.matchOnly. In a pattern of assert.matchOnly,',
+    '  // any.objectWith({ ... }) is an object that can have other keys.',
     "  assert.deepEqual(e, { id: 1, not: expect.not.arrayContaining(['a']) })",
     '  // TODO(ubq): ubq has no expect. In a pattern, a partial object does the',
     '  // work of objectContaining, a RegExp does the work of stringContaining',
@@ -3573,11 +3607,11 @@ it.each([1])('each %s', () => {
     '  // not have. assert.deepEqual compares a function as a value: change it',
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
-    '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
-    '  // }) is an object that can have other keys.',
+    '  // arguments of a shape: assert.wasCalledWith(s, [pattern]), by the rules',
+    '  // of assert.matchOnly. In a pattern of assert.matchOnly,',
+    '  // any.objectWith({ ... }) is an object that can have other keys.',
     '  assert.deepEqual(e, make(expect.any(Number)))',
-    '  assert(s.calls.some(call => isMatchOnly(call.args, [{ id: 1 }, any.defined])))',
+    '  assert.wasCalledWith(s, [{ id: 1 }, any.defined])',
     '  assert.matchOnly(s.calls.at(-1)?.args, [{ id: any.number }])',
     '  assert.matchOnly(s.calls[0]?.args, [[{ id: any.number }]])',
     '  assert.equal(s.calls.map(call => call.this)[0], self)',
@@ -3618,9 +3652,9 @@ it.each([1])('each %s', () => {
     '  // not have. assert.deepEqual compares a function as a value: change it',
     '  // to assert.matchOnly. An array in a pattern must have the length of the',
     '  // value: for some elements, any.arrayWith. For a call of a spy with',
-    '  // arguments of a shape: assert(s.calls.some(call => isMatch(call.args,',
-    '  // [pattern]))). In a pattern of assert.matchOnly, any.objectWith({ ...',
-    '  // }) is an object that can have other keys.',
+    '  // arguments of a shape: assert.wasCalledWith(s, [pattern]), by the rules',
+    '  // of assert.matchOnly. In a pattern of assert.matchOnly,',
+    '  // any.objectWith({ ... }) is an object that can have other keys.',
     '  assert.deepEqual(e, { list: [...expect.arrayContaining([1])] })',
     '})',
     '// TODO(ubq): Use a for loop around test(). Each name must be different:',
@@ -3725,7 +3759,7 @@ it('a', () => {
     '  assert(list.some((item: unknown) => isMatch(item, { id: 7 })))',
     '  assert(!list.some((item: unknown) => isMatch(item, { id: any.string })))',
     '  assert(list.some((item: unknown) => isMatchOnly(item, { id: any.string })))',
-    "  assert(s.calls.some(call => isMatch(call.args, [any.arrayWith('a'), any.function])))",
+    "  assert.wasCalledWith(s, [any.arrayWith('a'), any.function])",
     '})',
   ])
 })
@@ -4420,8 +4454,8 @@ it('a', () => {
     "  const s = spyOn(dep, 'load', () => 1)",
     "  spyOn(dep, 'save')",
     '  assert.equal(get(), run())',
-    '  assert.equal(s.calls.length, 1)',
-    '  assert.equal(dep.save.calls.length, 0)',
+    '  assert.wasCalledTimes(s, 1)',
+    '  assert.wasCalledTimes(dep.save, 0)',
     '})',
   ])
   assert.equal(r?.todos.length, 0)
@@ -4789,7 +4823,7 @@ it('a', () => {
     "test('a', () => {",
     '  hook(other)',
     '  assert(run.calls.length > 0)',
-    '  assert.equal(core.send.calls.length, 1)',
+    '  assert.wasCalledTimes(core.send, 1)',
     '})',
   ])
   assert.equal(r?.todos.length, 0)
