@@ -1,6 +1,6 @@
 // The runner: many files, selection, exit codes, and dead processes.
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -111,6 +111,32 @@ test('no test files gives exit code 2', () => {
   rmSync(dir, { recursive: true })
   assert.equal(r.status, 2)
   assert.match(r.stderr, /no test files/)
+})
+
+test('no test files: "include" names files of a different project', () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ubq-nested-')))
+  cleanup(() => rmSync(dir, { recursive: true }))
+  for (const name of ['esbuild', 'vite']) {
+    mkdirSync(join(dir, 'fixtures', name, 'deep'), { recursive: true })
+    writeFileSync(join(dir, 'fixtures', name, 'a.test.ts'), '')
+    writeFileSync(join(dir, 'fixtures', name, 'package.json'), '{}')
+  }
+  // The folder nearest to the root is the different project.
+  writeFileSync(join(dir, 'fixtures/vite/deep/package.json'), '{}')
+  writeFileSync(join(dir, 'fixtures/vite/deep/b.test.ts'), '')
+  writeFileSync(join(dir, 'package.json'), '{"ubq":{"include":["fixtures/**/*.test.ts"]}}')
+  const r = spawnSync('node', [cli], { cwd: dir, encoding: 'utf8' })
+  assert.equal(r.status, 2)
+  assert.equal(
+    r.stderr,
+    'ubq: no test files. The files of "include" are in a different project (a folder with its own package.json): fixtures/esbuild, fixtures/vite. Run ubq in that folder, or name its test files.\n',
+  )
+  // A folder argument with no test files: "include" does not apply.
+  mkdirSync(join(dir, 'empty'))
+  assert.match(
+    spawnSync('node', [cli, 'empty'], { cwd: dir, encoding: 'utf8' }).stderr,
+    /^ubq: no test files\. A test file/,
+  )
 })
 
 test('a file that does not exist gives exit code 4', () => {
