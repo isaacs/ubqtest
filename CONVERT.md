@@ -703,7 +703,12 @@ Things to check by hand:
   one `mockImport` with that object: `const [{ run }, { reset }] =
   await mockImport([() => import('../src/a'), () =>
   import('./helpers')], [[() => import('../src/dep'), module]])`.
-  The `spyOn` calls then change the object. If the file uses the
+  The list has only the modules that import a mocked module,
+  directly or through other project modules. Each other import
+  stays as it is, so the test and the code under test share
+  that module. If the command cannot follow an import (a path
+  alias, a link to a workspace package), the module stays in the
+  list. The `spyOn` calls then change the object. If the file uses the
   namespace in an other way (`dep.other()`, or `dep` as a value),
   the object has each real export too: `const dep = { ...depReal,
   load: spy(depReal.load) }`. A name of a project
@@ -946,8 +951,10 @@ Things to check by hand:
   const { checkout } = await mockImport(() => import('../src/cart'), [[() => import('../src/payment'), paymentMock]])
   ```
 
-  The spread of the real module goes away: the mock gives only
-  the exports to replace. An `import * as payment` of the replaced
+  The list of `mockImport` has only the imports that reach a
+  mocked module, as for `vi.spyOn(module, 'name')` above. The
+  spread of the real module goes away: the mock gives only the
+  exports to replace. An `import * as payment` of the replaced
   module becomes the name of the mock object. If the file uses
   the namespace for an export that the factory does not have, or
   in a type, the import stays as `paymentReal`, and the object

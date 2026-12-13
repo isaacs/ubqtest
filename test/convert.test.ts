@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assert, cleanup, test } from 'ubqtest'
+import { reachesMock } from '../src/convert-restore.ts'
 import { convertSource, todoComment } from '../src/convert.ts'
 import { project } from './setup.ts'
 import { fullTodos } from './todos.ts'
@@ -4399,6 +4400,66 @@ it('a', () => {
   ])
     assert(r?.code.includes(kept), kept)
   assert.equal(r?.todos.length, 4)
+})
+
+test('mockImport lists only the imports that reach a mocked module', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  const files: Record<string, string> = {
+    'logger.ts': 'export const debug = { error: (..._args: unknown[]): void => {} }\n',
+    'safe.ts': "import { debug } from './logger'\nexport const safe = (fn: () => void): void => fn()\n",
+    'dep.ts': "export const start = (): string => 'real'\n",
+    'subject.ts': "import { start } from './dep'\nimport { safe } from './safe.js'\nexport const run = () => start()\n",
+    'two.test.ts': `import { expect, test, vi } from 'vitest'
+import * as dep from './dep'
+import { run } from './subject'
+import { debug } from './logger'
+
+test('a', () => {
+  vi.spyOn(dep, 'start')
+  run()
+  expect(dep.start).toHaveBeenCalled()
+  expect(debug).toBeTruthy()
+})
+`,
+  }
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(p.dir, name), text)
+  p.ubq('convert', 'two.test.ts')
+  assert.deepEqual(readFileSync(join(p.dir, 'two.test.ts'), 'utf8').split('\n').slice(0, 6), [
+    "import { assert, mockImport, spy, spyOn, test } from 'ubqtest'",
+    "import * as depReal from './dep'",
+    "import { debug } from './logger'",
+    '',
+    'const dep = { start: spy(depReal.start) }',
+    "const { run } = await mockImport(() => import('./subject'), [[() => import('./dep'), dep]])",
+  ])
+
+  // Each import that the command cannot follow reaches the mock.
+  const from = join(p.dir, 'two.test.ts')
+  mkdirSync(join(p.dir, 'node_modules/pkg'))
+  mkdirSync(join(p.dir, 'linked'))
+  symlinkSync(join(p.dir, 'linked'), join(p.dir, 'node_modules/linked'), 'junction')
+  mkdirSync(join(p.dir, 'lib'))
+  writeFileSync(join(p.dir, 'lib/index.ts'), "import './cycle.ts'\n")
+  writeFileSync(join(p.dir, 'lib/cycle.ts'), "import '../lib'\nimport 'node:fs'\nimport 'pkg'\n")
+  writeFileSync(join(p.dir, 'uses.ts'), "import 'fs'\nimport('@scope/none/x')\n")
+  writeFileSync(join(p.dir, 'link.ts'), "require('linked')\n")
+  const lists = new Map<string, string[]>()
+  const reaches = (specifier: string, mocks: string[]) => reachesMock(from, specifier, mocks, lists)
+  assert.deepEqual(
+    [
+      reaches('./lib', ['./dep']),
+      reaches('./lib', ['./none']),
+      reaches('./lib', ['pkg']),
+      reaches('./uses', ['node:fs']),
+      reaches('./uses', ['./dep']),
+      reaches('./link', ['./dep']),
+      reaches('./none', ['./dep']),
+      reaches('./logger.js', ['./dep']),
+      reachesMock(from, './lib', ['./dep']),
+    ],
+    [false, true, true, true, true, true, true, false, false],
+  )
 })
 
 test('vitest: vi.mock with a factory becomes a mock object of mockImport', () => {

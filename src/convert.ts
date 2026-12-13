@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
-import { importedFiles, patternImports, resolveImport, restorePlan } from './convert-restore.ts'
+import { importedFiles, patternImports, reachesMock, resolveImport, restorePlan } from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
 import { gitIgnored } from './git.ts'
@@ -669,6 +669,8 @@ export const convertSource = (
   /** The imports of the file whose value is a pattern after the conversion: see patternImports. */
   patterned: Set<string> = new Set(),
   helpers: Helpers = {},
+  /** False if the module of a relative import imports no module of a list of mocks: see reachesMock. */
+  reaches?: (specifier: string, mocks: string[]) => boolean,
 ): Converted | undefined => {
   const program = parse(source, file)
   const text = (n: Node): string => source.slice(n.start, n.end)
@@ -4795,7 +4797,11 @@ export const convertSource = (
       return
     const modules = new Set([...spied.map(([name]) => namespaces.get(name)), ...replaced.keys()])
     // The modules under test: each other import of a project module.
-    const subjects = own.filter(n => !modules.has(moduleOf(n)) && !specifiers(n).every(isType))
+    const loaded = own.filter(n => !modules.has(moduleOf(n)) && !specifiers(n).every(isType))
+    // mockImport makes a new instance only of a module that imports
+    // a mock: each other module stays a plain import.
+    const reached = loaded.filter(n => reaches?.(moduleOf(n), [...modules] as string[]) ?? true)
+    const subjects = reached.length ? reached : loaded
     if (
       !modules.size ||
       !(subjects.length || dynamic.size) ||
@@ -5768,6 +5774,8 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
   const tools = new Set<GlobalsTool>()
   /** What each file gets about the helpers of the run: see Helpers. */
   const helperArgs = new Map<string, Helpers>()
+  /** The imports of each module that reachesMock read. */
+  const importLists = new Map<string, string[]>()
   const convertFile = (path: string): Converted | undefined => {
     let found = shown.get(dirname(path))
     if (!found) shown.set(dirname(path), (found = from ? [from] : globalsTool(dirname(path), root)))
@@ -5781,6 +5789,7 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       found.length === 1 ? found[0] : undefined,
       patterned.get(path),
       helperArgs.get(path),
+      (specifier, mocks) => reachesMock(path, specifier, mocks, importLists),
     )
     if (result?.guess) for (const tool of found) tools.add(tool)
     return result

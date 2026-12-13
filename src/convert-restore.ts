@@ -16,7 +16,9 @@
 // ubq puts each spy back when its test ends. So the declaration, the
 // hook, and each assignment can go. The property of the helper can
 // go when no other code of the run reads it.
-import { dirname, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { isBuiltin } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
 import type { Node } from './instrument.ts'
 
 type Parse = (source: string, file: string) => Node
@@ -414,4 +416,70 @@ export const importedFiles = (sources: Map<string, string>, parse: Parse, from: 
     }
   }
   return found
+}
+
+// `from 'x'`, `import 'x'`, `import('x')`, `require('x')`. Text in a
+// comment and an import of only types are in the list too: the
+// list can only be too large.
+const IMPORTS = /\b(?:from|import|require)\s*\(?\s*(['"])([^'"\n]+)\1/g
+const EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
+
+/** The file of a relative import, if it is on the disk. */
+const moduleFile = (from: string, specifier: string): string | undefined => {
+  const base = resolve(dirname(from), specifier)
+  const bare = base.replace(/\.[cm]?jsx?$/, '')
+  return [base, ...[base, bare, join(base, 'index')].flatMap(path => EXTENSIONS.map(ext => path + ext))].find(path =>
+    statSync(path, { throwIfNoEntry: false })?.isFile(),
+  )
+}
+
+/** True if a package import of file `from` is in a node_modules folder: it is not project code. */
+const packageImport = (from: string, specifier: string): boolean => {
+  const name = specifier
+    .split('/')
+    .slice(0, specifier.startsWith('@') ? 2 : 1)
+    .join('/')
+  for (let dir = dirname(from); ; dir = dirname(dir)) {
+    const path = join(dir, 'node_modules', name)
+    if (existsSync(path)) return /[\\/]node_modules[\\/]/.test(realpathSync(path))
+    if (dirname(dir) === dir) return false
+  }
+}
+
+/**
+ * False if the module of `specifier`, imported from file `from`, and
+ * the project modules that it imports, import no module of `mocks`
+ * (as the file `from` names them). mockImport makes a new instance
+ * only of a module that imports a mock. True if they do, or if this
+ * function cannot tell. `lists` keeps the imports of each file.
+ */
+export const reachesMock = (
+  from: string,
+  specifier: string,
+  mocks: string[],
+  lists: Map<string, string[]> = new Map(),
+): boolean => {
+  const builtin = (name: string): string => name.replace(/^node:/, '')
+  const files = new Set<string>()
+  const packages = new Set<string>()
+  for (const mock of mocks) {
+    if (!mock.startsWith('.')) packages.add(builtin(mock))
+    else {
+      const file = moduleFile(from, mock)
+      if (!file) return true
+      files.add(file)
+    }
+  }
+  const seen = new Set<string>()
+  const reaches = (parent: string, name: string): boolean => {
+    if (!name.startsWith('.')) return packages.has(builtin(name)) || !(isBuiltin(name) || packageImport(parent, name))
+    const file = moduleFile(parent, name)
+    if (!file || files.has(file)) return true
+    if (seen.has(file)) return false
+    seen.add(file)
+    let list = lists.get(file)
+    if (!list) lists.set(file, (list = [...readFileSync(file, 'utf8').matchAll(IMPORTS)].map(m => m[2]!)))
+    return list.some(next => reaches(file, next))
+  }
+  return reaches(from, specifier)
 }
