@@ -1149,6 +1149,22 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
       '})',
     ],
   ],
+  [
+    'expect.poll of Playwright with a time limit',
+    'a.ts',
+    [
+      "import { expect, test } from '@playwright/test'",
+      "test('a', async () => {",
+      '  await expect.poll(() => n, { timeout: 15_000 }).toBe(0)',
+      '})',
+    ],
+    [
+      "import { assert, test } from 'ubqtest'",
+      "test('a', async () => {",
+      '  await assert.eventually(() => n, 0, { timeout: 15_000 })',
+      '})',
+    ],
+  ],
 ]
 
 for (const [name, file, source, result, migrate] of cases)

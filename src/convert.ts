@@ -3675,8 +3675,22 @@ export const convertSource = (
       framework === 'playwright' && from?.type === 'MemberExpression' && roleOf(from.object as Node) === 'expect'
         ? nameOf(from.property as Node)
         : undefined
+    // `{ timeout: 10000 }` is the option of assert.eventually: the text
+    // to add as its third argument, or '' for other options.
+    const timeoutOf = (options: Node | undefined): string => {
+      const only = options?.type === 'ObjectExpression' ? (options.properties as Node[]) : []
+      const limit =
+        only.length === 1 &&
+        only[0]!.type === 'Property' &&
+        !only[0]!.computed &&
+        nameOf(only[0]!.key as Node) === 'timeout'
+          ? (only[0]!.value as Node)
+          : undefined
+      return limit?.type === 'Literal' && typeof limit.value === 'number' ? `, { timeout: ${text(limit)} }` : ''
+    }
     if (form === 'poll') {
       const [fn, more] = base.arguments as Node[]
+      const timed = timeoutOf(more)
       const want = args[0]
       const value = want?.type === 'Literal' || want?.type === 'TemplateLiteral'
       // A pattern of assert.eventually that is an object is partial,
@@ -3685,7 +3699,7 @@ export const convertSource = (
         not ||
         promise ||
         !fn ||
-        more ||
+        (more && !timed) ||
         args.length !== 1 ||
         !value ||
         !/^(toBe|toEqual|toStrictEqual)$/.test(method)
@@ -3695,7 +3709,7 @@ export const convertSource = (
       }
       replace(node.start, fn.start, 'assert.eventually(')
       replace(fn.end, want!.start, ', ')
-      replace(want!.end, node.end, ')')
+      replace(want!.end, node.end, `${timed})`)
       used.add('assert')
       changes++
       awaited(node, path)
@@ -3769,16 +3783,7 @@ export const convertSource = (
       // time limit.
       const options = args[expected === true ? 0 : expected + 1]
       const literal = want?.type === 'Literal' && typeof want.value === 'string'
-      // `{ timeout: 10000 }` is the option of assert.eventually.
-      const only = options?.type === 'ObjectExpression' ? (options.properties as Node[]) : []
-      const limit =
-        only.length === 1 &&
-        only[0]!.type === 'Property' &&
-        !only[0]!.computed &&
-        nameOf(only[0]!.key as Node) === 'timeout'
-          ? (only[0]!.value as Node)
-          : undefined
-      const timed = limit?.type === 'Literal' && typeof limit.value === 'number' ? `, { timeout: ${text(limit)} }` : ''
+      const timed = timeoutOf(options)
       if (
         promise ||
         (options && !timed) ||
