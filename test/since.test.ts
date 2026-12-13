@@ -1,5 +1,6 @@
 // What changed since a failed test last passed: the lines that the
 // test ran in its last pass, and that are different now.
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, test } from 'ubqtest'
@@ -116,6 +117,38 @@ test('one', async () => {
     since('test/math.test.ts > sub'),
     'run 1, where it passed, these lines that it runs changed: test/math.test.ts:4',
   )
+})
+
+test('the since line leaves out build output and files that git ignores', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  spawnSync('git', ['init', '-q'], { cwd: p.dir })
+  writeFileSync(join(p.dir, '.gitignore'), 'out/\n')
+  p.configure({ build: ['gen/**'] })
+  // The test writes two modules with a new id on each run.
+  writeFileSync(
+    join(p.dir, 'bundle.ts'),
+    `import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { assert, test } from 'ubqtest'
+test('bundle', async () => {
+  const id = crypto.randomUUID()
+  let sum = 0
+  for (const dir of ['out', 'gen']) {
+    mkdirSync(join(import.meta.dirname, dir), { recursive: true })
+    writeFileSync(join(import.meta.dirname, dir, 'gen.mjs'), \`const id = '\${id}'\\nexport const value = id && 1\\n\`)
+    sum += (await import(\`./\${dir}/gen.mjs?\${id}\`)).value
+  }
+  assert.equal(sum, +readFileSync(join(import.meta.dirname, 'want.json'), 'utf8'))
+})
+`,
+  )
+  writeFileSync(join(p.dir, 'want.json'), '2')
+  assert.equal(p.ubq('bundle.ts').code, 0)
+  writeFileSync(join(p.dir, 'want.json'), '3')
+  const out = p.ubq('bundle.ts').out
+  assert.contains(out, 'since run 1')
+  assert.notContains(out, 'gen.mjs')
 })
 
 test('a failure with no change since the last pass, lines removed, and more than five places', () => {

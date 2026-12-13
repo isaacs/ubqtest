@@ -127,7 +127,8 @@ The `since` line is in the block of a test that passed in an
 earlier stored run. It names the lines that the test ran in that
 run and that are different now: the change that most likely broke
 it. A place can be `src/a.ts:12 (lines removed)` or `src/a.ts
-(removed)`. A test that fails again keeps the line of its first
+(removed)`. The line leaves out files of the `build` key and files
+that git ignores: a test can write such a file on each run. A test that fails again keeps the line of its first
 failure. If no line that the test runs changed, the line names
 the changed lines that ran while its test file loaded, such as a
 constant of a module. If none of those changed, the line says so:

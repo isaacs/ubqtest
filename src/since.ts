@@ -5,7 +5,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { isBuild } from './config.ts'
 import type { Failure, Since, UbqEvent } from './events.ts'
+import { gitIgnored } from './git.ts'
 import { projectRoot } from './project.ts'
 import { fileHash, replacedLoads, storedSource } from './store.ts'
 
@@ -113,9 +115,15 @@ export const since = (db: DatabaseSync, run: number, id: string): Since | undefi
   if (last.status !== 'pass') return undefined
   // The coverage of the test is of its last run, until this run writes its own.
   type Row = { file: string; hash: string; ranges: string }
+  // Build output, and a file that git ignores, is not a cause: a
+  // test can write such a file on each run.
+  let ignored: ((file: string) => boolean) | undefined
+  const output = (file: string): boolean => isBuild(file) || (ignored ??= gitIgnored(projectRoot()))(file)
   const places = (rows: Row[]): string[] =>
     rows.flatMap(r =>
-      fileHash(r.file) === r.hash ? [] : changedPlaces(r.file, r.hash, JSON.parse(r.ranges) as number[]),
+      fileHash(r.file) === r.hash || output(r.file)
+        ? []
+        : changedPlaces(r.file, r.hash, JSON.parse(r.ranges) as number[]),
     )
   const rows = db.prepare('select file, hash, ranges from coverage where test = ? order by file').all(id) as Row[]
   if (!rows.length) return undefined
