@@ -47,13 +47,17 @@ export interface TestContext {
  * its tests.
  */
 export interface TestOptions {
-  /** The reason to skip the test. `false` runs the test. */
+  /**
+   * The reason to skip the test. `false` gives no reason: the test
+   * runs, if no group of it skips its tests.
+   */
   skip?: string | false
   /**
    * The reason that the test must fail. The test passes only if an
    * assertion in it fails, or its function throws. A time limit, or
    * no assertion, is not such a failure. If the test passes, it
-   * fails. `false` makes it a normal test.
+   * fails. `false` gives no reason: the test is a normal test, if
+   * no group of it has the option.
    *
    * ```ts
    * test('parses a date with no year', { fails: 'issue #12' }, () => {

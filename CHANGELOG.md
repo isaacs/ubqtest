@@ -20,6 +20,20 @@
   whose result has no use, `ubq review` lists an assertion that
   moved into `passes`, and `ubq convert` writes a TODO at a `try`
   around an assertion.
+  `test(name, { fails: 'reason' }, fn)` is a test that must fail:
+  it passes only if an assertion fails or the test throws.
+  `ubq convert` changes `test.fails`, `test.failing`, and
+  Playwright `test.fail` to it. `any.string`, `any.number`,
+  `any.boolean`, `any.bigint`, and `any.symbol` also match a
+  boxed value, as `expect.any` does. `any.typeof('string')`
+  checks only `typeof`.
+
+- Setup and reports for CI. The `pretest` key runs a command
+  before the tests, and `posttest` after them. The `service` key
+  starts a command, such as a server, for the time of the run:
+  its first line on stdout is `UBQ_SERVICE_OUTPUT` of each test
+  process. `ubq show --junit` prints the JUnit XML of a run, and
+  the `junit` key writes it to a file after each run.
 
 ## 1.7
 

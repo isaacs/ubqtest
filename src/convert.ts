@@ -4344,7 +4344,9 @@ export const convertSource = (
         path,
         method === 'fixture'
           ? 'ubq has no form of t.fixture. testdir() makes files and folders. For a symbolic link, call symlinkSync of node:fs after testdir().'
-          : `ubq has no form of t.${method}. See: ubq guide convert.`,
+          : method === 'try'
+            ? 'ubq has no form of t.try. To try assertions and get true or false: passes(() => check(value)).'
+            : `ubq has no form of t.${method}. See: ubq guide convert.`,
       )
       return undefined
     }
