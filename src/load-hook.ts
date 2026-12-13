@@ -22,7 +22,7 @@ export interface Counting {
   data?(path: string): void
 }
 
-const FORMATS = new Set(['module', 'commonjs', 'module-typescript', 'commonjs-typescript'])
+const FORMATS = new Set(['module', 'commonjs', 'module-typescript', 'commonjs-typescript', 'typescript'])
 
 const deno = !!process.versions.deno
 /**
@@ -122,13 +122,17 @@ export const withCounters = <T extends Loaded>(
     // ubq: not measured: this module loads before the counters start
     return { ...result, source: ts ? js + NO_MAP : js }
   }
+  // The loader of `require` gives no format for a `.js` file, and
+  // `typescript` for a `.ts` file, when the package does not set
+  // the type. Node then finds the format from the source.
   // ubq: not measured: this module loads before the counters start
-  if (!FORMATS.has(result.format as string)) return result
+  if (result.format != null && !FORMATS.has(result.format)) return result
   const changed = counters.change(path, (result.source as { toString(): string } | undefined)?.toString())
   if (!changed) return result
   // The cache can have the source with no types. Node then does
-  // not load its code that removes types.
+  // not load its code that removes types. With `typescript`, Node
+  // must still find the format.
   // ubq: not measured: this module loads before the counters start
   const format = changed.format ?? (result.format === 'commonjs-typescript' ? 'commonjs' : 'module')
-  return { ...result, source: changed.source, ...(changed.js && { format }) }
+  return { ...result, source: changed.source, ...(changed.js && result.format !== 'typescript' && { format }) }
 }

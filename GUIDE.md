@@ -1226,11 +1226,13 @@ test('the command prints its version', () => {
 - It works for a child on Node, Bun, or Deno, and for the
   processes that the child starts. For Deno, the test process
   must be Node, and the test must start `deno run`, `deno test`,
-  or `deno serve` itself, not through a shell. A Deno child that
-  runs CommonJS code which requires an ES module package can fail
-  with `Cannot resolve module`: Deno has this fault with each load
-  hook (denoland/deno#37129). Turn off coverage for such a child,
-  as the last item of this list says. On Bun, the
+  or `deno serve` itself, not through a shell. ubq then adds the
+  module to the arguments of the child. A Deno child does not
+  load the module from `NODE_OPTIONS`. A Deno child that runs
+  CommonJS code which requires an ES module package can fail with
+  `Cannot resolve module`: Deno has this fault with each load hook
+  (denoland/deno#37129). Turn off coverage for such a child, as
+  the last item of this list says. On Bun, the
   `.cjs` and `.cts` files of a child have no coverage: Bun does
   not run CommonJS code that a plugin gives it.
 - Stop a server with `child.kill()` in `cleanup`, and wait for its
@@ -1240,7 +1242,11 @@ test('the command prints its version', () => {
 - ubq adds a module to `NODE_OPTIONS` and `BUN_OPTIONS` in the
   environment of the test process, so that each child loads it. A
   child with a new environment gets it too, if the runner is Node
-  or Bun.
+  or Bun. `NODE_OPTIONS` loads the module with `--require`, so
+  that a child with a require hook, such as `node -r tsx/cjs`,
+  runs its main module as CommonJS. The files that such a hook
+  loads have no coverage. With the module, a Node child
+  does not start in a folder whose `package.json` is not JSON.
 - An error stack that the child prints has the correct lines. The
   columns can be too large, because the code has counters.
 - If the module breaks a child, turn off coverage for that child:

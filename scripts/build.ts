@@ -102,6 +102,12 @@ const tsc = spawnSync(
 )
 if (tsc.status) process.exit(tsc.status ?? 1)
 
+// The CommonJS file that `NODE_OPTIONS` loads. It loads the bundle.
+writeFileSync(
+  new URL('child-preload.cjs', dist),
+  readFileSync(new URL('src/child-preload.cjs', root), 'utf8').replace("'./child-preload.ts'", "'./child-preload.js'"),
+)
+
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 const manifest = {
   name: pkg.name,

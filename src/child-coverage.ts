@@ -30,6 +30,13 @@ const ENV = 'UBQ_CHILD_COVERAGE'
 const OFF = '0'
 // The source is `.ts`, and the bundle is `.js`.
 const PRELOAD = new URL(import.meta.url.endsWith('.ts') ? './child-preload.ts' : './child-preload.js', import.meta.url)
+// The file that `NODE_OPTIONS` loads. With `--import` there, Node
+// loads the main module as an ES module, also when a require hook
+// such as `tsx/cjs` must load it. The path is in quotes, as it can
+// have a space, and has `/`: in quotes, Node reads `\` as an escape.
+const REQUIRE = fileURLToPath(new URL('./child-preload.cjs', import.meta.url))
+  .split(sep)
+  .join('/')
 
 type Scope = [root: string, dir: string]
 const scopes = (text = process.env[ENV]): Scope[] => {
@@ -65,7 +72,7 @@ const withPreload = (env: Env): void => {
   // ubq: not measured: a test process has NODE_OPTIONS
   if (!MODULE.test(env.NODE_OPTIONS ?? ''))
     // ubq: not measured: a test process has the preload in NODE_OPTIONS
-    env.NODE_OPTIONS = `${env.NODE_OPTIONS ? env.NODE_OPTIONS + ' ' : ''}--import ${PRELOAD.href}`
+    env.NODE_OPTIONS = `${env.NODE_OPTIONS ? env.NODE_OPTIONS + ' ' : ''}--require ${JSON.stringify(REQUIRE)}`
   // The options of Bun have no form for a path with a space, and
   // they read `\` as the start of an escape. With `--preload
   // <path>`, Bun reads the word after the options (`build`, for
@@ -77,9 +84,9 @@ const withPreload = (env: Env): void => {
     env.BUN_OPTIONS = `${env.BUN_OPTIONS ? env.BUN_OPTIONS + ' ' : ''}--preload=${path}`
 }
 /** The preload module of some copy of ubq, in the options of a runtime. */
-const MODULE = /[\\/]child-preload\.[jt]s\b/
+const MODULE = /[\\/]child-preload\.c?[jt]s\b/
 /** The option that loads the preload module, as `withPreload` writes it. */
-const OPTION = /\s*--(import |preload=)\S*[\\/]child-preload\.[jt]s\b/g
+const OPTION = /\s*--(require "[^"]*|preload=\S*)[\\/]child-preload\.c?[jt]s\b"?/g
 
 /**
  * Deno has no variable that loads a module before the program. It

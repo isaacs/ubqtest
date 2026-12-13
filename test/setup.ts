@@ -1,10 +1,20 @@
 // Fixture projects import `ubqtest` as a real project does: through
 // `node_modules`. This makes the link to the repository root.
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url))
 
@@ -88,11 +98,25 @@ export const project = (...extra: string[]) => {
   mkdirSync(join(dir, 'node_modules'))
   symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(dir, 'node_modules/ubqtest'), 'junction')
   const flip = join(dir, 'flip.txt')
+  // Node does not start with `--require` in NODE_OPTIONS in a folder
+  // whose package.json is not JSON. There the run loads the coverage
+  // module of this run with `--import`.
+  const options = (): string | undefined => {
+    try {
+      JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      return process.env.NODE_OPTIONS
+    } catch {
+      return process.env.NODE_OPTIONS?.replace(
+        /--require "([^"]*)\.cjs"/,
+        (_, path: string) => `--import ${pathToFileURL(path + (existsSync(path + '.ts') ? '.ts' : '.js')).href}`,
+      )
+    }
+  }
   const ubq = (...args: string[]) => {
     const r = spawnSync('node', [cli, ...args], {
       cwd: dir,
       encoding: 'utf8',
-      env: { ...process.env, CI: '', FLIP_FILE: flip },
+      env: { ...process.env, CI: '', FLIP_FILE: flip, NODE_OPTIONS: options() },
     })
     return {
       code: r.status,

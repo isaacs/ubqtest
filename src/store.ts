@@ -35,7 +35,7 @@ export const ubqVersion = (): string => {
 export const RUN_ENV = ['NODE_OPTIONS', 'NODE_ENV', 'TZ', 'LANG', 'LC_ALL', 'UBQ_COVERAGE_CHECK', 'UBQ_BROWSER']
 
 /** The option that ubq adds to `NODE_OPTIONS` for a test process. */
-const PRELOAD_OPTION = /(^|\s+)--import \S*[\\/]child-preload\.[jt]s\b/g
+const PRELOAD_OPTION = /(^|\s+)--require "[^"]*\/child-preload\.cjs"/g
 
 /**
  * The variables of `RUN_ENV` that are set in `env`. `NODE_OPTIONS`

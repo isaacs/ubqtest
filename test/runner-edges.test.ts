@@ -297,7 +297,7 @@ test('show and failures name the variables of the environment that changed since
 })
 
 test('the run record leaves out the preload that ubq adds for its test processes', () => {
-  const preload = '--import file:///work/node_modules/ubqtest/dist/child-preload.js'
+  const preload = '--require "/work/node_modules/ubqtest/dist/child-preload.cjs"'
   assert.deepEqual(runEnv({ NODE_OPTIONS: preload, TZ: 'UTC', HOME: '/home' }), { TZ: 'UTC' })
   assert.deepEqual(runEnv({ NODE_OPTIONS: `--max-old-space-size=100 ${preload}`, TZ: '' }), {
     NODE_OPTIONS: '--max-old-space-size=100',
