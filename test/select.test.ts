@@ -161,7 +161,7 @@ test('a wrong ubq key in package.json is an error that names the keys', () => {
   }
   assert.deepEqual(err({ testMatch: ['x'] }), [
     4,
-    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, env, skipTypecheck, coverage, dom\n',
+    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, env, skipTypecheck, coverage, dom, junit\n',
   ])
   assert.deepEqual(err({ include: 'test' }), [
     4,

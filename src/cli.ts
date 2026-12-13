@@ -65,6 +65,7 @@ const USAGE = `usage:
   ubq --baseline <commit> ...  run the selected tests, and show only the failures that a clean checkout of the git commit does not have
   ubq failures [run]         the failures of a run (default: the last run)
   ubq show <test id>         the last result of one test
+  ubq show --junit [run]     a run as JUnit XML, for CI tools that read test results (default: the last run)
   ubq history <test id>      the result of one test in each stored run
   ubq diff [run] [run]       the tests with a different status in two runs (default: the last run and the run before it)
   ubq slow [run]             the slowest tests of a run (default: the last run of all tests)
@@ -307,7 +308,10 @@ const main = async (args: string[]): Promise<number> => {
   if (command === 'review') return (await import('./review.ts')).reviewCommand(rest, out)
   if (!command || !QUERIES.includes(command)) return run(args)
   // A word that starts with `--` is not a file or a test.
-  const option = command === 'sql' ? undefined : rest.find(a => a.startsWith('--') && !/^--diff(=|$)/.test(a))
+  const option =
+    command === 'sql'
+      ? undefined
+      : rest.find(a => a.startsWith('--') && !/^--diff(=|$)/.test(a) && !(command === 'show' && a === '--junit'))
   if (option) throw new UsageError(`unknown option of ubq ${command}: ${option}`)
   if (!existsSync(join(projectRoot(), '.ubq', 'runs.db'))) throw new UsageError('no run. Run: ubq')
   const { db } = openStore()
@@ -363,6 +367,13 @@ const main = async (args: string[]): Promise<number> => {
     }
 
     case 'show': {
+      if (rest[0] === '--junit') {
+        const run = rest[1] ? +rest[1] : lastRun(db)
+        if (run === undefined || !runRow(db, run))
+          throw new UsageError(`run ${rest[1] ?? '(last)'} is not in the store`)
+        process.stdout.write((await import('./junit.ts')).junit(db, run))
+        return 0
+      }
       const id = rest.join(' ')
       if (!id) throw new UsageError('ubq show needs a test id')
       const t = lastResult(db, id)

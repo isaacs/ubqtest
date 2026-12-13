@@ -40,6 +40,8 @@ export interface Config {
   coverage?: 'full'
   /** The DOM of the test files, or of those that `include` names. */
   dom?: Dom
+  /** A file, from the project root, that gets the JUnit XML of each run. */
+  junit?: string
 }
 
 /** The `dom` key: the package that makes the DOM, the test files that get it, and the address of the page. */
@@ -129,6 +131,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     dom,
     'an object with "package" ("jsdom" or "happy-dom"), and "include" for the test files that get the DOM, and "url" for the address of the page, such as { "package": "jsdom", "include": ["src/**/*.test.tsx"] }',
   ],
+  junit: [v => typeof v === 'string' && !!v, 'a path from the project root, such as "results.xml"'],
 }
 
 let cached: Config | undefined

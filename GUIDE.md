@@ -750,6 +750,7 @@ commands read the store and run no test:
 ```
 ubq failures [run]        the failures of a run again (default: the last run)
 ubq show '<test id>'      the last result of a test, with its console output
+ubq show --junit [run]    a run as JUnit XML (default: the last run)
 ubq history '<test id>'   the result of a test in each stored run. Says if the test is flaky.
 ubq diff [run] [run]      the tests whose status differs in two runs
 ubq slow [run]            the slowest tests of the last run of all tests, or of a run
@@ -872,6 +873,19 @@ also adds a section to the summary of the step: the result line, a
 table of the failures, errors, and type errors (20 rows at most),
 with the place and the command that runs each again, and the notes
 of the run. The summary is on the page of the run, above the logs.
+
+For a CI tool that reads test results as JUnit XML,
+`ubq show --junit > results.xml` writes the last run in that form,
+and the `"junit": "results.xml"` key writes the file after each
+run. Each test file is a `testsuite`. Each test is a `testcase`,
+with the path of the file as its `classname`, and its groups and
+name as its `name`. A failed test, also one that timed out, has
+a `failure` with the place, the difference, and what the test
+left open. A file that did not load is a `testcase` with an
+`error`. A skipped test has `skipped` with the reason, also for a
+todo. The console output of a test is in `system-out` and
+`system-err`. The file has only the tests of the run: a run of one
+file gives a report of one file.
 
 In GitHub Actions, the list of `ubq review` can be a comment on
 each pull request.
@@ -1384,6 +1398,7 @@ Most projects need none. The keys of the `ubq` key of
 | `skipTypecheck` | `true` turns off the type check of each run. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
+| `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
 
 `env`: a value of the key is before a value of the shell.
 `NODE_OPTIONS` is different: ubq adds the value of the key to the

@@ -230,6 +230,11 @@ test('hangs: a promise that never settles, a timeout, a process that stays alive
     '  still open: Timeout',
     '  Timeout opened at hang.ts:18:32',
   ])
+  // In JUnit XML, a time-out is a failure.
+  assert.match(
+    ubq(['show', '--junit']).out.join('\n'),
+    /<failure message="the test did not end in 50 ms[^"]*" type="timeout">[^<]*\nstill open: Timeout\nTimeout opened at hang\.ts:18:32<\/failure>/,
+  )
 })
 
 test('the hangRerun switch turns the rerun off', () => {
