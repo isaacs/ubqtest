@@ -637,10 +637,24 @@ plain text, such as those of `it.each` and of a loop, are not
 compared. A note names the count of files with no test that
 review can compare.
 
-Review also does not compare a test that a function other than
-`test` makes, such as a function that calls `test`. For the
-changed test files, a note names the count of tests of their last
-run that the source does not show, at the base commit or now.
+Review also compares the tests of a wrapper function: a function
+at the top level of the test file, or one that it imports from a
+path, that calls `test` with a name and a function from its own
+arguments.
+The name of the test is the name in the call of the wrapper, with
+the text that the wrapper adds to it, as in `` `${name} [esm]` ``
+or `name + ' [cjs]'`. A wrapper that calls `test` two times makes
+two tests. The assertions are those of the function argument that
+the wrapper gives to `test`, or that the function of its test
+calls. Review does not follow a function that the wrapper calls.
+At the base commit, the wrapper of a converted file can call the
+`test` of the old tool.
+
+Review does not compare a test that it cannot find this way, such
+as a test of a wrapper that makes the name at run time, or that
+takes its arguments as `...rest`. For the changed test files, a
+note names the count of tests of their last run that the source
+does not show, at the base commit or now.
 
 An item about assertions says if the test runs code that changed:
 `The test runs code that changed: src/math.ts:12`. An expected

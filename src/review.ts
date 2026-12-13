@@ -6,7 +6,7 @@
 // commit and now, and the coverage of the store.
 import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { isBuild, isHelper, UsageError } from './config.ts'
 import { convertSource } from './convert.ts'
 import { patternImports, restorePlan } from './convert-restore.ts'
@@ -40,6 +40,19 @@ interface Defined {
   shapes: string[]
   /** The source of the test function, for a test with a new name. */
   body: string
+}
+
+/**
+ * A call of `test` in a wrapper function: the indexes of the
+ * arguments of the wrapper that give the name and the function of
+ * the test, and the text that the wrapper adds to the name.
+ */
+interface Wrapped {
+  name: number
+  prefix: string
+  suffix: string
+  fn: number
+  options?: number
 }
 
 const git = (...args: string[]): { ok: boolean; out: string } => {
@@ -98,11 +111,13 @@ const OLD_ROLES: Record<string, string> = {
 /**
  * The tests of the file. With `old`, the tests and assertions of a
  * test file of a different tool: each `expect(value)` call is one
- * assertion.
+ * assertion. `load` gives the text of a module that the file
+ * imports, to find its wrapper functions.
  */
 const parsed = (
   file: string,
   source: string,
+  load: (path: string) => string | undefined,
   old = false,
 ): { tests: Map<string, Defined>; comments: string[]; constant: { line: number; text: string }[] } => {
   const out = new Map<string, Defined>()
@@ -118,25 +133,100 @@ const parsed = (
   }
   const text = (node: Node): string => source.slice(node.start, node.end)
   const lineOf = (offset: number): number => source.slice(0, offset).split('\n').length
-  // The local names of the imports from 'ubqtest'.
-  const roles = new Map<string, string>()
-  for (const node of children(tree))
-    if (node.type === 'ImportDeclaration' && (old || (node.source as Node & { value: string }).value === 'ubqtest'))
-      for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[])
-        if (spec.imported) roles.set(spec.local.name, old ? OLD_ROLES[spec.imported.name]! : spec.imported.name)
-  const role = (node: Node): string | undefined =>
-    node.type !== 'Identifier'
-      ? undefined
-      : roles.has(node.name as string)
-        ? roles.get(node.name as string)
-        : old
-          ? OLD_ROLES[node.name as string]
-          : undefined
+  /** The role of a name in a module: from its imports from 'ubqtest', or of a different tool. */
+  const rolesOf = (root: Node): ((node: Node) => string | undefined) => {
+    const roles = new Map<string, string>()
+    for (const node of children(root))
+      if (node.type === 'ImportDeclaration' && (old || (node.source as Node & { value: string }).value === 'ubqtest'))
+        for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[])
+          if (spec.imported) roles.set(spec.local.name, old ? OLD_ROLES[spec.imported.name]! : spec.imported.name)
+    return node =>
+      node.type !== 'Identifier'
+        ? undefined
+        : roles.has(node.name as string)
+          ? roles.get(node.name as string)
+          : old
+            ? OLD_ROLES[node.name as string]
+            : undefined
+  }
+  const role = rolesOf(tree)
   const nameOf = (node: Node | undefined): string | undefined => {
     if (node?.type === 'Literal' && typeof node.value === 'string') return node.value
     const quasis = node?.quasis as (Node & { value: { cooked: string } })[] | undefined
     if (node?.type === 'TemplateLiteral' && quasis?.length === 1) return quasis[0]!.value.cooked
     return undefined
+  }
+  /**
+   * The functions of a module that call `test` with a name and a
+   * function from their own arguments, by name. Not the functions
+   * that they call.
+   */
+  const wrappersOf = (root: Node): Map<string, Wrapped[]> => {
+    const roleIn = rolesOf(root)
+    const found = new Map<string, Wrapped[]>()
+    for (let node of children(root)) {
+      if (node.type === 'ExportNamedDeclaration' && node.declaration) node = node.declaration as Node
+      const pairs: [Node, Node | undefined][] =
+        node.type === 'FunctionDeclaration'
+          ? [[node.id as Node, node]]
+          : node.type === 'VariableDeclaration'
+            ? (node.declarations as Node[]).map(d => [d.id as Node, d.init as Node | undefined])
+            : []
+      for (const [id, fn] of pairs) {
+        if (!fn || !/Function/.test(fn.type)) continue
+        const params = (fn.params as Node[]).map(p => p.name)
+        const at = (n: Node | undefined): number => (n?.type === 'Identifier' ? params.indexOf(n.name) : -1)
+        // The argument that gives the name, and the text around it.
+        const nameAt = (n: Node | undefined): [number, string, string] => {
+          const quasis = n?.quasis as (Node & { value: { cooked: string } })[] | undefined
+          if (n?.type === 'TemplateLiteral' && quasis!.length === 2)
+            return [at((n.expressions as Node[])[0]), quasis![0]!.value.cooked, quasis![1]!.value.cooked]
+          const suffix = n?.type === 'BinaryExpression' && n.operator === '+' ? nameOf(n.right as Node) : undefined
+          if (suffix !== undefined) return [at(n!.left as Node), '', suffix]
+          return [at(n), '', '']
+        }
+        // The argument that the function of the test calls.
+        const called = (n: Node): number => {
+          if (n.type === 'CallExpression' && at(n.callee as Node) >= 0) return at(n.callee as Node)
+          let i = -1
+          children(n).some(c => (i = called(c)) >= 0)
+          return i
+        }
+        const calls: Wrapped[] = []
+        const find = (n: Node): void => {
+          if (n.type === 'CallExpression' && roleIn(n.callee as Node) === 'test') {
+            const args = n.arguments as Node[]
+            const [name, prefix, suffix] = nameAt(args[0])
+            const last = args.at(-1)!
+            const fnAt = args.length < 2 ? -1 : at(last) >= 0 ? at(last) : called(last)
+            const options = args.length > 2 ? at(args[1]) : -1
+            if (name >= 0 && fnAt >= 0) calls.push({ name, prefix, suffix, fn: fnAt, ...(options >= 0 && { options }) })
+            return
+          }
+          for (const c of children(n)) find(c)
+        }
+        find(fn.body as Node)
+        if (calls.length) found.set(id.name as string, calls)
+      }
+    }
+    return found
+  }
+  // The wrappers of the file, and those that it imports from a path.
+  const wrappers = wrappersOf(tree)
+  for (const node of children(tree)) {
+    const from = (node.source as (Node & { value: string }) | undefined)?.value
+    if (node.type !== 'ImportDeclaration' || !from!.startsWith('.')) continue
+    const path = posix.join(posix.dirname(file), from!)
+    const ext = ['', '.ts', '.js'].find(e => load(path + e) !== undefined)
+    if (ext === undefined) continue
+    let found: Map<string, Wrapped[]>
+    try {
+      found = wrappersOf(parse(load(path + ext)!, path))
+    } catch {
+      continue
+    }
+    for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[])
+      if (found.has(spec.imported?.name as string)) wrappers.set(spec.local.name, found.get(spec.imported!.name)!)
   }
   const skipOf = (options: Node | undefined): string | undefined => {
     if (options?.type !== 'ObjectExpression') return undefined
@@ -190,30 +280,47 @@ const parsed = (
       constant.push({ line: lineOf(node.start), text: oneLine(text(node)) })
     for (const child of children(node)) constants(child)
   }
+  const define = (id: string, call: Node, fn: Node, skip: string | undefined): void => {
+    const asserts = assertsIn(fn, [])
+    out.set(id, {
+      line: lineOf(call.start),
+      ...(skip && { skip }),
+      asserts: asserts.map(one => oneLine(text(one))),
+      shapes: asserts.map(shapeOf),
+      body: oneLine(text(fn)),
+    })
+  }
   const visit = (node: Node, prefix: string, skip: string | undefined): void => {
     if (node.type === 'CallExpression') {
       const callee = node.callee as Node
+      const args = node.arguments as Node[]
+      // A call of a wrapper: a test for each call of `test` in it.
+      const wrapped = callee.type === 'Identifier' ? wrappers.get(callee.name as string) : undefined
+      if (wrapped) {
+        for (const w of wrapped) {
+          const name = nameOf(args[w.name])
+          if (name !== undefined && args[w.fn])
+            define(
+              `${prefix} > ${w.prefix}${name}${w.suffix}`,
+              node,
+              args[w.fn]!,
+              skipOf(w.options === undefined ? undefined : args[w.options]) ?? skip,
+            )
+        }
+        return
+      }
       // `it.skip`, `test.only`, `describe.concurrent` of a different tool.
       const modifier =
         old && callee.type === 'MemberExpression' && !callee.computed ? (callee.property as Node).name : undefined
       const kind = role(modifier ? (callee.object as Node) : callee)
       if (kind === 'test' || kind === 'describe') {
-        const args = node.arguments as Node[]
         const name = nameOf(args[0])
         const fn = args.at(-1)
         if (name === undefined || !fn || args.length < 2) return
         const own = (modifier === 'skip' ? 'skip' : undefined) ?? skipOf(args.length > 2 ? args[1] : undefined) ?? skip
         const id = `${prefix} > ${name}`
         if (kind === 'describe') return visit(fn, id, own)
-        const asserts = assertsIn(fn, [])
-        out.set(id, {
-          line: lineOf(node.start),
-          ...(own && { skip: own }),
-          asserts: asserts.map(one => oneLine(text(one))),
-          shapes: asserts.map(shapeOf),
-          body: oneLine(text(fn)),
-        })
-        return
+        return define(id, node, fn, own)
       }
     }
     for (const child of children(node)) visit(child, prefix, skip)
@@ -375,6 +482,25 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     if (!texts.has(path)) texts.set(path, atCommit(base, path))
     return texts.get(path)!
   }
+  /** Reads a module once: undefined if it is not a file. */
+  const reader = (read: (path: string) => string | undefined): ((path: string) => string | undefined) => {
+    const cache = new Map<string, string | undefined>()
+    return path => {
+      if (!cache.has(path)) cache.set(path, read(path))
+      return cache.get(path)
+    }
+  }
+  const fromBase = reader(path => {
+    const r = git('cat-file', 'blob', `${base}:./${path}`)
+    return r.ok ? r.out : undefined
+  })
+  const fromNow = reader(path => {
+    try {
+      return now(path)
+    } catch {
+      return undefined
+    }
+  })
   /** The plans of `ubq convert` for the code files of the diff, as they were at the base. */
   let plans: { drop: Map<string, Set<number>>; patterned: Map<string, Set<string>> } | undefined
   /**
@@ -406,7 +532,7 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
         tools.length === 1 ? tools[0] : undefined,
         plans.patterned.get(full),
       )
-      if (result) return parsed(path, result.code, true).tests
+      if (result) return parsed(path, result.code, fromBase, true).tests
     } catch {
       // The command cannot read the file.
     }
@@ -459,8 +585,8 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     }
 
     if (!CODE.test(name)) continue
-    const then = before === undefined ? undefined : parsed(before, textBefore!)
-    const is = after === undefined ? undefined : parsed(after, textNow!)
+    const then = before === undefined ? undefined : parsed(before, textBefore!, fromBase)
+    const is = after === undefined ? undefined : parsed(after, textNow!, fromNow)
     // A test that a different function makes, or with a name that is
     // not plain text: the source at the base and now does not show it.
     const unseen = (ran.get(name) ?? []).filter(
@@ -490,12 +616,12 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     // cannot convert the file, the assertions are compared by
     // count: the forms differ.
     if (then && !then.tests.size && is?.tests.size) {
-      const tool = parsed(before!, textBefore!, true).tests
+      const tool = parsed(before!, textBefore!, fromBase, true).tests
       const exact = made(before!, textBefore!)
       const source = exact.size ? exact : tool
       // An `expect` call that the command left is an assertion in
       // the two texts.
-      const current = exact.size ? parsed(after!, textNow!, true).tests : is.tests
+      const current = exact.size ? parsed(after!, textNow!, fromNow, true).tests : is.tests
       if (!source.size) converted++
       const ids = new Set([...source.keys()].map(oldId => after + oldId.slice(before!.length)))
       const added = [...current].filter(([id]) => !ids.has(id))
