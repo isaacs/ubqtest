@@ -44,6 +44,14 @@ test('doctor states the fix for each problem of the setup', () => {
     doctor().lines[2]!,
     /^FIX  4 files have tests, and "ubq" with no arguments does not run them: mock\.ts, pass\.ts, snap\.ts, sometimes\.ts\. Give each one/,
   )
+  // The tests of a file that a test file imports run.
+  writeFileSync(join(p.dir, 'helper.test.ts'), "import './pass.ts'\nimport './snap.ts'\n")
+  p.configure({ include: ['empty.ts', 'fail.ts', 'fix.ts', 'flip.ts', 'leak.ts', 'load-error.ts', 'helper.test.ts'] })
+  assert.match(
+    doctor().lines[2]!,
+    /^FIX  2 files have tests, and "ubq" with no arguments does not run them: mock\.ts, sometimes\.ts\. Give each one/,
+  )
+  rmSync(join(p.dir, 'helper.test.ts'))
 
   p.configure({ include: ['*.ts'], retries: 2 })
   assert.equal(

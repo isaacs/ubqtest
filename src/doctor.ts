@@ -220,13 +220,42 @@ export const doctor = (out: (text: string) => void): number => {
   const code = globSync('**/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}', { cwd: root, exclude: skip })
     .map(file => file.split('\\').join('/'))
     .filter(file => !ignored(file))
+  // The test files, and the files that they import, by the text of
+  // each import with a relative path.
+  let loadedFiles: Set<string> | undefined
+  const imported = (): Set<string> => {
+    if (loadedFiles) return loadedFiles
+    loadedFiles = new Set(tests)
+    for (const file of loadedFiles) {
+      let text = ''
+      try {
+        text = readFileSync(join(root, file), 'utf8')
+      } catch {
+        // ubq: not measured: the list has only files that exist
+      }
+      for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])(\.{1,2}\/[^'"]*)\1/g)) {
+        const path = relative(root, resolve(root, dirname(file), m[2]!))
+          .split('\\')
+          .join('/')
+        const base = path.replace(/\.[cm]?js$/, '')
+        const found = [
+          path,
+          ...['.ts', '.tsx', '.mts', '.cts', '/index.ts'].flatMap(end => [base + end, path + end]),
+        ].find(name => code.includes(name))
+        if (found) loadedFiles.add(found)
+      }
+    }
+    return loadedFiles
+  }
   // Files that look like test files, and that `ubq` does not run.
+  // The tests of a file that a test file imports run.
   const stray = code
     .filter(file => {
       if (tests.includes(file)) return false
       const source = readFileSync(join(root, file), 'utf8')
       return /^import .* from ['"]ubqtest['"]/m.test(source) && /^\s*test\(/m.test(source)
     })
+    .filter(file => !imported().has(file))
     .sort()
   if (stray.length) {
     const more = stray.length > 5 ? `, and ${stray.length - 5} more` : ''
@@ -320,39 +349,16 @@ export const doctor = (out: (text: string) => void): number => {
           return false
         }
       })
-  // The files that the tests import, by the text of each import
-  // with a relative path. A question about a file that no test
-  // loads is not necessary.
-  const loaded = new Set(tests)
-  if (hard.length || jsx.length || forBun.length)
-    for (const file of loaded) {
-      let text = ''
-      try {
-        text = readFileSync(join(root, file), 'utf8')
-      } catch {
-        // ubq: not measured: the list has only files that exist
-      }
-      for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])(\.{1,2}\/[^'"]*)\1/g)) {
-        const path = relative(root, resolve(root, dirname(file), m[2]!))
-          .split('\\')
-          .join('/')
-        const base = path.replace(/\.[cm]?js$/, '')
-        const found = [
-          path,
-          ...['.ts', '.tsx', '.mts', '.cts', '/index.ts'].flatMap(end => [base + end, path + end]),
-        ].find(name => code.includes(name))
-        if (found) loaded.add(found)
-      }
-    }
-  hard.push(...jsx.filter(file => loaded.has(file)).sort())
-  const reached = hard.filter(file => loaded.has(file))
+  // A question about a file that no test loads is not necessary.
+  hard.push(...jsx.filter(file => imported().has(file)).sort())
+  const reached = hard.filter(file => imported().has(file))
   const some = (files: string[]): string =>
     `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`
   const which =
     reached.length && reached.length < hard.length
       ? ` The tests import ${reached.length} of them: ${some(reached)}. No test imports the others now.`
       : ''
-  const bunReached = forBun.filter(file => loaded.has(file))
+  const bunReached = forBun.filter(file => imported().has(file))
   const bunCode = counted`${forBun.length} file|files uses|use the Bun global or a bun: module: ${some(forBun)}.`
   if (bunReached.length)
     fix(
