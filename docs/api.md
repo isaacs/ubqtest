@@ -72,7 +72,7 @@ the order of the alphabet.
     - [`TestContext.signal`](#testcontext-signal), [`TestContext.skip`](#testcontext-skip)
   - [`TestFn`](#testfn)
   - [`TestOptions`](#testoptions)
-    - [`TestOptions.skip`](#testoptions-skip), [`TestOptions.timeout`](#testoptions-timeout)
+    - [`TestOptions.fails`](#testoptions-fails), [`TestOptions.skip`](#testoptions-skip), [`TestOptions.timeout`](#testoptions-timeout)
 - [Types of the signatures](#types-of-the-signatures)
   - [`AnyFn`](#anyfn)
   - [`Arr`](#arr)
@@ -1212,6 +1212,23 @@ type TestFn = (ctx: TestContext) => void | Promise<void>;
 
 The options of `test` and of `describe`. A group gives its options to
 its tests.
+
+#### `TestOptions.fails`
+
+The reason that the test must fail. The test passes only if an
+assertion in it fails, or its function throws. A time limit, or
+no assertion, is not such a failure. If the test passes, it
+fails. `false` makes it a normal test.
+
+```ts
+test('parses a date with no year', { fails: 'issue #12' }, () => {
+  assert.equal(parse('May 4').month, 5)
+})
+```
+
+```ts
+fails?: string | false;
+```
 
 #### `TestOptions.skip`
 

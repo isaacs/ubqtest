@@ -365,6 +365,8 @@ const TODO = {
     'ubq has no test.describe.configure. The tests of a file run one at a time, in their order. A time limit and a skip are options of describe(): describe(name, { timeout: ms }, fn). ubq has no retries.',
   skipIn:
     "This call skips the test while it runs. Use the option of test(): test(name, { skip: condition && 'the reason' }, fn).",
+  failIn:
+    "ubq cannot mark a test as one that must fail while it runs. Use the option of test(): test(name, { fails: condition && 'the reason' }, fn).",
   launch:
     "ubq starts the browser, and closes the page when the test ends: const page = await browser(), from 'ubqtest/browser'. Remove the launch, the new page, and the close.",
   subtests:
@@ -398,6 +400,7 @@ const TODO = {
   passed:
     'ubq has no test object to pass to a function. Remove this argument, and the parameter of the function. The function imports assert from ubqtest.',
   skip: "Give the reason: { skip: 'the reason' }.",
+  fails: "Give the reason: { fails: 'the reason' }.",
   context: 'ubq has no test object. Use the functions of ubqtest in place of the parameter of this test function.',
   done: 'ubq has no done callback. Make the test function async, and await a promise.',
   mock: "Use mockImport: const { f } = await mockImport(() => import('<the module under test>'), [[() => import('<the dependency>'), { fn: spy(impl) }]]). The mock gives only the exports to replace: each other export is the real one. For a mock that each test needs, call it one time at the top level of the file, with the mock object in a const: spyOn(mock, 'fn', impl) then changes it for one test. The paths are from this test file. The mock replaces the dependency in each project module of the new instance, not in a package of node_modules: if only a package imports the dependency, see \"A dependency of a dependency\" in ubq guide mock.",
@@ -2709,7 +2712,7 @@ export const convertSource = (
         if (key === 'todo') todo(path, TODO.skip)
         // tap has options that ubq does not have: bail, jobs, buffered.
         if (fromTap && key && !/^(skip|only|todo|timeout)$/.test(key))
-          todo(path, `ubq has the options skip and timeout. Remove "${key}" from the options of this test.`)
+          todo(path, `ubq has the options skip, fails, and timeout. Remove "${key}" from the options of this test.`)
       }
     used.add(name)
     if (text(callee) !== name) changes++
@@ -3180,7 +3183,9 @@ export const convertSource = (
                   ? TODO.testTimeout
                   : (method === 'skip' || method === 'fixme') && !name
                     ? TODO.skipIn
-                    : undefined
+                    : method === 'fail' && !name
+                      ? TODO.failIn
+                      : undefined
       if (hint) {
         todo(path, hint)
         return undefined
@@ -3197,13 +3202,21 @@ export const convertSource = (
         owner === 'test' &&
         fn &&
         (fn.params as Node[]).length &&
-        /^(skip|fixme|only)$/.test(method)
+        /^(skip|fixme|fail|only)$/.test(method)
       )
         pageFixtures(node, fn, path)
       if ((method === 'skip' || (method === 'fixme' && framework === 'playwright')) && args[0]) {
         replace(callee.start, callee.end, base)
         edits.push({ start: args[0].end, end: args[0].end, text: ", { skip: 'TODO(ubq): the reason' }" })
         todo(path, TODO.skip)
+      } else if (
+        base === 'test' &&
+        (method === 'fails' || method === 'failing' || (method === 'fail' && framework === 'playwright')) &&
+        args[0]
+      ) {
+        replace(callee.start, callee.end, base)
+        edits.push({ start: args[0].end, end: args[0].end, text: ", { fails: 'TODO(ubq): the reason' }" })
+        todo(path, TODO.fails)
       } else if (method === 'only') {
         replace(callee.start, callee.end, base)
         todo(path, TODO.only)

@@ -210,10 +210,10 @@ test that would pass for the wrong reason.
 
 ```ts
 test(name, fn)
-test(name, { skip?: string | false, timeout?: number }, fn)
+test(name, { skip?: string | false, fails?: string | false, timeout?: number }, fn)
 // fn gets { signal, skip }. skip('reason') ends the test as skipped, for a condition that the test knows only while it runs.
 describe(name, fn)                 // a name prefix for its tests. fn is sync: an async fn throws a TypeError.
-describe(name, { skip?, timeout? }, fn)
+describe(name, { skip?, fails?, timeout? }, fn)
 beforeEach(fn)   afterEach(fn)     // before and after each test of the file, or of the describe that calls it. fn gets { signal, skip }
 beforeAll(fn)    afterAll(fn)      // one time: before the first test and after the last test of the file, or of the describe
 beforeAll({ timeout: 60_000 }, fn) // a time limit for this hook. The same for afterAll
@@ -339,6 +339,14 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   For a condition that the test knows only while it runs, the
   test function gets `skip`: `test('x', async ({ skip }) => { if
   (!(await ready())) skip('the service is not there') ... })`.
+- `fails` is the reason that the test must fail, as text:
+  `{ fails: 'issue #12' }`. The test passes only if an assertion
+  in it fails (also if code catches its error), or if its
+  function throws or rejects. An error that nothing caught, while
+  the test runs, also counts. A time limit, no assertion, a
+  failed `beforeEach` hook, and a failure in `passes(fn)` do not
+  count. If the test does not fail, it fails, with the reason. A
+  condition: `{ fails: onBun && 'a bug of Bun' }`.
 - An assertion outside a test is a function that throws if its
   check fails: at the top level of a file, or in a `cleanup()` of
   the file. A failure there is an `ERROR` block of the file, with
@@ -489,6 +497,7 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 | `before`, `after` of `node:test` and mocha | `beforeAll`, `afterAll` |
 | `test.only`, `describe.only` | `ubq <file>:<line>` or `ubq '<test id>'` |
 | `test.skip`, `test.todo`, `skipIf` | `test(name, { skip: 'reason' }, fn)` |
+| `test.fails`, `test.failing` | `test(name, { fails: 'reason' }, fn)` |
 | `test.each` | a `for` loop around `test()` |
 | `retry` | none. `ubq --repeat <n>` counts the failures of a flaky test. |
 | `vi.mock`, `jest.mock` | `mockImport` |
