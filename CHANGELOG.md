@@ -1,71 +1,29 @@
 # Change Log
 
-- Fixes from a trial conversion of sentry-javascript. Child
-  processes: `bun build` and `bun run` work, `wrangler dev`
-  keeps serving, and a Bun `.cjs` file runs (with no coverage).
-  A failure shows the `cause` chain of its error, and the rerun
-  line of a test that a wrapper makes names the test file.
-  `ubq convert` guesses the tool, keeps names, and lists in
-  `mockImport` only what reaches a mock. `ubq review`, `ubq
-  check`, `ubq doctor`, and the `since` line give fewer false
-  notes, and review says how many tests it did not compare.
-  To turn off coverage for one child that the module of ubq
-  breaks, a test sets `UBQ_CHILD_COVERAGE` to `0` in the
-  environment of that child.
+- Fixes from a trial conversion of sentry-javascript, in child
+  processes, failure output, `ubq convert`, `ubq review`, and
+  `ubq doctor`. A test can set `UBQ_CHILD_COVERAGE=0` to turn off
+  coverage in one child process. See "Tests that start a process"
+  in GUIDE.md.
 
-- `passes(fn)` tries assertions: it returns true or false, and a
-  failed assertion in `fn` does not fail the test. A failed
-  assertion still fails the test when other code catches it, and
-  the docs now say so. `ubq doctor` names a call of `passes`
-  whose result has no use, `ubq review` lists an assertion that
-  moved into `passes`, and `ubq convert` writes a TODO at a `try`
-  around an assertion.
-  `test(name, { fails: 'reason' }, fn)` is a test that must fail:
-  it passes only if an assertion fails or the test throws.
-  `ubq convert` changes `test.fails`, `test.failing`, and
-  Playwright `test.fail` to it. `any.string`, `any.number`,
-  `any.boolean`, `any.bigint`, and `any.symbol` also match a
-  boxed value, as `expect.any` does. `any.typeof('string')`
-  checks only `typeof`.
-  `assert.wasCalledTimes(spy, n)` and `assert.wasCalledWith(spy,
-  [args])` check the calls of a spy. A failure shows the arguments
-  of each call, or the differences from the nearest call. For a spy
-  with no calls, it has a hint: the code under test can use a
-  different instance of the module. In a pattern,
-  `any.deepEqual(value)` compares by the rules of `deepEqual`: a
-  function or a RegExp there is a value, not a test. `ubq convert`
-  writes the spy assertions for `toHaveBeenCalledTimes`,
-  `not.toHaveBeenCalled`, `toHaveBeenCalledWith`, and
-  `toHaveBeenCalledExactlyOnceWith`, with `any.deepEqual` around
-  each argument that can be a function or a RegExp.
+- New in the API: `passes(fn)` tries assertions and returns true
+  or false. The `fails` option marks a test that must fail.
+  `assert.wasCalledTimes` and `assert.wasCalledWith` check the
+  calls of a spy, with clear failure messages. `any.deepEqual`
+  compares a part of a pattern as a value. `ubq convert` writes
+  these forms. See "API" in GUIDE.md and "Assertions" in
+  docs/api-design.md.
 
-- Setup and reports for CI. The `pretest` key runs a command
-  before the tests, and `posttest` after them. The `service` key
-  starts a command, such as a server, for the time of the run:
-  its first line on stdout is `UBQ_SERVICE_OUTPUT` of each test
-  process. `ubq show --junit` prints the JUnit XML of a run, and
-  the `junit` key writes it to a file after each run.
-  `ubq --shard 1/4` runs a part of the test files, for a split
-  over CI jobs.
+- Setup and reports for CI: the `pretest`, `posttest`, `service`,
+  and `junit` keys, `ubq show --junit`, and `ubq --shard`. See
+  "CI" and "Commands before and after the tests" in GUIDE.md.
 
-- `mockImport` makes a new instance only of what a mock reaches.
-  A module under test, or a module in the list of loaders, that
-  imports no mock is the module that the test file has, so a spy
-  on it sees the calls of the code under test. For a new instance
-  of a module with no mock, give it an empty mock:
-  `[() => import('./a.ts'), {}]`. A mock with exports of a module
-  under test is an error. A child that starts with `node
-  -r tsx/cjs` runs as CommonJS: the coverage module loads with
-  `--require`. `ubq convert` follows a local module that
-  re-exports `test` to its tool, and `ubq review` compares the
-  tests that a wrapper function makes.
-  After it converts TypeScript files, `ubq convert` runs the type
-  check and adds a cast, with a TODO, at each spy or stub form that
-  it wrote and that has a type error. `vi.fn() as unknown as
-  typeof fetch` becomes `spy<typeof fetch>()`, and `test.fails` as
-  a value gets a TODO with the `fails` option. The mock object of
-  `mockImport` can leave out keys at any depth. The type
-  parameters of `mockImport` changed: the first is now the loader.
+- `mockImport` makes a new instance only of what a mock reaches,
+  so a spy on a module with no mock sees the calls of the code
+  under test. The type parameters of `mockImport` changed. See
+  "Mocks" in GUIDE.md. `ubq convert` runs the type check after
+  it converts TypeScript files and adds a cast where a spy form
+  has a type error. See "The type check" in CONVERT.md.
 
 ## 1.7
 
