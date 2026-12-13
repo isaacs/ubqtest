@@ -76,6 +76,10 @@ For a Cloudflare Worker, the guide has "Tests of a Cloudflare
 Worker": the `workers` key of the configuration makes test files
 run in workerd, with the bindings of the wrangler config.
 
+For a database or a server that all test files use, the guide has
+"Commands before and after the tests": the `pretest`, `service`,
+and `posttest` keys of the configuration (`npx ubq guide service`).
+
 ## To convert a project
 
 1. `npx ubq guide convert`. Do its steps in order.

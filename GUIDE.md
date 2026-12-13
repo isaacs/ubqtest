@@ -652,6 +652,7 @@ whole guide.
 | `ubq guide browser` | Tests in a browser | code that runs in a browser |
 | `ubq guide runtimes` | Code for more than one runtime or system | code that runs only on Bun, Deno, or one system |
 | `ubq guide processes` | Tests that start a process | a test that starts a command or a server |
+| `ubq guide service` | Commands before and after the tests | a database or a server for all test files, Docker, `globalSetup` |
 | `ubq guide workers` | Tests of a Cloudflare Worker | a project with a wrangler config |
 | `ubq guide server` | Faster runs | many short runs |
 | `ubq guide editors` | Editors | Neovim, VS Code, a language server |
@@ -1193,6 +1194,61 @@ test('the command prints its version', () => {
   spawnSync('wrangler', ['dev'], { env: { ...process.env, UBQ_CHILD_COVERAGE: '0' } })
   ```
 
+## Commands before and after the tests
+
+Three keys of the configuration run commands for each run. Each
+command runs in a shell, in the project root.
+
+```json
+"ubq": {
+  "pretest": "docker compose up -d --wait",
+  "service": "node test/server.ts",
+  "posttest": "docker compose down"
+}
+```
+
+- `pretest` runs to its end before the tests start. If it fails,
+  no test runs: the run shows its output, and the exit code is 4.
+- `service` starts after `pretest`, and runs while the tests run.
+  It is ready when it writes its first line to stdout. Write one
+  line, such as a URL or JSON. Each test process gets that line,
+  with no newline, in `UBQ_SERVICE_OUTPUT`. If the service writes
+  no line in 30 seconds, or ends before it writes one, no test
+  runs: the run shows its output, and the exit code is 4.
+- If the service ends before the tests end, the run shows a
+  warning with its stdout and stderr.
+- When the tests end, ubq stops the service: SIGHUP, then SIGTERM
+  after 1.5 seconds, then SIGKILL after 1.5 more seconds. The
+  signals go to the service and to the processes that it started.
+  On Windows, ubq stops the service and its processes with no
+  signal.
+- `posttest` runs after the service stops, also if a test or
+  `pretest` failed. If it fails, the run shows its output, and the
+  exit code is 4.
+
+```ts
+import { assert, test } from 'ubqtest'
+
+const { url } = JSON.parse(process.env.UBQ_SERVICE_OUTPUT!) as { url: string }
+
+test('the server answers', async () => {
+  assert.equal((await fetch(url)).status, 200)
+})
+```
+
+- The keys apply to each run of tests: all tests, some files,
+  `--failed`, `--changed`, and one file. A run with no test to run
+  does not run them. With `--repeat`, they run one time for all
+  repeats. `ubq mutate` does not run them.
+- With `ubq server`, each run starts its own service. The service
+  does not stay between runs, so it has the code of the run.
+- In a monorepo, each workspace runs the keys of its own
+  `package.json`. The keys of the root do not apply to the
+  workspaces. The workspaces run at the same time: two services
+  must not use the same port.
+- `ubq --baseline` runs the keys of the commit in its checkout,
+  before the service of the run starts.
+
 ## Tests of a Cloudflare Worker
 
 The test file runs in workerd, the runtime of Workers, with the
@@ -1368,6 +1424,7 @@ Most projects need none. The keys of the `ubq` key of
 | `browser` | `ubq guide browser`. |
 | `parallel` | `false` runs the test files one at a time: for test files that share one server or one database. |
 | `baseline` | A command that `ubq --baseline` runs in its checkout before the tests, such as `"npm run build"`. |
+| `pretest`, `service`, `posttest` | Commands before, while, and after the tests run: `ubq guide service`. |
 | `workers` | `ubq guide workers`. |
 | `define` | Global values that the source reads, as the `define` of vite gives them: `"define": { "__DEBUG__": true }`. |
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |

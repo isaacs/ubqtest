@@ -273,12 +273,12 @@ const tellGuard = (line: string): void => {
   if (TRACE) appendFileSync(TRACE, `send ${line}\n`)
   guard.stdin!.write(`${line}\n`)
 }
-const addGroup = (pid: number): void => {
+export const addGroup = (pid: number): void => {
   groups.add(pid)
   tellGuard(`+${pid}`)
 }
 
-const killGroup = (pid: number): void => {
+export const killGroup = (pid: number): void => {
   const live = groups.delete(pid)
   if (live) tellGuard(`-${pid}`)
   try {
@@ -937,8 +937,24 @@ const runWorkspaces = async (folders: string[], args: string[]): Promise<number>
   return failed.length ? 1 : ran ? 0 : 2
 }
 
-/** Runs test files. Returns the exit code of the run. */
+/**
+ * Runs test files. Returns the exit code of the run. The service
+ * stops and the `posttest` command runs also after a failure.
+ */
 export const run = async (args: string[]): Promise<number> => {
+  const ends: (() => unknown)[] = []
+  let code: number
+  try {
+    code = await runTests(args, ends)
+  } finally {
+    // A step that gives false failed.
+    for (const end of ends.reverse()) if ((await end()) === false) code = 4
+  }
+  return code
+}
+
+/** Runs test files. `ends` gets each step for after the tests. */
+const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number> => {
   // A wrong configuration is an error of the command, before any
   // test process starts.
   config()
@@ -1064,6 +1080,12 @@ export const run = async (args: string[]): Promise<number> => {
   const problem = dom && domProblem(dom)
   if (problem) throw new UsageError(problem)
 
+  // The commands of the configuration, before and after the tests.
+  const { pretest, service, posttest } = config()
+  const setup = pretest || service || posttest ? await import('./service.ts') : undefined
+  if (posttest) ends.push(() => setup!.posttest(posttest))
+  if (pretest) setup!.pretest(pretest)
+
   // The server of the pages, for test files that use the browser.
   await startBrowserServer(
     files.map(f => f.file),
@@ -1083,7 +1105,10 @@ export const run = async (args: string[]): Promise<number> => {
     !baselineRef &&
     !workersConfig(files[0]!.file) &&
     !nodeOptions() &&
-    !conditionsEnv()
+    !conditionsEnv() &&
+    // The service and `posttest` must wait for the tests to end.
+    !service &&
+    !posttest
   // A project with no cache of source with counters: a new copy of
   // the project, or a job in CI. One process makes the cache, before
   // the test processes start.
@@ -1164,6 +1189,13 @@ export const run = async (args: string[]): Promise<number> => {
   let baseline: Baseline | undefined
   if (baselineRef)
     baseline = await runBaseline(baselineRef, rest.length || flags.length ? files.map(f => f.file) : undefined)
+
+  // The service starts after the baseline, which can start its own.
+  if (service) {
+    const { output, stop } = await setup!.startService(service)
+    ends.push(stop)
+    process.env.UBQ_SERVICE_OUTPUT = output
+  }
 
   const t0 = performance.now()
   const start: RunStart = {
