@@ -859,7 +859,9 @@ Things to check by hand:
   have goes into it: `({ a, key })`. If two rows give one name, the command
   adds the index: `row x (0)`. The types of the parameters go on
   the table: `as [number, string][]`. A parameter with no type
-  that the test does not read is `unknown` there. A row can have
+  that the test does not read is `unknown` there. The type
+  argument of `it.each<[Row, number]>` goes on the table in the
+  same way, if the parameters have no types. A row can have
   a matcher (`expect.any(URL)`): the name of its place is then a
   pattern, if the test uses the name in the expected value of
   `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`,
@@ -1095,7 +1097,8 @@ Things to check by hand:
 - **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes
   back when its test ends. ubq has no call that puts the method
   back before that. The command removes a hook that only
-  restores, and each call. A call that is not at the end of a
+  restores, and each call. If the spy has no other use, `const
+  s = vi.spyOn(...)` becomes `spyOn(...)`. A call that is not at the end of a
   test gets a TODO: if the code after it needs the real method,
   move that code to a new test. A helper of the project can give
   a restore function (`restore: () => spy.mockRestore()`), and a

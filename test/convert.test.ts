@@ -354,7 +354,7 @@ it('a', async () => {
   assert(r)
   assert.deepEqual(r.code.slice(2), [
     "test('a', async () => {",
-    "  const spy = spyOn(globalThis, 'fetch', async (input, init) => {",
+    "  spyOn(globalThis, 'fetch', async (input, init) => {",
     '    const req = new Request(input, init)',
     '    return new Response(`a',
     '    b`)',

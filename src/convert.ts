@@ -1618,7 +1618,15 @@ export const convertSource = (
           (row!.elements as (Node | null)[]).length === width &&
           (row!.elements as (Node | null)[]).every(value => value && value.type !== 'SpreadElement'),
       )
-    const cast = own
+    // `it.each<[Row, number]>(rows)`: the type of a row.
+    const [row, ...moreTypes] = (node.typeArguments as { params: Node[] } | undefined)?.params ?? []
+    const rowType =
+      row && !moreTypes.length && !typed.length
+        ? /^TS(TupleType|TypeReference|TypeLiteral|ArrayType|\w+Keyword)$/.test(row.type)
+          ? text(row)
+          : `(${text(row)})`
+        : undefined
+    const plainCast = own
       ? ''
       : !typed.length
         ? tuples
@@ -1633,6 +1641,7 @@ export const convertSource = (
                 ? `(${typeText(param)} | undefined)`
                 : typeText(param)
           }[]`
+    const cast = rowType ? ` as ${rowType}[]` : plainCast
     if (
       params.some(p => p.type !== 'Identifier' && p.type !== 'ObjectPattern') ||
       (mode === 'array' && params.some(p => !nameOf(p)))
@@ -3654,6 +3663,24 @@ export const convertSource = (
       }
       if (removeStatement(path)) {
         if (!(inHook(path) || lastInFunction(path))) todo(path, TODO.restored)
+        // `const s = vi.spyOn(o, 'f')` in a block with no other use
+        // of `s`: the statement keeps only the call.
+        const name = nameOf(object)
+        const count = (n: Node, parent?: Node): number =>
+          (nameOf(n) === name &&
+          !(parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) &&
+          !(parent?.type === 'Property' && parent.key === n && !parent.computed && !parent.shorthand)
+            ? 1
+            : 0) + children(n).reduce((sum, child) => sum + count(child, n), 0)
+        const block = name === undefined ? undefined : path.findLast(n => n.type === 'BlockStatement')
+        const line = (block?.body as Node[] | undefined)?.find(
+          n =>
+            n.type === 'VariableDeclaration' &&
+            (n.declarations as Node[]).length === 1 &&
+            nameOf((n.declarations as Node[])[0]!.id as Node) === name,
+        )
+        const init = (line?.declarations as Node[] | undefined)?.[0]!.init as Node | undefined
+        if (init?.type === 'CallExpression' && count(block!) === 2) replace(line!.start, init.start, '')
         return []
       }
       todo(path, TODO.restore)
