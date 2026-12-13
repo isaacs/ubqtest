@@ -2782,7 +2782,7 @@ export const convertSource = (
         path.some(
           n =>
             (FUNCTION.has(n.type) || n.type === 'FunctionDeclaration') &&
-            (n.params as Node[]).some(p => mentions(p, nameOf(node)!)),
+            (n.params as Node[]).some(p => declared(p).includes(nameOf(node)!)),
         )
       if (!called && !hidden) {
         const role = roleOf(node) as 'test' | 'describe'

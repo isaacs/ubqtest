@@ -3743,6 +3743,19 @@ test('a', () => {})
     '}',
     "test('a', () => {})",
   ])
+  // A rest parameter hides the name too: test[1] is not the test
+  // function as a value.
+  const rest = convert(`import { expect, test } from 'vitest'
+const f = (...test: number[]) => expect(test[1]).toBe(2)
+test('a', () => {})
+`)
+  assert.deepEqual(rest?.code, [
+    "import { assert, test } from 'ubqtest'",
+    '// TODO(ubq): The name test of this code hides the test of ubqtest. Give it',
+    '// a different name, in each place that uses it.',
+    'const f = (...test: number[]) => assert.equal(test[1], 2)',
+    "test('a', () => {})",
+  ])
 })
 
 test('the import of the old tool keeps the names that the code under a TODO uses', () => {
