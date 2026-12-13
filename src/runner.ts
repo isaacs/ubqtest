@@ -43,7 +43,7 @@ import { startBrowserServer } from './browser-server.ts'
 import { OWN_CONFIG, tsOptions } from './tsconfig.ts'
 import { typeCheck } from './typecheck.ts'
 import { compare, runBaseline, type Baseline } from './baseline.ts'
-import { headCommit } from './git.ts'
+import { headCommit, ignoredOf } from './git.ts'
 import { hangReruns } from './hang.ts'
 import { repeater } from './repeat.ts'
 import { shuffle } from './shuffle.ts'
@@ -405,9 +405,18 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
   const rowsOf = db.prepare('select tfile, test, ranges from coverage where file = ? and hash = ?')
   const update = db.prepare('update coverage set ranges = ?, hash = ? where tfile = ? and test = ? and file = ?')
   const drop = db.prepare('delete from coverage where tfile = ? and test = ? and file = ?')
+  const dropFile = db.prepare('delete from coverage where file = ? and hash = ?')
+  // A file that a test made and removed in a folder that git
+  // ignores, such as a temp folder, is not code of the project.
+  const gone = pairs.filter(p => p.hash && !hashNow(p.file)).map(p => p.file)
+  const temp = gone.length ? ignoredOf(projectRoot(), gone) : new Set<string>()
   db.exec('begin')
   for (const { file, hash } of pairs) {
     if (hashNow(file) === hash) continue
+    if (temp.has(file)) {
+      dropFile.run(file, hash)
+      continue
+    }
     const all = rowsOf.all(file, hash) as { tfile: string; test: string; ranges: string }[]
     const rows = all.filter(row => set.has(row.tfile))
     // No run of the tests runs again a file that a person ran by

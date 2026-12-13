@@ -59,6 +59,23 @@ export const gitIgnored = (root: string): ((file: string) => boolean) => {
   return file => files.has(file) || folders.some(folder => file.startsWith(folder))
 }
 
+/**
+ * The paths of `files` that git ignores, also a path that is gone.
+ * A path is relative to `root`, with `/`. With no git, none. This
+ * starts `git`.
+ */
+export const ignoredOf = (root: string, files: string[]): Set<string> => {
+  const { spawnSync } = process.getBuiltinModule('node:child_process')
+  const r = spawnSync('git', ['check-ignore', '-z', '--stdin'], {
+    cwd: root,
+    input: files.join('\0'),
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  })
+  // The status is 1 if git ignores none of them.
+  return new Set(r.status === 0 ? r.stdout.split('\0').filter(Boolean) : [])
+}
+
 /** The first and the last line of a group of lines. Both from 1. */
 export type Lines = [first: number, last: number]
 

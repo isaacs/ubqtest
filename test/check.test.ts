@@ -368,3 +368,35 @@ test('ubq check: a test file with no coverage runs again only if it changed', ()
   appendFileSync(p.file('test/math.test.ts'), '// more\n')
   assert.equal(p.ubq('check').last, 'fail: 1 test file to run again')
 })
+
+test('ubq check: a file that a child ran and that is gone is a change only if git does not ignore it', () => {
+  const p = setup()
+  appendFileSync(p.file('.gitignore'), 'tmp_*\n')
+  writeFileSync(p.file('lib/run.cjs'), "console.log('hi')\n")
+  writeFileSync(
+    p.file('test/child.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const root = join(import.meta.dirname, '..')
+test('runs copies', () => {
+  for (const dir of ['tmp_a', 'made']) {
+    mkdirSync(join(root, dir))
+    copyFileSync(join(root, 'lib/run.cjs'), join(root, dir, 'run.cjs'))
+    assert.equal(execFileSync(process.execPath, [join(root, dir, 'run.cjs')], { encoding: 'utf8' }), 'hi\\n')
+  }
+})
+`,
+  )
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'child')
+  assert.equal(p.ubq().code, 0)
+  rmSync(p.file('tmp_a'), { recursive: true })
+  let r = p.ubq('check')
+  assert.equal(r.code, 0, r.out)
+  rmSync(p.file('made'), { recursive: true })
+  r = p.ubq('check')
+  assert.equal(r.last, 'fail: 1 test file to run again')
+})
