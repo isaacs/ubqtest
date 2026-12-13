@@ -993,9 +993,9 @@ Things to check by hand:
   `await import('../src/cart')` becomes `await mockImport(() =>
   import('../src/cart'), [[() => import('../src/payment'),
   paymentMock]])`. Each such call gives a new instance of the
-  module. vitest gives the same instance to each import until
-  `vi.resetModules()`: if a test needs one instance in two
-  imports, load it one time and keep the result. An import of a
+  module if it imports a mock. vitest gives the same instance to
+  each import until `vi.resetModules()`: if a test needs one
+  instance in two imports, load it one time and keep the result. An import of a
   package stays. In a factory, `await import('../src/payment')`
   of the replaced module is the real module, as
   `importOriginal()` is.
@@ -1041,11 +1041,11 @@ Things to check by hand:
     the new instance imports, at each depth. It does not replace
     it in a package of `node_modules`: see "A dependency of a
     dependency" in `ubq guide`.
-  - Only the module under test, and the project modules that
-    import a mock, are new in the instance. Each other module is
-    the one that the test file imports: a class, a React context,
-    or a store is the same in the test and in the code under
-    test.
+  - Only the project modules that import a mock, directly or
+    through other project modules, are new in the instance. Each
+    other module, also a module under test, is the one that the
+    test file imports: a class, a React context, or a store is the
+    same in the test and in the code under test.
   - `vi.mocked(x)` only changes the type of `x`. Use the spy that
     you gave to the mock.
   - The spies of a mock at the top level keep their calls from
@@ -1224,10 +1224,11 @@ Things to check by hand:
   `await assert.eventually(() => list.length, 1)`. For the other
   forms, it writes a TODO.
 - **`vi.resetModules()` with a dynamic import.** `await
-  mockImport(() => import('../src/a.ts'), [])` gives a new
-  instance of the module. A module that it imports is new too
-  only if it is in the list: `[() => import('../src/config.ts'),
-  {}]`.
+  mockImport(() => import('../src/a.ts'), [[() =>
+  import('../src/a.ts'), {}]])` gives a new instance of the
+  module: the empty mock makes it new. A module that it imports
+  is new too only if it is in the list: `[() =>
+  import('../src/config.ts'), {}]`.
 - **`beforeEach` and the other hooks.** See "Hooks".
 - **Globals.** jest gives `describe`, `it`, and `expect` with no
   import. ubq has no globals. The command adds the import.

@@ -421,7 +421,7 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   of the file share.
 - A failed test keeps its `testdir` folder, and the failure block
   prints the path.
-- `mockImport` gives a new instance of the module under test.
+- `mockImport` gives the module under test with its mocks.
   The two loaders must have the form `() => import('...')`. A mock
   with a spy:
 
@@ -455,14 +455,16 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
     )
     ```
 
-  - **Which modules are new.** Each module under test, each mocked
-    project module, and each project module that imports a mock,
-    directly or through other project modules. Each other module
-    is the one that the test file has: its state, its classes
-    (`instanceof`), and its objects, such as a React context, are
-    the same in the test and in the code under test. For a new
-    instance of a module with no change to it, give an empty mock:
-    `[() => import('../src/config.ts'), {}]`.
+  - **Which modules are new.** Only what a mock reaches: each
+    mocked project module, and each project module that imports a
+    mock, directly or through other project modules. Each other
+    module, also a module under test, is the one that the test
+    file has: its state, its classes (`instanceof`), and its
+    objects, such as a React context, are the same in the test and
+    in the code under test. A spy on an object of such a module
+    sees the calls of the code under test. For a new instance of a
+    module with no change to it, also a module under test, give an
+    empty mock: `[() => import('../src/config.ts'), {}]`.
   - **A mock for each test of a file.** Call `mockImport` one
     time, at the top level of the file, with the mock object in a
     `const`. To change the mock for one test, use `spyOn` or

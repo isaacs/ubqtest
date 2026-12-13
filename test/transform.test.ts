@@ -195,8 +195,9 @@ test('the modules of an instance', async () => {
   // An export that the mock of a module of Node does not have is the real one.
   const { both } = await mockImport(() => import('../src/sep'), [[() => import('path'), { sep: '!' }]])
   assert.equal(both(), '!' + join('a', 'b'))
-  assert.equal((await mockImport(() => import('../src/five'), [])).default, 5)
-  await assert.rejects(mockImport(() => import('../src/lost'), []), /Cannot find module '\\.\\/nope'/)
+  // An empty mock of a module under test: a new instance of it.
+  assert.equal((await mockImport(() => import('../src/five'), [[() => import('../src/five'), {}]])).default, 5)
+  await assert.rejects(mockImport(() => import('../src/lost'), [[() => import('../src/lost'), {}]]), /Cannot find module '\\.\\/nope'/)
   // A module that loads after a mock, and is in no instance.
   assert.equal((await import('../src/late')).late, 1)
 })
@@ -330,7 +331,7 @@ test('the code runs', async () => {
   assert.equal(log.write('a'), 'info: a')
   assert.deepEqual(log.calls(), ['write'])
   // A new instance has its own state.
-  const again = await mockImport(() => import('../src/log.ts'), [])
+  const again = await mockImport(() => import('../src/log.ts'), [[() => import('../src/log.ts'), {}]])
   assert.deepEqual(new again.Log(level).calls(), [])
   assert.equal(typeof require, 'undefined')
 })

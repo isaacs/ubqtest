@@ -1,5 +1,5 @@
-// `mockImport`: a new instance of a module, with some of its
-// dependencies replaced.
+// `mockImport`: a module with some of its dependencies replaced,
+// in a new instance of what the mocks reach.
 import { readFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -10,7 +10,7 @@ import { current } from './state.ts'
 import { projectRoot, rel } from './project.ts'
 import { callSite } from './stack.ts'
 import { notInWorkerd } from './workerd.ts'
-import { builtin } from './load-hook.ts'
+import { builtin, isFile, names } from './load-hook.ts'
 
 // The part of the Bun API that this file uses.
 declare const Bun: {
@@ -30,6 +30,7 @@ declare const Bun: {
   }): void
 }
 const bun = !!process.versions.bun
+const deno = !!process.versions.deno
 
 /** A function that imports a module: `() => import('../src/a.ts')`. */
 type Loader<M> = () => Promise<M>
@@ -62,7 +63,7 @@ let registered = false
 const STUB = 'ubqstub:'
 const MOCK = 'ubqmock:'
 
-/** Project code gets a new instance for each mock. Packages and builtins do not. */
+/** Project code that a mock reaches gets a new instance. Packages and builtins do not. */
 /** The folder of this library. With a link to the package, it is not in `node_modules`. */
 const LIBRARY = new URL('.', import.meta.url).href
 const ownCode = (url: string): boolean =>
@@ -198,12 +199,12 @@ const fresh = new Map<string, Set<string>>()
 
 /**
  * Finds the modules that get a new instance in mock `id`: each
- * module under test, each mocked project module, and each project
- * module that imports a mock, directly or through other project
- * modules. Each other module is the one that the test file has: its
- * state, its classes, and its objects are the same in the test and
- * in the code under test. `resolve` gives the module of an import,
- * and `own` is true for a project module.
+ * mocked project module, and each project module that imports a
+ * mock, directly or through other project modules. Each other
+ * module, also a module under test, is the one that the test file
+ * has: its state, its classes, and its objects are the same in the
+ * test and in the code under test. `resolve` gives the module of an
+ * import, and `own` is true for a project module.
  */
 const plan = (
   id: string,
@@ -234,7 +235,6 @@ const plan = (
         set.add(importer)
         queue.push(importer)
       }
-  for (const subject of subjects) set.add(subject)
   // The real exports of a mocked module are those of a new instance.
   for (const key of mocks.keys()) set.add(key)
   fresh.set(id, set)
@@ -327,9 +327,11 @@ type Require = NodeJS.Require
  * does not give the resolve hook the URL of the instance for a
  * `require`, and it keeps one module for each file. So this
  * function gives the mock of a mocked dependency, and loads a new
- * module for each project file, one time for each instance.
+ * module for each project file, one time for each instance. A
+ * `require` of the file `self` gives its module in the instance,
+ * also if it has a mock.
  */
-const mockRequire = (id: string, real: Require): Require => {
+const mockRequire = (id: string, real: Require, self?: string): Require => {
   const mocks = table.get(id)!
   const made = instances.get(id) ?? instances.set(id, new Map()).get(id)!
   const busy = started.get(id) ?? started.set(id, new Set()).get(id)!
@@ -365,7 +367,7 @@ const mockRequire = (id: string, real: Require): Require => {
     }
     // A module of the runtime has a name, and not a path.
     const url = isAbsolute(file) ? pathToFileURL(file).href : file.startsWith('node:') ? file : `node:${file}`
-    const mock = mocks.get(url)
+    const mock = file === self ? undefined : mocks.get(url)
     const project = isAbsolute(file) && CODE.test(file) && ownCode(url)
     if (!mock) return project && fresh.get(id)!.has(url) ? instance(file) : real(name)
     used.get(id)?.add(url)
@@ -507,7 +509,7 @@ const register = (): void => {
       if (pending) {
         const { id, subjects } = pending
         pending = undefined
-        const find = (name: string, parentURL: string): string | undefined => {
+        const at = (name: string, parentURL: string): string | undefined => {
           try {
             return next(name, { ...context, parentURL }).url
           } catch {
@@ -515,8 +517,23 @@ const register = (): void => {
             return undefined
           }
         }
+        // Deno runs the other resolve hooks only at the first call of
+        // `next`. So this hook does the search of the hook of
+        // `counters-preload.ts`, for `./a` and `./a.js` of `./a.ts`.
+        const find = (name: string, parentURL: string): string | undefined => {
+          const url = at(name, parentURL)
+          // ubq: not measured: only Deno runs this search
+          if (!deno || !url || isFile(url) || !/^\.\.?(\/|$)/.test(name)) return url
+          // ubq: not measured: only Deno runs this search
+          for (const other of names(name)) {
+            const found = at(other, parentURL)
+            if (found && isFile(found)) return found
+          }
+          // ubq: not measured: only Deno runs this search
+          return url
+        }
         plan(id, subjects, find, ownCode)
-        return { ...result, url: `${result.url}?mock=${id}` }
+        return fresh.get(id)!.has(result.url) ? { ...result, url: `${result.url}?mock=${id}` } : result
       }
       const parent = context.parentURL
       const id = parent?.includes('?mock=') ? new URL(parent).searchParams.get('mock') : null
@@ -542,7 +559,7 @@ const register = (): void => {
           // regard to the query. This hook loads the module of the
           // instance, and gives a module with its exports.
           const file = fileURLToPath(url.slice(0, url.lastIndexOf('?')))
-          const exports = mockRequire(subject, nodeModule.createRequire(file))(file)
+          const exports = mockRequire(subject, nodeModule.createRequire(file), file)(file)
           table.get(subject)!.set(url, (Object(exports) === exports ? exports : { default: exports }) as never)
           return { format: 'module', source: facadeSource(subject, url), shortCircuit: true }
         }
@@ -607,12 +624,14 @@ const locate = async (load: Loader<unknown>, from: string): Promise<string | und
 type Loaded<S extends readonly unknown[]> = { -readonly [K in keyof S]: S[K] }
 
 /**
- * Loads a new instance of a module, with the dependencies in
- * `mocks` replaced. A mock gives only the exports to replace: each
- * other export is the real one. A project module that imports a
- * mock, directly or through other project modules, is new in the
- * instance too. Each other module is the one that the test file
- * has, with the same state.
+ * Loads a module with the dependencies in `mocks` replaced. A mock
+ * gives only the exports to replace: each other export is the real
+ * one. Only what a mock reaches is new: a project module that
+ * imports a mock, directly or through other project modules, is a
+ * new instance. Each other module, also a module under test, is the
+ * one that the test file has, with the same state. For a new
+ * instance of a module with no mock, give it an empty mock:
+ * `[() => import('../src/a.ts'), {}]`.
  *
  * ```ts
  * const { greet } = await mockImport(() => import('../src/greet.ts'), [
@@ -692,10 +711,15 @@ export async function mockImport(
       if (!found) throw new TypeError(`the first argument of mockImport ${SHAPE}`)
       subjects.push(found)
     }
+    // The mock of a module under test, such as an empty mock for a
+    // new instance, is in use.
+    for (const found of subjects) if (deps.has(found)) got.add(found)
+    /** The name to import of a module under test in this instance. */
+    const instance = (found: string): string => (fresh.get(id)!.has(found) ? `${found}?mock=${id}` : found)
     let loaded: Promise<unknown>[]
     if (bun) {
       plan(id, subjects, resolveBun, ownPath)
-      loaded = subjects.map(path => import(`${path}?mock=${id}`) as Promise<unknown>)
+      loaded = subjects.map(path => import(instance(path)) as Promise<unknown>)
     } else {
       // The resolve hook makes the plan: it can resolve an import.
       pending = { id, subjects }
@@ -704,7 +728,7 @@ export async function mockImport(
       } finally {
         pending = undefined
       }
-      for (const url of subjects.slice(1)) loaded.push(import(`${url}?mock=${id}`) as Promise<unknown>)
+      for (const url of subjects.slice(1)) loaded.push(import(instance(url)) as Promise<unknown>)
     }
     const modules = await Promise.all(loaded)
     return one ? modules[0] : modules
