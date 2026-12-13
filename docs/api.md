@@ -89,8 +89,10 @@ the order of the alphabet.
   - [`Impl`](#impl)
   - [`Keyed`](#keyed)
   - [`Keys`](#keys)
+  - [`Loaded`](#loaded)
   - [`Loader`](#loader)
   - [`MethodKeys`](#methodkeys)
+  - [`MockValue`](#mockvalue)
   - [`Obj`](#obj)
   - [`PatternList`](#patternlist)
   - [`Predicate`](#predicate)
@@ -652,10 +654,42 @@ const isMatchOnly: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, patte
 
 ### `mockImport`
 
+Loads a new instance of a module, with the dependencies in
+`mocks` replaced. A mock gives only the exports to replace: each
+other export is the real one. A project module that imports a
+mock, directly or through other project modules, is new in the
+instance too. Each other module is the one that the test file
+has, with the same state.
+
 ```ts
-function mockImport<M, const D extends readonly unknown[]>(subject: Loader<M>, mocks: {
+const { greet } = await mockImport(() => import('../src/greet.ts'), [
+  [() => import('../src/db.ts'), { fetchUser }],
+])
+```
+
+With a list of loaders, the modules are in one instance, and the
+result is a list: `const [a, b] = await mockImport([() =>
+import('../src/a.ts'), () => import('../src/b.ts')], mocks)`.
+
+At the top level of a file, the instance is for each test of
+the file. To change a mock for one test, use `spyOn` or `stub`
+on the mock object: the old value comes back when the test ends.
+The instance reads each key of the mock one time, when it loads:
+a getter of the mock does not run again.
+
+```ts
+const db = { fetchUser: spy(async (id: number) => ada) }
+const { greet } = await mockImport(() => import('../src/greet.ts'), [[() => import('../src/db.ts'), db]])
+test('no user', async () => {
+  spyOn(db, 'fetchUser', async () => undefined)
+  assert.equal(await greet(7), 'hello, stranger')
+})
+```
+
+```ts
+function mockImport<const S extends Loader<unknown> | readonly Loader<unknown>[], const D extends readonly unknown[]>(subject: S, mocks: {
     [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>];
-}): Promise<M>;
+}): Promise<Loaded<S>>;
 ```
 
 ### `onTestFailed`
@@ -1109,12 +1143,14 @@ timeout: number;
 ### `MockOf`
 
 The exports that replace a module. Each one must have the type of
-the real export. For a function with overloads, a function that
-fits the last overload is correct too.
+the real export. An object can leave out keys, also in its
+objects: the code under test gets `undefined` for a key that is
+not there. For a function with overloads, a function that fits
+the last overload is correct too.
 
 ```ts
 type MockOf<T> = {
-    [K in keyof T]?: T[K] extends AnyFn ? T[K] | ((...args: Parameters<T[K]>) => ReturnType<T[K]>) : T[K];
+    [K in keyof T]?: MockValue<T[K]>;
 };
 ```
 
@@ -1399,6 +1435,15 @@ The keys of each member of a union.
 type Keys<T> = T extends unknown ? keyof T : never;
 ```
 
+### `Loaded`
+
+```ts
+interface Loaded {
+    format?: string | null;
+    source?: unknown;
+}
+```
+
 ### `Loader`
 
 A function that imports a module: `() => import('../src/a.ts')`.
@@ -1415,6 +1460,18 @@ The keys of `T` whose values are functions.
 type MethodKeys<T> = {
     [K in keyof T]-?: T[K] extends AnyFn ? K : never;
 }[keyof T];
+```
+
+### `MockValue`
+
+A value of a mock: a function with the type of the real one, or
+for a function with overloads, a function that fits the last
+overload. An object can leave out keys, also in its objects.
+
+```ts
+type MockValue<T> = T extends AnyFn ? T | ((...args: Parameters<T>) => ReturnType<T>) : T extends object ? {
+    [K in keyof T]?: MockValue<T[K]>;
+} : T;
 ```
 
 ### `Obj`

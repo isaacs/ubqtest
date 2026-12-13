@@ -1,6 +1,6 @@
 // The types reject wrong calls, and the compile error names the fix.
 import { spawnSync } from 'node:child_process'
-import { assert, spy, test } from 'ubqtest'
+import { assert, type MockOf, spy, test } from 'ubqtest'
 
 const root = new URL('..', import.meta.url)
 // The `tsc` command file is a JavaScript program. Windows cannot
@@ -41,8 +41,20 @@ test('the error for a wrong guess names the fix', () => {
     assert(r.stdout.includes(hint), hint)
 })
 
+test('a wrong mock of mockImport is an error at the mock, not at the module under test', () => {
+  assert(!r.stdout.includes('No overload matches this call'), r.stdout)
+  assert.match(r.stdout, /types-bad\.ts\(22,37\): error TS2322: Type '\(id: string\) => /)
+})
+
 // The project compile check above also checks the types in these
 // tests.
+test('a mock object can leave out keys in an object of an export', () => {
+  const mock: MockOf<{ config: { db: { host: string; port: number }; name: string }; go: (n: number) => string }> = {
+    config: { db: { port: 1 } },
+  }
+  assert.deepEqual(mock, { config: { db: { port: 1 } } })
+})
+
 test('assert.equal does not narrow: a second check of a value that the code changed is not a type error', () => {
   const state: { owner?: number; kind: 'new' | 'done' } = { kind: 'new' }
   const run = (): void => {

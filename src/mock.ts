@@ -39,13 +39,24 @@ type Loader<M> = () => Promise<M>
 type AnyFn = (...args: any[]) => any
 
 /**
- * The exports that replace a module. Each one must have the type of
- * the real export. For a function with overloads, a function that
- * fits the last overload is correct too.
+ * A value of a mock: a function with the type of the real one, or
+ * for a function with overloads, a function that fits the last
+ * overload. An object can leave out keys, also in its objects.
  */
-export type MockOf<T> = {
-  [K in keyof T]?: T[K] extends AnyFn ? T[K] | ((...args: Parameters<T[K]>) => ReturnType<T[K]>) : T[K]
-}
+type MockValue<T> = T extends AnyFn
+  ? T | ((...args: Parameters<T>) => ReturnType<T>)
+  : T extends object
+    ? { [K in keyof T]?: MockValue<T[K]> }
+    : T
+
+/**
+ * The exports that replace a module. Each one must have the type of
+ * the real export. An object can leave out keys, also in its
+ * objects: the code under test gets `undefined` for a key that is
+ * not there. For a function with overloads, a function that fits
+ * the last overload is correct too.
+ */
+export type MockOf<T> = { [K in keyof T]?: MockValue<T[K]> }
 
 /** Set while a mock loader runs: the resolve hook writes the URL of the dependency. */
 let capture: { url?: string } | undefined
@@ -603,8 +614,8 @@ const locate = async (load: Loader<unknown>, from: string): Promise<string | und
   return named.url ?? (bun ? bare(load, from) : undefined)
 }
 
-/** The types of the modules of a list of loaders. */
-type Loaded<S extends readonly unknown[]> = { -readonly [K in keyof S]: S[K] }
+/** The module of a loader, or the modules of a list of loaders. */
+type Loaded<S> = S extends Loader<infer M> ? M : { -readonly [K in keyof S]: S[K] extends Loader<infer M> ? M : never }
 
 /**
  * Loads a new instance of a module, with the dependencies in
@@ -639,14 +650,10 @@ type Loaded<S extends readonly unknown[]> = { -readonly [K in keyof S]: S[K] }
  * })
  * ```
  */
-export function mockImport<const S extends readonly unknown[], const D extends readonly unknown[]>(
-  subjects: { [K in keyof S]: Loader<S[K]> },
-  mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] },
-): Promise<Loaded<S>>
-export function mockImport<M, const D extends readonly unknown[]>(
-  subject: Loader<M>,
-  mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] },
-): Promise<M>
+export function mockImport<
+  const S extends Loader<unknown> | readonly Loader<unknown>[],
+  const D extends readonly unknown[],
+>(subject: S, mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] }): Promise<Loaded<S>>
 export async function mockImport(
   subject: Loader<unknown> | readonly Loader<unknown>[],
   mocks: readonly (readonly [Loader<unknown>, object])[],

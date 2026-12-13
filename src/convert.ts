@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
+import { addCasts, CAST_TODO } from './convert-casts.ts'
 import { importedFiles, patternImports, reachesMock, resolveImport, restorePlan } from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
@@ -1752,6 +1753,8 @@ export const convertSource = (
   // file that gets its first import from this command is one too.
   // With the `transform` key, the compiler of the project can make
   // CommonJS from it, which has `require` and `__dirname`.
+  /** True for a file of TypeScript: the code can have types. */
+  const typescript = /\.[cm]?tsx?$/.test(file)
   const esm = !commonjs(file) && (!commonJs || (program.body as Node[]).some(n => n.type === 'ImportDeclaration'))
   const META = new Map([
     ['__dirname', 'import.meta.dirname'],
@@ -2419,7 +2422,15 @@ export const convertSource = (
     const inner = made.arguments as Node[]
     const name = makes(made)
     if (!name || inner.length !== (name === 'spy' ? 0 : 2)) return undefined
-    const [before, after] = wrap
+    let [before, after] = wrap
+    // `vi.fn<F>()` keeps its type. With no type, the old spy took
+    // any arguments, and so does the new one.
+    const types = made.typeArguments as Node | undefined
+    const empty = /^(async\s*)?(function\b[\s\w*]*)?\(\s*\)/.exec(text(value))
+    if (name === 'spy' && typescript && !types)
+      if (method.startsWith('mockImplementation')) {
+        if (empty) replace(value.start + empty[0].length - 1, value.start + empty[0].length - 1, '..._args: any[]')
+      } else before = before.replace('()', '(..._args: any[])')
     // `vi\n  .spyOn(o, 'k')\n  .mockImplementation(f)`: f moves to the line of `vi`.
     if (lineStart(value.start) !== lineStart(callee.start))
       shifts.push({
@@ -2428,7 +2439,7 @@ export const convertSource = (
         by: indentAt(callee.start).length - indentAt(value.start).length,
       })
     replace(callee.start, callee.end, name)
-    replace(inner.at(-1)?.end ?? callee.end, value.start, (inner.length ? ', ' : '(') + before)
+    replace(inner.at(-1)?.end ?? types?.end ?? callee.end, value.start, (inner.length ? ', ' : '(') + before)
     replace(value.end, node.end, after + ')')
     used.add(name)
     changes++
@@ -2452,7 +2463,9 @@ export const convertSource = (
       const outer = path.at(-4)?.type === 'TSNonNullExpression' ? path.at(-4)! : use
       const next = path.at(outer === use ? -4 : -5)
       const optional = next?.type === 'MemberExpression' && next.object === outer && next.optional
-      edits.push({ start: outer.end, end: outer.end, text: optional ? '?.args' : '.args' })
+      // An index of `calls` can be undefined for the type check.
+      const sure = typescript && outer === use ? '!' : ''
+      edits.push({ start: outer.end, end: outer.end, text: optional ? '?.args' : `${sure}.args` })
     }
     // From the name `mock`: the object can end with a `)`.
     replace((node.property as Node).start, calls.end, 'calls')
@@ -3475,8 +3488,16 @@ export const convertSource = (
         let outer = node
         let i = path.length - 2
         while (path[i]?.type === 'TSAsExpression') outer = path[i--]!
+        // The function type of `as Mock<F>` is the type of the spy.
+        const cast = outer.typeAnnotation as Node | undefined
+        const typed = (cast?.typeArguments as { params: Node[] } | undefined)?.params ?? []
+        const known =
+          cast?.type === 'TSTypeReference' &&
+          toolTypes.has(nameOf(cast.typeName as Node)!) &&
+          typed.length === 1 &&
+          !node.typeArguments
         if (outer !== node && path[i]?.type === 'VariableDeclarator') replace(node.end, outer.end, '')
-        replace(callee.start, callee.end, 'spy')
+        replace(callee.start, callee.end, known ? `spy<${text(typed[0]!)}>` : 'spy')
         used.add('spy')
         changes++
       } else if (mockCalls.has(node)) {
@@ -5683,7 +5704,7 @@ const tapBefore = (root: string): string | undefined => {
 }
 
 /** `ubq convert <files or folders>`. Prints the report with `out`. Returns the exit code. */
-export const convertCommand = (args: string[], out: (text: string) => void): number => {
+export const convertCommand = async (args: string[], out: (text: string) => void): Promise<number> => {
   const compiler = args.find(a => a.startsWith('--transform'))
   if (compiler !== undefined) return setupTransform(compiler.slice('--transform='.length), out)
   const dry = args.includes('--dry')
@@ -6124,6 +6145,14 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
         `note: add .ubq to the files that ${byHand.join(', ')} leave${byHand.length === 1 ? 's' : ''} out. It has the store and the test folders of ubq.`,
       )
   }
+  // The old tool typed as `any` what ubq types. A cast is at each
+  // such form with a type error, before the formatter runs.
+  const typed = dry ? [] : converted.filter(path => /\.[cm]?tsx?$/.test(path))
+  const casts = typed.length ? await addCasts(typed, parse, children) : undefined
+  if (casts)
+    out(
+      counted`note: the type check found errors at ${casts} place|places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // ${CAST_TODO}`,
+    )
   // The changes keep the code correct, not its format.
   const formatted = written.length && !dry ? formatFiles(root, written) : undefined
   if (formatted) out(`note: ${formatted}`)
