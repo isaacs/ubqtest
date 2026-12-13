@@ -26,6 +26,7 @@ const entries = [
   'timers-promises',
   'bun-coverage',
   'instrument',
+  'junit',
   'transform',
   'watchdog',
   'warm',

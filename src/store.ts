@@ -1,10 +1,11 @@
 // The run store: one SQLite file at `.ubq/runs.db` in the project.
 import { clearTimeout, setTimeout } from './real.ts'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
 import type { Failure, RunStart, Sink, TestId, UbqEvent } from './events.ts'
 import { projectRoot, stateDir } from './project.ts'
+import { config } from './config.ts'
 
 // `node:crypto` loads at the first hash: each test process loads this
 // file, and the load of the module takes time.
@@ -12,6 +13,9 @@ const hash = (algorithm: 'sha1', data: string | Buffer): string =>
   process.getBuiltinModule('node:crypto').hash(algorithm, data)
 
 export { stateDir }
+
+// The JUnit report loads only for a project with the `junit` key.
+const JUNIT = import.meta.url.endsWith('.ts') ? './junit.ts' : './junit.js'
 
 const SCHEMA_VERSION = 11
 const KEEP_RUNS = 50
@@ -550,8 +554,19 @@ export const openStore = (): Store => {
       }
       const sink = (event: UbqEvent): void => {
         pending.push(event)
-        if (event.type === 'run-end') flush()
-        else timer ??= setTimeout(flush, COMMIT_MS).unref()
+        if (event.type === 'run-end') {
+          flush()
+          // The file has the result of the last run.
+          const report = config().junit
+          if (report) {
+            const path = join(projectRoot(), report)
+            mkdirSync(dirname(path), { recursive: true })
+            const { junit } = process.getBuiltinModule('node:module').createRequire(import.meta.url)(
+              JUNIT,
+            ) as typeof import('./junit.ts')
+            writeFileSync(path, junit(db, run))
+          }
+        } else timer ??= setTimeout(flush, COMMIT_MS).unref()
       }
       return Object.assign(sink, { flush })
     },
