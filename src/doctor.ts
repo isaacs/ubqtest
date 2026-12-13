@@ -9,6 +9,7 @@ import { type Config, config, isBuild } from './config.ts'
 import { gitIgnored } from './git.ts'
 import { projectRoot } from './project.ts'
 import { select, UsageError, workspaces } from './runner.ts'
+import type { Node } from './instrument.ts'
 import { transformer } from './transform.ts'
 import { listed, OWN_CONFIG, plainJson, type Tsconfig, tsOptions } from './tsconfig.ts'
 import { ownConfig } from './typecheck.ts'
@@ -294,7 +295,26 @@ export const doctor = (out: (text: string) => void): number => {
         if (/\.d\.[cm]?ts$/.test(file)) return false
         try {
           const source = readFileSync(join(root, file), 'utf8')
-          return BUN_CODE.test(source) && !/\btypeof Bun\b/.test(source)
+          if (!BUN_CODE.test(source) || /\btypeof Bun\b/.test(source)) return false
+          // The text can be in a comment or a string: the syntax
+          // tree has only the code.
+          const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
+          const bun = (node: Node): boolean => {
+            const object = node.object as Node | undefined
+            const callee = node.callee as Node | undefined
+            const from = (callee?.name === 'require' ? (node.arguments as Node[])[0] : node.source) as Node | undefined
+            return (
+              (node.type === 'MemberExpression' && object?.type === 'Identifier' && object.name === 'Bun') ||
+              (typeof from?.value === 'string' && /^bun(?::[\w/]+)?$/.test(from.value)) ||
+              children(node).some(bun)
+            )
+          }
+          try {
+            return bun(parse(source, file))
+          } catch {
+            // A file that does not parse: the text is all there is.
+            return true
+          }
           // ubq: not measured: the list has only files that exist
         } catch {
           return false

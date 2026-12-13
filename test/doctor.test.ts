@@ -608,6 +608,11 @@ test('doctor on Node: a project with code for Bun must run on Bun', () => {
   writeFileSync(join(p.dir, 'src/sql.ts'), "import { Database } from 'bun:sqlite'\nexport const db = Database\n")
   // Code for each runtime tests for the global.
   writeFileSync(join(p.dir, 'src/any.ts'), "export const bun = typeof Bun !== 'undefined' && Bun.version\n")
+  // The name only in a comment or a string is not code for Bun.
+  writeFileSync(
+    join(p.dir, 'src/comment.ts'),
+    "// Node cannot read Bun.version.\n/* import 'bun:sqlite' */\nexport const a = 'Bun.serve'\nexport const fs = require('node:fs')\n",
+  )
   // No test imports the files: a note, and the question about the
   // syntax.
   assert.deepEqual(
@@ -630,6 +635,9 @@ test('doctor on Node: a project with code for Bun must run on Bun', () => {
     /^FIX  2 files use the Bun global or a bun: module: src\/serve\.ts, src\/sql\.ts\. This code/,
   )
   rmSync(join(p.dir, 'src/serve.test.ts'))
+  // A file that does not parse: the text is all there is.
+  writeFileSync(join(p.dir, 'src/sql.ts'), "import { Database } from 'bun:sqlite'\nexport const db = (\n")
+  assert.match(lines()[0]!, /^note 2 files use the Bun global or a bun: module: src\/serve\.ts, src\/sql\.ts\. /)
   // With no such code, only the question about the syntax.
   rmSync(join(p.dir, 'src/sql.ts'))
   writeFileSync(join(p.dir, 'src/serve.ts'), 'export class A {\n  constructor(public n: number) {}\n}\n')
