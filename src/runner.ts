@@ -290,11 +290,14 @@ export const killGroup = (pid: number): void => {
     // The group has no processes.
   }
 }
+/** The steps that a signal runs after it stops the children, such as `posttest`. */
+const atSignal: (() => unknown)[] = []
 // The children are not in the process group of the runner, so a
 // signal from the terminal does not reach them.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
   process.on(signal, () => {
     for (const pid of groups) killGroup(pid)
+    for (const step of atSignal.splice(0)) step()
     process.exit(signal === 'SIGINT' ? 130 : 143)
   })
 
@@ -947,6 +950,7 @@ export const run = async (args: string[]): Promise<number> => {
   try {
     code = await runTests(args, ends)
   } finally {
+    atSignal.length = 0
     // A step that gives false failed.
     for (const end of ends.reverse()) if ((await end()) === false) code = 4
   }
@@ -1083,7 +1087,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   // The commands of the configuration, before and after the tests.
   const { pretest, service, posttest } = config()
   const setup = pretest || service || posttest ? await import('./service.ts') : undefined
-  if (posttest) ends.push(() => setup!.posttest(posttest))
+  if (posttest) {
+    ends.push(() => setup!.posttest(posttest))
+    atSignal.push(() => setup!.posttest(posttest))
+  }
   if (pretest) setup!.pretest(pretest)
 
   // The server of the pages, for test files that use the browser.

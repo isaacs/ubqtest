@@ -1,9 +1,11 @@
 // The `pretest`, `posttest`, and `service` keys: commands before
 // and after the tests, and a process that runs while they run.
+import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { assert, cleanup, test } from 'ubqtest'
-import { project, remove } from './setup.ts'
+import { cli, project, remove } from './setup.ts'
 
 const PASS = "import { assert, test } from 'ubqtest'\ntest('p', () => assert(true))\n"
 const signals = { skip: process.platform === 'win32' && 'Windows has no signals' }
@@ -183,4 +185,20 @@ test('a service that writes no line in 30 seconds fails the run', { timeout: 60_
     'ubq: "ubq.service" in package.json (node service.js) did not write a line to stdout in 30 seconds. Its output is in .ubq/service.log\n',
   )
   assert.equal(alive(+readFileSync(join(p.dir, 'pid'), 'utf8')), false)
+})
+
+test('Ctrl-C stops the run, and posttest runs', signals, async () => {
+  const p = setup()
+  writeFileSync(join(p.dir, 'post.js'), "import { writeFileSync } from 'node:fs'\nwriteFileSync('post', '1')\n")
+  writeFileSync(
+    join(p.dir, 'wait.test.ts'),
+    "import { writeFileSync } from 'node:fs'\nimport { test } from 'ubqtest'\ntest('waits', () => {\n  writeFileSync('started', '')\n  return new Promise(r => setTimeout(r, 10_000))\n})\n",
+  )
+  p.configure({ posttest: 'node post.js' })
+  const child = spawn('node', [cli, 'wait.test.ts', 'p.test.ts'], { cwd: p.dir, env: { ...process.env, CI: '' } })
+  const closed = new Promise(r => child.on('close', r))
+  while (!existsSync(join(p.dir, 'started'))) await setTimeout(20)
+  process.kill(child.pid!, 'SIGINT')
+  assert.equal(await closed, 130)
+  assert.equal(readFileSync(join(p.dir, 'post'), 'utf8'), '1')
 })

@@ -9,7 +9,7 @@ import { availableParallelism } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { paint } from './color.ts'
-import { isBuild, isHelper, UsageError } from './config.ts'
+import { config, isBuild, isHelper, UsageError } from './config.ts'
 import { changedLines, diffOption } from './git.ts'
 import type { Mutant } from './instrument.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
@@ -164,11 +164,29 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
   }
   const survivors: Job[] = []
   const queue = [...jobs]
-  await Promise.all(
-    Array.from({ length: Math.min(availableParallelism(), queue.length) }, async () => {
-      for (let job = queue.shift(); job; job = queue.shift()) if (!(await fails(job))) survivors.push(job)
-    }),
-  )
+  // The commands of the configuration, as for a run of the tests:
+  // one time for all changes.
+  const { pretest, service, posttest } = config()
+  const setup = jobs.length && (pretest || service || posttest) ? await import('./service.ts') : undefined
+  let stop: (() => Promise<void>) | undefined
+  /** 4 if `posttest` failed. */
+  let code = 0
+  try {
+    if (pretest) setup?.pretest(pretest)
+    if (service && setup) {
+      const started = await setup.startService(service)
+      stop = started.stop
+      process.env.UBQ_SERVICE_OUTPUT = started.output
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(availableParallelism(), queue.length) }, async () => {
+        for (let job = queue.shift(); job; job = queue.shift()) if (!(await fails(job))) survivors.push(job)
+      }),
+    )
+  } finally {
+    await stop?.()
+    if (posttest && setup && !setup.posttest(posttest)) code = 4
+  }
 
   survivors.sort((a, b) => a.file.localeCompare(b.file) || a.mutant.start - b.mutant.start)
   // The tests that are the best place for an assertion that the
@@ -209,5 +227,5 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
   const parts = [counted`${survivors.length} of ${jobs.length} change|changes survived`]
   if (uncovered) parts.push(`${uncovered} more are in code that no passing test runs (ubq uncovered)`)
   out(`mutate: ${parts.join(', ')}`)
-  return 0
+  return code
 }

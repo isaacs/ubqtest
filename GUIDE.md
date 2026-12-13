@@ -1252,8 +1252,8 @@ command runs in a shell, in the project root.
   On Windows, ubq stops the service and its processes with no
   signal.
 - `posttest` runs after the service stops, also if a test or
-  `pretest` failed. If it fails, the run shows its output, and the
-  exit code is 4.
+  `pretest` failed, and also after Ctrl-C. If it fails, the run
+  shows its output, and the exit code is 4.
 
 ```ts
 import { assert, test } from 'ubqtest'
@@ -1268,7 +1268,7 @@ test('the server answers', async () => {
 - The keys apply to each run of tests: all tests, some files,
   `--failed`, `--changed`, and one file. A run with no test to run
   does not run them. With `--repeat`, they run one time for all
-  repeats. `ubq mutate` does not run them.
+  repeats. `ubq mutate` runs them one time for all its changes.
 - With `ubq server`, each run starts its own service. The service
   does not stay between runs, so it has the code of the run.
 - In a monorepo, each workspace runs the keys of its own

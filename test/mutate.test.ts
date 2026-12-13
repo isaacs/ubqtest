@@ -355,3 +355,30 @@ test('both true', () => assert.equal(both(true, true), true))
   assert.equal(p.ubq('either.test.ts').last, 'pass: 4 tests')
   assert.equal(p.ubq('mutate', 'either.ts').out.trimEnd().split('\n').at(-1), 'mutate: 0 of 2 changes survived')
 })
+
+test('mutate runs pretest, the service, and posttest one time for all changes', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'src'), { recursive: true })
+  writeFileSync(join(p.dir, 'src/price.ts'), SOURCE)
+  // Each test fails with no service.
+  writeFileSync(
+    join(p.dir, 'price.test.ts'),
+    TEST.replace("test('no", "assert.equal(process.env.UBQ_SERVICE_OUTPUT, 'up')\ntest('no"),
+  )
+  const log = (name: string) => `import { appendFileSync } from 'node:fs'\nappendFileSync('log', '${name}\\n')\n`
+  writeFileSync(join(p.dir, 'pre.js'), log('pre'))
+  writeFileSync(join(p.dir, 'post.js'), log('post') + 'process.exitCode = +(process.argv[2] ?? 0)\n')
+  writeFileSync(join(p.dir, 'service.js'), log('service') + "console.log('up')\nsetInterval(() => {}, 1000)\n")
+  p.configure({ pretest: 'node pre.js', service: 'node service.js', posttest: 'node post.js' })
+  assert.equal(p.ubq('price.test.ts').last, 'pass: 2 tests')
+  rmSync(join(p.dir, 'log'))
+  const r = p.ubq('mutate', 'src/price.ts')
+  assert.deepEqual(
+    [r.code, r.out.trimEnd().split('\n').at(-1)],
+    [0, 'mutate: 1 of 4 changes survived, 2 more are in code that no passing test runs (ubq uncovered)'],
+  )
+  assert.equal(readFileSync(join(p.dir, 'log'), 'utf8'), 'pre\nservice\npost\n')
+  p.configure({ pretest: 'node pre.js', service: 'node service.js', posttest: 'node post.js 1' })
+  assert.equal(p.ubq('mutate', 'src/price.ts').code, 4)
+})
