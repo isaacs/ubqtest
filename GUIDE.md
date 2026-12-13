@@ -1243,8 +1243,9 @@ command runs in a shell, in the project root.
   with no newline, in `UBQ_SERVICE_OUTPUT`. If the service writes
   no line in 30 seconds, or ends before it writes one, no test
   runs: the run shows its output, and the exit code is 4.
+- The stdout and stderr of the service go to `.ubq/service.log`.
 - If the service ends before the tests end, the run shows a
-  warning with its stdout and stderr.
+  warning with the last lines of the log.
 - When the tests end, ubq stops the service: SIGHUP, then SIGTERM
   after 1.5 seconds, then SIGKILL after 1.5 more seconds. The
   signals go to the service and to the processes that it started.

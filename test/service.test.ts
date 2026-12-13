@@ -116,8 +116,12 @@ test('a service that ends before the tests end: a warning with its output', () =
       "console.log('ready')",
       'const wait = () => {',
       "  if (!existsSync('go')) return setTimeout(wait, 20)",
+      "  console.log('more')",
+      '  setTimeout(crash, 300)',
+      '}',
+      'const crash = () => {',
       "  writeFileSync('crashed', '1')",
-      "  process.stderr.write('oops\\n', () => (process.platform === 'win32' ? process.exit(3) : process.kill(0, 'SIGKILL')))",
+      "  process.stderr.write('lost\\n' + 'x'.repeat(70_000) + '\\noops\\n', () => (process.platform === 'win32' ? process.exit(3) : process.kill(0, 'SIGKILL')))",
       '}',
       'wait()',
       '',
@@ -142,24 +146,26 @@ test('a service that ends before the tests end: a warning with its output', () =
   const r = p.ubq('crash.test.ts')
   assert.equal(r.code, 0, r.out + r.err)
   const how = process.platform === 'win32' ? 'exit code 3' : 'signal SIGKILL'
+  // The warning shows the end of the log, and the log has all of it.
   assert.equal(
-    r.err,
-    `ubq: warning: "ubq.service" in package.json (node service.js) ended with ${how} before the tests ended\nIts stdout:\n  ready\nIts stderr:\n  oops\n`,
+    r.err.replace(/x{4000,}/, 'x...'),
+    `ubq: warning: "ubq.service" in package.json (node service.js) ended with ${how} before the tests ended. Its output is in .ubq/service.log:\n  x...\n  oops\n`,
+  )
+  assert.equal(
+    readFileSync(join(p.dir, '.ubq/service.log'), 'utf8'),
+    `ready\nmore\nlost\n${'x'.repeat(70_000)}\noops\n`,
   )
 })
 
 test('a service that ends before its first line fails the run', () => {
   const p = setup()
-  writeFileSync(
-    join(p.dir, 'service.js'),
-    "console.error('no port')\nprocess.stdout.write('half')\nprocess.exitCode = 2\n",
-  )
+  writeFileSync(join(p.dir, 'service.js'), "process.stdout.write('half')\nprocess.exitCode = 2\n")
   p.configure({ service: 'node service.js' })
   const r = p.ubq('p.test.ts')
   assert.deepEqual([r.code, r.out], [4, ''])
   assert.equal(
     r.err,
-    'ubq: "ubq.service" in package.json (node service.js) ended with exit code 2 before it wrote a line to stdout\nIts stdout:\n  half\nIts stderr:\n  no port\n',
+    'ubq: "ubq.service" in package.json (node service.js) ended with exit code 2 before it wrote a line to stdout. Its output is in .ubq/service.log:\n  half\n',
   )
 })
 
@@ -167,14 +173,14 @@ test('a service that writes no line in 30 seconds fails the run', { timeout: 60_
   const p = setup()
   writeFileSync(
     join(p.dir, 'service.js'),
-    "import { writeFileSync } from 'node:fs'\nwriteFileSync('pid', String(process.pid))\nconsole.error('starting')\nsetInterval(() => {}, 1000)\n",
+    "import { writeFileSync } from 'node:fs'\nwriteFileSync('pid', String(process.pid))\nsetInterval(() => {}, 1000)\n",
   )
   p.configure({ service: 'node service.js' })
   const r = p.ubq('p.test.ts')
   assert.deepEqual([r.code, r.out], [4, ''])
   assert.equal(
     r.err,
-    'ubq: "ubq.service" in package.json (node service.js) did not write a line to stdout in 30 seconds\nIts stderr:\n  starting\n',
+    'ubq: "ubq.service" in package.json (node service.js) did not write a line to stdout in 30 seconds. Its output is in .ubq/service.log\n',
   )
   assert.equal(alive(+readFileSync(join(p.dir, 'pid'), 'utf8')), false)
 })

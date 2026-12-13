@@ -3,14 +3,21 @@
 // `posttest` after them. The service runs while the tests run. The
 // runner loads this module only for a project that has a key.
 import { spawn, spawnSync } from 'node:child_process'
+import { closeSync, openSync, readFileSync, writeSync } from 'node:fs'
+import { join } from 'node:path'
 import { UsageError } from './config.ts'
-import { projectRoot } from './project.ts'
+import { projectRoot, rel, stateDir } from './project.ts'
 import { addGroup, killGroup } from './runner.ts'
 
 /** The time limit for the first line of the service, as for the server of `browser.command`. */
 const READY_MS = 30_000
 /** The time from a stop signal to the next one. */
 const SIGNAL_MS = 1500
+
+/** The lines of the log that a message shows. */
+const LINES = 20
+/** The characters of the log that a message shows, for a log with long lines. */
+const CHARS = 4096
 
 const indent = (text: string): string => text.trim().replaceAll('\n', '\n  ')
 
@@ -41,35 +48,35 @@ export const posttest = (command: string): boolean => {
 /**
  * Starts the `service` command, and waits for the first line that
  * it writes to stdout. Gives that line, and the function that stops
- * the service. If the service ends before the stop, the run shows a
- * warning with its output.
+ * the service. Its stdout and stderr go to `.ubq/service.log`. If
+ * the service ends before the stop, the run shows a warning with
+ * the end of the log.
  */
 export const startService = (command: string): Promise<{ output: string; stop: () => Promise<void> }> =>
   new Promise((resolve, reject) => {
+    const log = join(stateDir(), 'service.log')
+    const fd = openSync(log, 'w')
     const child = spawn(command, {
       cwd: projectRoot(),
       shell: true,
       // The service leads its own process group, so that one signal
       // reaches it and the processes that it started.
       detached: process.platform !== 'win32',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', fd],
     })
     const pid = child.pid!
     addGroup(pid)
     const name = `"ubq.service" in package.json (${command})`
-    let out = ''
-    let err = ''
+    /** The output of the service up to its first line. */
+    let first = ''
     /** True after the first line, or after a failure. */
     let ready = false
     let stopping = false
-    const dump = (): string =>
-      [
-        ['stdout', out],
-        ['stderr', err],
-      ]
-        .filter(([, text]) => text!.trim())
-        .map(([stream, text]) => `\nIts ${stream}:\n  ${indent(text!)}`)
-        .join('')
+    /** The place of the log, and its last lines. */
+    const dump = (): string => {
+      const text = readFileSync(log, 'utf8').trimEnd().slice(-CHARS).split('\n').slice(-LINES).join('\n  ')
+      return `. Its output is in ${rel(log)}${text ? `:\n  ${text}` : ''}`
+    }
     const fail = (why: string): void => {
       ready = stopping = true
       clearTimeout(timer)
@@ -97,16 +104,18 @@ export const startService = (command: string): Promise<{ output: string; stop: (
         }
       killGroup(pid)
     }
-    child.stdout.setEncoding('utf8').on('data', (data: string) => {
-      out += data
-      const end = out.indexOf('\n')
-      if (ready || end < 0) return
+    child.stdout!.setEncoding('utf8').on('data', (data: string) => {
+      writeSync(fd, data)
+      if (ready) return
+      first += data
+      const end = first.indexOf('\n')
+      if (end < 0) return
       ready = true
       clearTimeout(timer)
-      resolve({ output: out.slice(0, end).replace(/\r$/, ''), stop })
+      resolve({ output: first.slice(0, end).replace(/\r$/, ''), stop })
     })
-    child.stderr.setEncoding('utf8').on('data', (data: string) => (err += data))
     child.on('close', (code, signal) => {
+      closeSync(fd)
       if (stopping) return
       if (!ready) return fail(`ended with ${how(code, signal)} before it wrote a line to stdout`)
       process.stderr.write(`ubq: warning: ${name} ended with ${how(code, signal)} before the tests ended${dump()}\n`)
