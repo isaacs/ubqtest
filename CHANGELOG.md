@@ -42,7 +42,8 @@
   imports no mock is the module that the test file has, so a spy
   on it sees the calls of the code under test. For a new instance
   of a module with no mock, give it an empty mock:
-  `[() => import('./a.ts'), {}]`. A child that starts with `node
+  `[() => import('./a.ts'), {}]`. A mock with exports of a module
+  under test is an error. A child that starts with `node
   -r tsx/cjs` runs as CommonJS: the coverage module loads with
   `--require`. `ubq convert` follows a local module that
   re-exports `test` to its tool, and `ubq review` compares the

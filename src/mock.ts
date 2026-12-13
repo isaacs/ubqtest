@@ -721,6 +721,13 @@ export async function mockImport(
     // The mock of a module under test, such as an empty mock for a
     // new instance, is in use.
     for (const found of subjects) if (deps.has(found)) got.add(found)
+    // A mock replaces the imports of a module, so a mock with exports
+    // of a module under test does nothing.
+    const mocked = subjects.find(found => Object.keys(deps.get(found) ?? {}).length)
+    if (mocked)
+      throw new TypeError(
+        `${nameOfMock(mocked)} is a module under test, and its mock has exports. A mock replaces the imports of the modules under test, not a module under test. For a new instance of the module, give it an empty mock: {}.`,
+      )
     /** The name to import of a module under test in this instance. */
     const instance = (found: string): string => (fresh.get(id)!.has(found) ? `${found}?mock=${id}` : found)
     let loaded: Promise<unknown>[]
