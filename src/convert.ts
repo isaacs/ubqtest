@@ -441,6 +441,8 @@ const TODO = {
     'This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
   testValue:
     "ubq has no test.skip and no test.only. For a function that skips a test: (name: string, fn: () => void) => test(name, { skip: 'the reason' }, fn).",
+  failsValue:
+    "ubq has no test.fails. For a function that runs a test that must fail: (name: string, fn: () => void) => test(name, { fails: 'the reason' }, fn). For a condition: test(name, { fails: condition && 'the reason' }, fn).",
 } as const
 
 /** The compiler of the `transform` key. Undefined if the project has no such key. Null before the first use. */
@@ -2855,7 +2857,10 @@ export const convertSource = (
         replace(node.start, node.end, role)
         used.add(role)
         if (nameOf(node) !== role) changes++
-        if (top !== node) todo(path, TODO.testValue)
+        if (top !== node) {
+          const method = nameOf((top as Node & { property: Node }).property)
+          todo(path, method && /^fail(s|ing)?$/.test(method) ? TODO.failsValue : TODO.testValue)
+        }
       }
     }
     const typeCheck = typeAssertion(node)

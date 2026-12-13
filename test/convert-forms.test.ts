@@ -1118,6 +1118,30 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
     ],
   ],
   [
+    'test.fails as a value gets a TODO with the fails option',
+    'a.ts',
+    [
+      "import { expect, test } from 'vitest'",
+      'const esm = true',
+      'const failsOnEsm = esm ? test.fails : test',
+      "failsOnEsm('a', () => {",
+      '  expect(1).toBe(1)',
+      '})',
+    ],
+    [
+      "import { assert, test } from 'ubqtest'",
+      'const esm = true',
+      '// TODO(ubq): ubq has no test.fails. For a function that runs a test that',
+      "// must fail: (name: string, fn: () => void) => test(name, { fails: 'the",
+      "// reason' }, fn). For a condition: test(name, { fails: condition && 'the",
+      "// reason' }, fn).",
+      'const failsOnEsm = esm ? test.fails : test',
+      "failsOnEsm('a', () => {",
+      '  assert.equal(1, 1)',
+      '})',
+    ],
+  ],
+  [
     'an import of only a type of vitest stays, with a TODO',
     'a.ts',
     [

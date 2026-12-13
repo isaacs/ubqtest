@@ -159,8 +159,16 @@ export const config = (): Config => {
     // No package.json, or one that is not JSON: no configuration.
     return (cached = {})
   }
-  const raw = pkg.ubq ?? {}
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new UsageError('"ubq" in package.json must be an object')
+  return (cached = checkConfig(pkg.ubq ?? {}))
+}
+
+/**
+ * The value of "ubq" in package.json, as a Config. Throws a
+ * UsageError for a key or a value that is not correct.
+ */
+export const checkConfig = (raw: unknown): Config => {
+  if (typeof raw !== 'object' || !raw || Array.isArray(raw))
+    throw new UsageError('"ubq" in package.json must be an object')
   for (const [key, value] of Object.entries(raw)) {
     const known = KEYS[key as keyof Config]
     if (!known)
@@ -169,7 +177,7 @@ export const config = (): Config => {
       )
     if (!known[0](value)) throw new UsageError(`"ubq.${key}" in package.json must be ${known[1]}`)
   }
-  return (cached = raw as Config)
+  return raw as Config
 }
 
 /** The `dom` key, if the test file `file` gets a DOM. `file` is a path from the project root. */
