@@ -1,5 +1,7 @@
 # Change Log
 
+## 1.8
+
 - Fixes from a trial conversion of sentry-javascript, in child
   processes, failure output, `ubq convert`, `ubq review`, and
   `ubq doctor`. A test can set `UBQ_CHILD_COVERAGE=0` to turn off
