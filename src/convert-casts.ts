@@ -7,6 +7,7 @@
 //
 //   s.calls[0]!.args                -> (s.calls[0]!.args as any[])
 //   s.calls.map(call => call.args)  -> (... as any[][])
+//   const [[a]] = s.calls.map(...)  -> (... as any)
 //   { load: spy(...) }              -> { load: spy(...) as any }
 //   stub(globalThis, 'fetch', v)    -> stub(globalThis, 'fetch', v as any)
 //
@@ -115,7 +116,19 @@ const formsOf = (
       node.type === 'CallExpression' &&
       source.slice(node.start, node.end).endsWith('.calls.map(call => call.args)')
     ) {
-      add(['(', ' as any[][])'])
+      // `const [[first]] = s.calls.map(call => call.args)`: with
+      // noUncheckedIndexedAccess, the error is at `[first]`, and
+      // `as any[][]` does not stop it.
+      const id = parent?.type === 'VariableDeclarator' && parent.init === node ? (parent.id as Node) : undefined
+      if (id?.type === 'ArrayPattern' && (id.elements as (Node | null)[]).some(e => e?.type === 'ArrayPattern'))
+        add(
+          ['(', ' as any)'],
+          [
+            [id.start, id.end],
+            [node.start, node.end],
+          ],
+        )
+      else add(['(', ' as any[][])'])
     } else if (node.type === 'CallExpression' && nameOf(node.callee as Node) === 'spy' && parent) {
       // An error in the arguments of the spy is not an error of its
       // place. A spy in a name with no type has its errors at the

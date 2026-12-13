@@ -991,6 +991,12 @@ describe('forms', () => {
     const cast = vi.fn() as Mock<(to: string) => number>
     cast('a')
     expect(cast.mock.calls[0][0]).toBe('a')
+    expect(send.mock.calls).toHaveLength(2)
+    const [[head]] = send.mock.calls
+    expect(size(head)).toBe(3)
+    const fetcher = vi.fn() as unknown as typeof fetch
+    await fetcher('x')
+    expect(fetcher).toHaveBeenCalledWith('x')
     expect(size(String(old))).toBe(3)
   })
   it('stubs', () => {
@@ -1010,7 +1016,7 @@ describe('forms', () => {
   const r = p.ubq('convert', 'old.test.ts', 'clean.test.ts')
   assert(
     r.out.includes(
-      'note: the type check found errors at 14 places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // TODO(ubq): ubq convert added a type cast. It may be unnecessary.\n',
+      'note: the type check found errors at 15 places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // TODO(ubq): ubq convert added a type cast. It may be unnecessary.\n',
     ),
     r.out,
   )
@@ -1064,6 +1070,13 @@ describe('forms', () => {
     '    const cast = spy<(to: string) => number>()',
     "    cast('a')",
     "    assert.equal(cast.calls[0]!.args[0], 'a')",
+    '    assert.equal(send.calls.map(call => call.args)?.length, 2)',
+    cast,
+    '    const [[head]] = (send.calls.map(call => call.args) as any)',
+    '    assert.equal(size(head), 3)',
+    '    const fetcher = spy<typeof fetch>()',
+    "    await fetcher('x')",
+    "    assert(fetcher.calls.some(call => isDeepEqual(call.args, ['x'])))",
     '    assert.equal(size(String(old)), 3)',
     '  })',
     "  test('stubs', () => {",
