@@ -1165,6 +1165,38 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
       '})',
     ],
   ],
+  [
+    'a getter of a vi.mock factory, with a TODO',
+    'a.ts',
+    [
+      "import { expect, it, vi } from 'vitest'",
+      "import { read } from './subject.ts'",
+      "vi.mock('./dep.ts', () => ({",
+      '  get FLAG() {',
+      '    return flag',
+      '  },',
+      '}))',
+      "it('a', () => {",
+      '  expect(read()).toBe(true)',
+      '})',
+    ],
+    [
+      "import { assert, mockImport, test } from 'ubqtest'",
+      'const depMock = {',
+      '  // TODO(ubq): mockImport reads a getter of the mock object one time, when',
+      '  // it loads the module. Use a plain key, and change its value in the',
+      '  // test: stub(mock, key, value).',
+      '  get FLAG() {',
+      '    return flag',
+      '  },',
+      '}',
+      '',
+      "const { read } = await mockImport(() => import('./subject.ts'), [[() => import('./dep.ts'), depMock]])",
+      "test('a', () => {",
+      '  assert.equal(read(), true)',
+      '})',
+    ],
+  ],
 ]
 
 for (const [name, file, source, result, migrate] of cases)

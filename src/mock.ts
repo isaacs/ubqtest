@@ -627,6 +627,8 @@ type Loaded<S extends readonly unknown[]> = { -readonly [K in keyof S]: S[K] }
  * At the top level of a file, the instance is for each test of
  * the file. To change a mock for one test, use `spyOn` or `stub`
  * on the mock object: the old value comes back when the test ends.
+ * The instance reads each key of the mock one time, when it loads:
+ * a getter of the mock does not run again.
  *
  * ```ts
  * const db = { fetchUser: spy(async (id: number) => ada) }

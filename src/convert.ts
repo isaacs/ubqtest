@@ -351,6 +351,8 @@ const TODO = {
     'The name of a test or of a group must not have " > " in it: ubq puts it between the names of the groups in the ID of a test. Use a different mark, such as " - ".',
   eventually:
     "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
+  getter:
+    'mockImport reads a getter of the mock object one time, when it loads the module. Use a plain key, and change its value in the test: stub(mock, key, value).',
   fixture:
     "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(), the request is page.request, and baseURL is an export of 'ubqtest/browser'. For a fixture of the project, call a function in the test.",
   pageHook:
@@ -4906,6 +4908,7 @@ export const convertSource = (
             else removeProperty(property)
           }
       mockCalls.set(call, properties)
+      for (const property of properties) if (property.kind === 'get') todo([program, property], TODO.getter)
       // A value of the object reads the real module.
       for (const ref of factory.refs) replace(ref.start, ref.end, factory.real)
       const lead = factory.refs.length && !kept ? `import * as ${factory.real} from ${text(factory.path)}\n` : ''
