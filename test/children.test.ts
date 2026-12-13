@@ -6,6 +6,7 @@ import { assert, cleanup, test } from 'ubqtest'
 import { cli, project } from './setup.ts'
 
 const bun = spawnSync('bun', ['--version']).status === 0
+const deno = spawnSync('deno', ['--version']).status === 0
 
 /** A project with a command, a server, and tests that start them. */
 const make = () => {
@@ -134,6 +135,73 @@ test('the child', async () => {
     env,
   })
   assert.equal(child.stdout, "[ '--no-deprecation', undefined ]\n")
+})
+
+test('a CommonJS child, and a child with a require hook for .ts files', () => {
+  const p = make()
+  mkdirSync(join(p.dir, 'cjs'))
+  // No type: Node finds the type of each module from its source.
+  writeFileSync(join(p.dir, 'cjs/package.json'), '{}\n')
+  // As the hook of tsx/cjs does: it gives the file to Node as CommonJS.
+  writeFileSync(
+    join(p.dir, 'cjs/hook.cjs'),
+    `const { readFileSync } = require('node:fs')
+require.extensions['.ts'] = (module, file) =>
+  module._compile(readFileSync(file, 'utf8').replace(/^import \\* as (\\w+) from ('[^']*')/gm, 'const $1 = require($2)'), file)
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'cjs/solo.ts'),
+    "import * as path from 'node:path'\nconsole.log(path.basename('a/b'), typeof require === 'function' ? 'cjs' : 'esm')\n",
+  )
+  writeFileSync(join(p.dir, 'cjs/main.ts'), "const n: number = 1\nconsole.log('main', n, typeof require)\n")
+  writeFileSync(join(p.dir, 'cjs/main.js'), "console.log('main', typeof require)\n")
+  writeFileSync(
+    join(p.dir, 'test/cjs.test.ts'),
+    `import { spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+const run = (...args: string[]) => {
+  const r = spawnSync('node', args, { encoding: 'utf8' })
+  assert.equal(r.stderr, '')
+  return r.stdout
+}
+test('the hook', () => {
+  assert.equal(run('-r', './cjs/hook.cjs', 'cjs/solo.ts'), 'b cjs\\n')
+})
+test('the main modules', () => {
+  assert.equal(run('cjs/main.ts'), 'main 1 function\\n')
+  assert.equal(run('cjs/main.js'), 'main function\\n')
+})
+`,
+  )
+  const r = p.ubq()
+  assert.equal(r.last, 'pass: 2 tests', r.out)
+  assert.deepEqual(lines(p.ubq('covers', 'cjs/main.ts:2').out), ['test/cjs.test.ts > the main modules'])
+  assert.deepEqual(lines(p.ubq('covers', 'cjs/main.js:1').out), ['test/cjs.test.ts > the main modules'])
+})
+
+test('a Deno child, and a Node child with the runner on Deno', { skip: !deno && 'deno is not installed' }, () => {
+  const p = make()
+  writeFileSync(
+    join(p.dir, 'test/deno.test.ts'),
+    `import { spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+test('deno run', () => {
+  const r = spawnSync('deno', ['run', '-A', 'lib/cli.ts', 'a'], { encoding: 'utf8' })
+  assert.equal(r.stdout, 'hello a\\n', r.stderr)
+})
+test('node', () => {
+  const r = spawnSync('node', ['lib/cli.ts', 'b'], { encoding: 'utf8' })
+  assert.equal(r.stdout, 'hello b\\n', r.stderr)
+})
+`,
+  )
+  const first = p.ubq()
+  assert.equal(first.last, 'pass: 2 tests', first.out)
+  const r = spawnSync('deno', ['run', '-A', cli], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, CI: '' } })
+  assert.match(r.stdout, /^pass: 2 tests/m, r.stdout + r.stderr)
 })
 
 test('a child that replaces Symbol.for while it loads a module', () => {
