@@ -115,13 +115,13 @@ test('each wrong use of the test API has a report with the cause', () => {
   )
   has(
     'ERROR option.test.ts',
-    '  TypeError: test "x" has the option "retries", which ubq does not have. The options are skip and timeout.',
+    '  TypeError: test "x" has the option "retries", which ubq does not have. The options are skip, fails, and timeout.',
     '  at option.test.ts:2:1',
     "  > test('x', { retries: 2 } as object, () => {})",
   )
   has(
     'ERROR describe-option.test.ts',
-    '  TypeError: describe "g" has the option "concurrency", which ubq does not have. The options are skip and timeout. The tests of a file run one at a time.',
+    '  TypeError: describe "g" has the option "concurrency", which ubq does not have. The options are skip, fails, and timeout. The tests of a file run one at a time.',
     '  at describe-option.test.ts:2:1',
     "  > describe('g', { concurrency: 4 } as object, () => {})",
   )

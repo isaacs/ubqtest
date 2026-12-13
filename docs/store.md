@@ -161,7 +161,7 @@ The `failure` columns hold JSON with these fields:
 
 | Field | Value |
 | --- | --- |
-| `kind` | `assert`, `error`, `timeout`, `no-assertions`, `not-awaited`, `cleanup`, `late`, `never-settled`, `leak`, or `no-tests`. |
+| `kind` | `assert`, `error`, `timeout`, `no-assertions`, `not-awaited`, `cleanup`, `late`, `never-settled`, `leak`, `not-failed`, or `no-tests`. |
 | `message` | One line that tells what went wrong. |
 | `at` | The place in the code of the test: `file`, `line`, `column`. |
 | `stack` | The places in user code, the innermost first. |

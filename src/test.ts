@@ -50,6 +50,19 @@ export interface TestOptions {
   /** The reason to skip the test. `false` runs the test. */
   skip?: string | false
   /**
+   * The reason that the test must fail. The test passes only if an
+   * assertion in it fails, or its function throws. A time limit, or
+   * no assertion, is not such a failure. If the test passes, it
+   * fails. `false` makes it a normal test.
+   *
+   * ```ts
+   * test('parses a date with no year', { fails: 'issue #12' }, () => {
+   *   assert.equal(parse('May 4').month, 5)
+   * })
+   * ```
+   */
+  fails?: string | false
+  /**
    * The time limit of the test in milliseconds. The default is 5000, or
    * the `timeout` of the configuration.
    */
@@ -89,6 +102,7 @@ interface Entry {
   /** The file and the groups of the test, outermost first. */
   scopes: Group[]
   skip: string | false
+  fails: string | false
   timeout: number
   at: Location | undefined
 }
@@ -128,10 +142,10 @@ const checkName = (kind: string, name: unknown): void => {
 
 /** Throws for an option that ubq does not have: a file that is not TypeScript has no check of the names. */
 const checkOptions = (kind: string, name: string, options: object): void => {
-  const unknown = Object.keys(options).find(key => key !== 'skip' && key !== 'timeout')
+  const unknown = Object.keys(options).find(key => key !== 'skip' && key !== 'fails' && key !== 'timeout')
   if (unknown !== undefined)
     throw new TypeError(
-      `${kind} ${JSON.stringify(name)} has the option ${JSON.stringify(unknown)}, which ubq does not have. The options are skip and timeout.` +
+      `${kind} ${JSON.stringify(name)} has the option ${JSON.stringify(unknown)}, which ubq does not have. The options are skip, fails, and timeout.` +
         (unknown === 'concurrency' ? ' The tests of a file run one at a time.' : ''),
     )
 }
@@ -169,6 +183,7 @@ const testFn = (name: string, a: TestOptions | TestFn, b?: TestFn): void => {
     fn,
     scopes: [root, ...groups],
     skip: all.find(o => o.skip)?.skip ?? false,
+    fails: all.find(o => o.fails)?.fails ?? false,
     timeout: Math.min(
       LIMIT,
       all.findLast(o => o.timeout !== undefined)?.timeout ?? config().timeout ?? DEFAULT_TIMEOUT,
@@ -665,12 +680,15 @@ const runOne = async (entry: Entry): Promise<void> => {
   const before = entry.scopes.flatMap(group => group.beforeEach)
   /** The count of assertions when the test function started. */
   let inHooks = 0
+  /** True after the beforeEach hooks ended. */
+  let hooksEnded = !before.length
   // A test with no hook runs as before: a function that does not
   // await runs with no turn of the event loop.
   const body: TestFn = before.length
     ? async ctx => {
         for (const fn of before) await fn(ctx)
         inHooks = state.asserts
+        hooksEnded = true
         await entry.fn(ctx)
       }
     : entry.fn
@@ -754,6 +772,18 @@ const runOne = async (entry: Entry): Promise<void> => {
       message: 'the test ran no assertions',
       ...(entry.at && { at: entry.at }),
     }
+  // Only a failed assertion or an error of the test function is the
+  // failure that the `fails` option wants.
+  if (entry.fails && skipped === undefined) {
+    const kind = state.failure?.kind
+    if (hooksEnded && (kind === 'assert' || kind === 'error')) state.failure = undefined
+    else
+      state.failure ??= {
+        kind: 'not-failed',
+        message: `the test did not fail, and it has the option fails: ${JSON.stringify(entry.fails)}. If the test is correct now, remove the option fails.`,
+        ...(entry.at && { at: entry.at }),
+      }
+  }
   // The afterEach hooks: those of the inner group first, and the
   // last one of a group first.
   const after = entry.scopes.flatMap(group => group.afterEach)

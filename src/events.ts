@@ -33,6 +33,7 @@ export type FailureKind =
   | 'late' // an assertion or an error came after the test ended
   | 'never-settled' // the process was about to exit while the test was open
   | 'leak' // the test changed the process and did not put the change back
+  | 'not-failed' // a test with the fails option did not fail
   | 'no-tests' // the file registered no tests
 
 export interface Failure {

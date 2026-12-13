@@ -534,8 +534,8 @@ Things to check by hand:
 - **Macros.** `test(name, macro, a, b)` has a TODO. Make the
   macro a plain function with `assert` of `ubqtest` in it, and
   call it: `test(name, () => macro(a, b))`.
-- **`test.failing`.** ubq has no test that must fail. Assert on
-  the wrong behavior, or skip the test with a reason.
+- **`test.failing`** becomes `test(name, { fails: 'TODO(ubq): the
+  reason' }, fn)`, with a TODO. Give the reason.
 - **`t.timeout(ms)`** is the option `{ timeout: ms }` of `test`.
 - **Snapshots.** ubq does not read the `.snap` files of ava. Read
   the `.md` report of each old snapshot, run `ubq --update`, and
@@ -649,6 +649,7 @@ gets a TODO too.
 | `vi.spyOn(object, key)` | `spyOn(object, key)` |
 | `it.skip(name, fn)` | `test(name, { skip: 'the reason' }, fn)` |
 | `it.todo(name)` | `test(name, { skip: 'todo' }, () => {})` |
+| `it.fails(name, fn)`, `test.failing(name, fn)` | `test(name, { fails: 'the reason' }, fn)` |
 | `it(name, fn, 10000)` | `test(name, { timeout: 10000 }, fn)` |
 
 Things to check by hand:
@@ -898,6 +899,9 @@ Things to check by hand:
   is the text of the condition. The same for `describe`. The
   option `{ timeout: ms }` of the call stays, with `skip` in the
   same object. A call with other options gets a TODO.
+- **A helper that gives `test.fails` for a condition**, such as
+  `const failsOnEsm = esm ? test.fails : test`, has a TODO. Use
+  the option: `test(name, { fails: esm && 'the reason' }, fn)`.
 - **`expect.assertions(n)`, `expect.hasAssertions()`.** Delete
   them. A test with no assertion fails. If an assertion is in a
   callback, make the test wait for the callback: wrap it in a
@@ -1408,6 +1412,10 @@ Things to check by hand:
   or of a group it becomes a hook: `beforeEach(({ skip }) => { if
   (condition) skip(reason) })`. With no reason, or in a hook, it
   has a TODO.
+- **`test.fail(name, fn)`** becomes `test(name, { fails: 'TODO(ubq):
+  the reason' }, fn)`. `test.fail()` and `test.fail(condition,
+  reason)` in a test have a TODO: ubq has no such call. Use the
+  option: `{ fails: condition && 'the reason' }`.
 - **`test.describe.configure({ mode: 'serial' })`.** The command
   removes it: the tests of a file run one at a time, in their
   order. A test after a failed test still runs. Other options

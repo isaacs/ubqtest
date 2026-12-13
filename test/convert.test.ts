@@ -89,6 +89,54 @@ t.equal(1, 1)
   assert.deepEqual([r.framework, r.todos.map(t => t.line)], ['tap', [22]])
 })
 
+test('a test that must fail: test.fails, test.failing, and test.fail of Playwright', () => {
+  const vitest = convert(`import { it, expect } from 'vitest'
+it.fails('a', () => {
+  expect(1).toBe(2)
+})
+`)
+  const fails = [
+    "import { assert, test } from 'ubqtest'",
+    "// TODO(ubq): Give the reason: { fails: 'the reason' }.",
+    "test('a', { fails: 'TODO(ubq): the reason' }, () => {",
+    '  assert.equal(1, 2)',
+    '})',
+  ]
+  assert.deepEqual(vitest?.code, fails)
+  const jest = convert(`import { test, expect } from '@jest/globals'
+test.failing('a', () => {
+  expect(1).toBe(2)
+})
+`)
+  assert.deepEqual(jest?.code, fails)
+  const playwright = convert(`import { test, expect } from '@playwright/test'
+test.fail('a', async ({ page }) => {
+  expect(await page.title()).toBe('x')
+})
+test('b', async () => {
+  test.fail(process.platform === 'win32', 'no links')
+  expect(1).toBe(1)
+})
+`)
+  assert.deepEqual(playwright?.code, [
+    "import { assert, test } from 'ubqtest'",
+    "import { browser } from 'ubqtest/browser'",
+    "// TODO(ubq): Give the reason: { fails: 'the reason' }.",
+    "test('a', { fails: 'TODO(ubq): the reason' }, async () => {",
+    '  const page = await browser()',
+    "  assert.equal(await page.title(), 'x')",
+    '})',
+    "test('b', async () => {",
+    ...todo(
+      "ubq cannot mark a test as one that must fail while it runs. Use the option of test(): test(name, { fails: condition && 'the reason' }, fn).",
+      '  ',
+    ),
+    "  test.fail(process.platform === 'win32', 'no links')",
+    '  assert.equal(1, 1)',
+    '})',
+  ])
+})
+
 test('vitest: expect, not, promises, spies, skip, a time limit', () => {
   const r = convert(`import { describe, it, expect, vi } from 'vitest'
 describe('g', () => {
@@ -2247,8 +2295,8 @@ test('skipped', { skip: 'TODO(ubq): the reason' }, () => {
   assert.fail('no')
 })
 test('later', { skip: 'todo' }, () => {})
-// TODO(ubq): ubq has no test.failing.
-test.failing('fails', () => { assert.fail('fail') })
+// TODO(ubq): Give the reason: { fails: 'the reason' }.
+test('fails', { fails: 'TODO(ubq): the reason' }, () => { assert.fail('fail') })
 // TODO(ubq): ubq has no macros. Give test() a function that calls the
 // macro function, with assert of ubqtest in it.
 test('macro', macro, 1, 2)
@@ -3128,7 +3176,7 @@ t.equal(2, 2)
       'This code was in a test of tap, and ran after the tests before it',
       'The function of describe() must not be async',
       'tap does not count this assertion as a failure',
-      'ubq has the options skip and timeout',
+      'ubq has the options skip, fails, and timeout',
       'tap does not count this assertion as a failure',
       'ubq has no form of t.fixture',
       // One for the file.

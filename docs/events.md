@@ -109,7 +109,8 @@ A `Failure` has `kind` and `message`. It can have `at`, `stack`,
 `assertion`, `actual`, `expected`, `diff`, `undefinedKeys`,
 `pending`, `opened`, and `since`. The values of `kind` are
 `assert`, `error`, `timeout`, `no-assertions`, `not-awaited`,
-`cleanup`, `late`, `never-settled`, `leak`, and `no-tests`.
+`cleanup`, `late`, `never-settled`, `leak`, `not-failed`, and
+`no-tests`.
 
 `coverage.files[].ranges` is a flat list of numbers, three for
 each segment: start offset, end offset, count. The segments do
