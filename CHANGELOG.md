@@ -1,5 +1,9 @@
 # Change Log
 
+- A function in a pattern that is not a test: the type hint and
+  the failure note name `any.deepEqual`. `ubq --help` lists
+  `ubq convert --transform=<name>`.
+
 ## 1.8
 
 - Fixes from a trial conversion of sentry-javascript, in child
