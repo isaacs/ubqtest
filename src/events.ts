@@ -109,6 +109,8 @@ export interface RunStart {
   commit?: string
   /** The seed of the order of the test files. Absent in a run of one file. */
   seed?: number
+  /** The part of the test files with `--shard`, such as `1/4`. */
+  shard?: string
 }
 
 /** First event from a test process. */

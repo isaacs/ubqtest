@@ -34,6 +34,8 @@
   its first line on stdout is `UBQ_SERVICE_OUTPUT` of each test
   process. `ubq show --junit` prints the JUnit XML of a run, and
   the `junit` key writes it to a file after each run.
+  `ubq --shard 1/4` runs a part of the test files, for a split
+  over CI jobs.
 
 ## 1.7
 

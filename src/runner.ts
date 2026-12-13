@@ -999,6 +999,18 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
         "--update takes no other option: ubq --update, ubq --update <file>, or ubq --update '<test id>'",
       )
   }
+  /** The part of the files that this run runs, of a split over CI jobs: [part, count]. */
+  let shard: [number, number] | undefined
+  const shardAt = selection.findIndex(a => a === '--shard' || a.startsWith('--shard='))
+  if (shardAt >= 0) {
+    const eq = selection[shardAt]!.indexOf('=')
+    const text = eq < 0 ? (selection[shardAt + 1] ?? '') : selection[shardAt]!.slice(eq + 1)
+    const m = /^(\d+)\/(\d+)$/.exec(text)
+    if (!m || +m[1]! < 1 || +m[1]! > +m[2]!)
+      throw new UsageError('--shard needs a part and a count of parts, such as: ubq --shard 1/4')
+    shard = [+m[1]!, +m[2]!]
+    selection = selection.toSpliced(shardAt, eq < 0 ? 2 : 1)
+  }
   let baselineRef: string | undefined
   const base = selection.indexOf('--baseline')
   if (base >= 0) {
@@ -1020,7 +1032,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     throw new UsageError(`UBQ_COVERAGE_CHECK must be 0 or 1, not ${JSON.stringify(check)}`)
   // A run of a selection does not run all code. The one-file path
   // has the same check (UBQ_FULL).
-  const fullCheck = config().coverage === 'full' && check !== '0' && !rest.length && !flags.length
+  const fullCheck = config().coverage === 'full' && check !== '0' && !rest.length && !flags.length && !shard
   // The root of a monorepo with no tests of its own: each workspace
   // is a project, and gets its own run of the command.
   if (!rest.length) {
@@ -1068,6 +1080,17 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
       if (fresh.length) process.stdout.write(`new: ${list(fresh)}\n`)
     }
   } else files = select(rest)
+  if (shard && files.length) {
+    // Each job of the split must get the same parts: the order of
+    // the paths is the same on each machine.
+    const [part, count] = shard
+    files = files.toSorted((a, b) => (a.file < b.file ? -1 : 1)).filter((_, i) => i % count === part - 1)
+    process.env.UBQ_SHARD = `${part}/${count}`
+    if (!files.length) {
+      process.stderr.write(`ubq: shard ${part}/${count} has no test files: the selection has fewer files than shards\n`)
+      return 0
+    }
+  }
   if (!files.length) {
     const others = rest.length ? [] : otherProjects()
     process.stderr.write(
@@ -1115,7 +1138,9 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     !conditionsEnv() &&
     // The service and `posttest` must wait for the tests to end.
     !service &&
-    !posttest
+    !posttest &&
+    // The summary of this process names the shard.
+    !shard
   // A project with no cache of source with counters: a new copy of
   // the project, or a job in CI. One process makes the cache, before
   // the test processes start.
@@ -1195,7 +1220,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   // out the failures that the baseline has too.
   let baseline: Baseline | undefined
   if (baselineRef)
-    baseline = await runBaseline(baselineRef, rest.length || flags.length ? files.map(f => f.file) : undefined)
+    baseline = await runBaseline(baselineRef, rest.length || flags.length || shard ? files.map(f => f.file) : undefined)
 
   // The service starts after the baseline, which can start its own.
   if (service) {
@@ -1216,6 +1241,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     arch: process.arch,
     ci: !!process.env.CI,
     seed: (seed ??= Math.floor(Math.random() * 1e6)),
+    ...(shard && { shard: `${shard[0]}/${shard[1]}` }),
   }
   const commit = headCommit()
   if (commit) start.commit = commit
@@ -1335,7 +1361,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   if (baseline) write(compare(baseline, status, errorFiles).join('\n') + '\n')
   // The order of the files can be the cause of a failure.
   if (ordered.length > 1 && ([...status.values()].includes('fail') || errorFiles.size))
-    write(`For the same test order, run: ubq --seed ${seed}\n`)
+    write(`For the same test order, run: ubq ${shard ? `--shard ${shard.join('/')} ` : ''}--seed ${seed}\n`)
 
   // The store has the coverage of the run before the count.
   stored?.flush()

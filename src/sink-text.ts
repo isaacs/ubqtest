@@ -94,6 +94,8 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
   }
   let ci = false
   let run: number | undefined
+  /** The shard of the run, such as `1/4`. */
+  let shard: string | undefined
 
   let typeErrors = 0
   let failures = 0
@@ -153,6 +155,7 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
     switch (event.type) {
       case 'run-start':
         run = event.run
+        shard = event.shard
         ci = event.ci
         // In CI, stdout is all that a reader has.
         if (event.ci)
@@ -269,6 +272,8 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
               )
           }
         }
+        // A run of a shard has only a part of the files.
+        if (shard) parts.push(`shard ${shard}`)
         const status = event.code ? 'fail' : 'pass'
         // A failed run names the command with its number: a different
         // run can be the newest one of the store when the reader asks.

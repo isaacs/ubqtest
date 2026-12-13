@@ -660,7 +660,7 @@ whole guide.
 | `ubq guide mock` | Mocks | a mock that fails the type check, a module that a package imports, "replaced no import" |
 | `ubq guide types` | Type checks | a `TYPE` block, a tsconfig with `references`, a monorepo |
 | `ubq guide stored` | Questions about stored runs | an earlier run, a flaky or slow test, coverage, SQL, a run that does not end |
-| `ubq guide ci` | CI | GitHub Actions: annotations, the cache, the summary, a review comment. JUnit XML |
+| `ubq guide ci` | CI | GitHub Actions: annotations, the cache, the summary, a review comment. JUnit XML. Shards |
 | `ubq guide agents` | Agents | the skill, and the stop hook of Claude Code |
 | `ubq guide dom` | Tests with a DOM | a component, Testing Library, jsdom, happy-dom |
 | `ubq guide browser` | Tests in a browser | code that runs in a browser |
@@ -891,6 +891,21 @@ left open. A file that did not load is a `testcase` with an
 todo. The console output of a test is in `system-out` and
 `system-err`. The file has only the tests of the run: a run of one
 file gives a report of one file.
+
+To split the tests over CI jobs, give each job a part:
+`ubq --shard 1/4` in the first job, `ubq --shard 2/4` in the
+second, and so on. `--shard=1/4` also works. A shard is a part of
+the selected test files: the files in the order of their paths,
+and each fourth file from the first, second, third, or fourth. So
+each job gets the same parts with no shared state, and the jobs
+run each file one time. The summary names the shard: `pass: 30
+tests, shard 1/4`. A shard with no file passes, with a note. The
+`pretest`, `service`, and `posttest` commands run in each job, and
+they and the tests get the shard in `UBQ_SHARD`, such as `1/4`: a
+service can use it to choose a port or a database. A shard has
+only part of the coverage, so a run of a shard does not do the
+check of `"coverage": "full"`. `ubq merge` joins the stores of the
+jobs (`ubq guide runtimes`).
 
 In GitHub Actions, the list of `ubq review` can be a comment on
 each pull request.
@@ -1271,6 +1286,8 @@ test('the server answers', async () => {
   repeats. `ubq mutate` runs them one time for all its changes.
 - With `ubq server`, each run starts its own service. The service
   does not stay between runs, so it has the code of the run.
+- With `--shard`, each CI job runs the commands, and they get the
+  shard in `UBQ_SHARD`, such as `1/4` (`ubq guide ci`).
 - In a monorepo, each workspace runs the keys of its own
   `package.json`. The keys of the root do not apply to the
   workspaces. The workspaces run at the same time: two services
