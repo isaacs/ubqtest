@@ -49,7 +49,7 @@ One row for each run.
 | `platform` | text | The system and the CPU, such as `darwin arm64`. |
 | `ci` | integer | 1 if `CI` was set, else 0. |
 | `commit_hash` | text | The git commit at the start, or null. |
-| `seed` | integer | The seed of the order of the files. |
+| `seed` | integer | The seed of the order of the files, or null in a run of one file. |
 | `env` | text | JSON object of the variables that can change a result and that were set: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`, `UBQ_COVERAGE_CHECK`, `UBQ_BROWSER`. Also `ubq`: the version of ubq. |
 | `ms` | real | The duration. Null until the run ends. |
 | `pass`, `fail`, `errors`, `skip`, `unselected` | integer | The counts of the summary line. Null until the run ends. |
@@ -169,6 +169,7 @@ The `failure` columns hold JSON with these fields:
 | `actual`, `expected`, `diff` | For `assert`: the two values and the difference, as text. |
 | `pending` | For `timeout`: what kept the test open, such as `Timeout x2`. |
 | `opened` | For `timeout`, after a rerun: the places that opened what is in `pending`. |
+| `undefinedKeys` | For `assert` (`deepEqual`, `matchOnly`, `wasCalledWith`): the path of each key with the value `undefined` that the expected value does not have. |
 | `since` | For a test that passed in an earlier run: `run`, the last run where it passed, and `changed`, the lines that it ran then and that are different now, such as `src/a.ts:12-14`. If `changed` is empty: `loaded`, the changed lines that ran while the test file loaded. If both are empty and the version of ubq changed: `ubq`, with `then` and `now`. |
 
 ## Examples

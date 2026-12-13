@@ -149,9 +149,11 @@ request uses no CPU. At the root of a monorepo, the runs of the
 workspaces run at the same time and share that one count of
 slots.
 
-A run of one file does not start a child process. The runner
-loads the test file into its own process. This is the common case
-in an edit loop.
+A run of one file usually does not start a child process. The
+runner loads the test file into its own process. This is the
+common case in an edit loop. A Workers file, `--repeat`,
+`--shard`, a `service` or `posttest`, and `NODE_OPTIONS` from
+the `env` key still use a child.
 
 Each test process leads its own process group. When a file ends,
 the runner kills the group, so a process that a test started and

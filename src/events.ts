@@ -275,8 +275,8 @@ export interface RunEnd {
   types?: number
   /**
    * In a run of a selection: the count of type errors in files that
-   * the run did not use. They are not events, and they do not change
-   * `code`.
+   * the run did not use. They are `type-error` events with
+   * `other: true`, and they do not change `code`.
    */
   otherTypes?: number
   /**

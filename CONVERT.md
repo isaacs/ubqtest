@@ -661,7 +661,7 @@ gets a TODO too.
 | `await expect(p).rejects.toThrow(x)` | `await assert.rejects(p, x)` |
 | `await expect(p).rejects.toBeInstanceOf(C)`, `rejects.toMatchObject(o)` | `await assert.rejects(p, C)`, `await assert.rejects(p, o)` |
 | `await expect(p).resolves.toEqual(b)` | `assert.deepEqual(await p, b)` |
-| `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)` | `assert(s.calls.length > 0)`, `assert.wasCalledTimes(s, n)` |
+| `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)`, `toHaveBeenCalledOnce()` | `assert(s.calls.length > 0)`, `assert.wasCalledTimes(s, n)`, `assert.wasCalledTimes(s, 1)` |
 | `not.toHaveBeenCalled()` | `assert.wasCalledTimes(s, 0)` |
 | `toHaveBeenCalledWith('a', { n: 1 })` | `assert.wasCalledWith(s, ['a', { n: 1 }])` |
 | `toHaveBeenCalledWith('a', handler)` | `assert.wasCalledWith(s, ['a', any.deepEqual(handler)])` |
@@ -682,9 +682,9 @@ gets a TODO too.
 | `expectTypeOf(a).toEqualTypeOf<T>()` | `assert.type<typeof a, T>()` (other matchers of `expectTypeOf` get a TODO, and so does an expression that is not a name: put it in a `const` first) |
 | `vi.fn(impl)`, `jest.fn(impl)` | `spy(impl)` |
 | `vi.spyOn(object, key)` | `spyOn(object, key)` |
-| `it.skip(name, fn)` | `test(name, { skip: 'the reason' }, fn)` |
+| `it.skip(name, fn)` | `test(name, { skip: 'TODO(ubq): the reason' }, fn)`, with a TODO |
 | `it.todo(name)` | `test(name, { skip: 'todo' }, () => {})` |
-| `it.fails(name, fn)`, `test.failing(name, fn)` | `test(name, { fails: 'the reason' }, fn)` |
+| `it.fails(name, fn)`, `test.failing(name, fn)` | `test(name, { fails: 'TODO(ubq): the reason' }, fn)`, with a TODO |
 | `it(name, fn, 10000)` | `test(name, { timeout: 10000 }, fn)` |
 
 Things to check by hand:
@@ -696,8 +696,8 @@ Things to check by hand:
   failure has a hint that says so, and names each key. The report
   of the command gives the count of `toEqual` calls that it
   changed.
-  `ubq convert --undefined-keys` reads the failures of the last
-  run, and adds `key: undefined` to each expected value that is
+  `ubq convert --undefined-keys [run]` reads the failures of a
+  run (default: the last run), and adds `key: undefined` to each expected value that is
   an object literal in the call of `assert.deepEqual`,
   `assert.matchOnly`, or `assert.wasCalledWith`, or of the one
   `isDeepEqual` or
@@ -725,8 +725,8 @@ Things to check by hand:
   becomes `assert.wasCalledWith(s, [any.deepEqual(user)])`. If
   such a part has a matcher of `expect` in it, the command writes
   `assert(s.calls.some(call => isMatchOnly(call.args, [...args])))`.
-  The same rule applies to the second line of
-  `toHaveBeenCalledExactlyOnceWith`. The forms are more strict
+  For `toHaveBeenCalledExactlyOnceWith`, the second line is then
+  `assert.matchOnly(s.calls[0]?.args, [...args])`. The forms are more strict
   than jest: they do not ignore a key with the value `undefined`.
   A check that passed in jest can fail for that reason.
 - **`toThrow()` and `rejects.toThrow()` with no argument** become
@@ -974,8 +974,8 @@ Things to check by hand:
   For a string, `assert.equal(value, text)`. For another value,
   `assert.snapshot(value)`, then `ubq --update <file>`: check that
   the new snapshot has the old text.
-- **`.only`.** The command removes it. ubq runs one test from the
-  command line.
+- **`.only`.** The command removes it, with a TODO. ubq runs one
+  test from the command line.
 - **`vi.mock(path)`, `jest.mock(path)`.** `ubq convert` changes a
   call with a factory to a mock object, at the top level of a
   file that imports a module of the project:
@@ -1119,7 +1119,7 @@ Things to check by hand:
   | `s.mockResolvedValueOnce(a).mockRejectedValueOnce(e)` | `s.next.push(async () => a, async () => { throw e })` |
   | `s.mockImplementationOnce(f)` | `s.next.push(f)` |
   | `const s = vi.fn().mockReturnValueOnce(a).mockReturnValue(b)` | `const s = spy()`, `s.next.push(() => a)`, `s.impl = () => b` |
-  | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0`, or a new spy in each test |
+  | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0` (for `mockReset`, also `s.impl = undefined`), or a new spy in each test |
   | `vi.clearAllMocks()` | `spy.clear()` |
 
   A spy from a shared helper, or at the top level of a file, lives
@@ -1171,8 +1171,8 @@ Things to check by hand:
   | vitest | ubq |
   | --- | --- |
   | `vi.useFakeTimers()` | `const clock = fakeClock()` |
-  | `vi.setSystemTime(t)` at the start | `fakeClock({ now: t })` |
-  | `vi.setSystemTime(t)` later | `clock.set(t)` |
+  | `vi.setSystemTime(t)` | `clock.set(t)` |
+  | `vi.getTimerCount()` | `clock.timers` |
   | `vi.advanceTimersByTime(ms)` | `clock.tickSync(ms)` |
   | `vi.advanceTimersByTimeAsync(ms)` | `await clock.tick(ms)` |
   | `vi.runAllTimers()` | `clock.runAllSync()` |
@@ -1225,7 +1225,8 @@ Things to check by hand:
   which forgets the calls of each spy of the file. It changes the
   statement `s.mockClear()` to
   `s.calls.length = 0`. It changes `s.mockReset()` to that and
-  `s.impl = undefined`, for a spy that the file makes with no
+  `s.impl = undefined`, and also `s.next.length = 0` if the file
+  has a `...Once` call, for a spy that the file makes with no
   implementation: `const s = vi.fn()`, as the only declaration of
   the name or in a block around the call. For the others, it writes
   a TODO. `spy.clear()` does not change `impl` or `next`: after
@@ -1374,7 +1375,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeChecked()`, `toBeEditable()` | `await assert.eventually(() => locator.isVisible(), true)`, and the same with `isHidden`, `isEnabled`, `isDisabled`, `isChecked`, `isEditable` |
 | `not.toBeVisible()` and the others of that row | `await assert.eventually(() => locator.isVisible(), false)` |
 | `toHaveCount(n)`, `toHaveValue(v)`, `toHaveAttribute(name, v)` | `assert.eventually` with `locator.count()`, `locator.inputValue()`, `locator.getAttribute(name)` |
-| `await expect(page).toHaveTitle(t)`, `toHaveURL(u)` | `await assert.eventually(() => page.title(), t)`, `() => page.url(), u` |
+| `await expect(page).toHaveTitle(t)`, `toHaveURL(u)` | `await assert.eventually(() => page.title(), t)`, `() => page.url(), u` (for a full URL: a path gets a TODO) |
 | `await expect.poll(fn).toBe(value)` | `await assert.eventually(fn, value)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
 | `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'` |

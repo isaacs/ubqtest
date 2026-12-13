@@ -153,7 +153,8 @@ with 0.
   errors of the files that it used. The `skipTypecheck` key of
   the configuration turns the check off.
 - A test that goes over its time limit fails, and the report
-  names what it left open and the line that opened it.
+  names what it left open. On Node and Deno, a rerun also names
+  the line that opened it.
 - A test file with a syntax error or a missing import is one
   `ERROR` block with the line.
 - In GitHub Actions, each failure and type error is also an

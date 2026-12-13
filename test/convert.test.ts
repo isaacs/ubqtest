@@ -1900,6 +1900,20 @@ test('tap: the scripts test and snap of package.json become ubq and ubq --update
   assert.equal(p.ubq('convert', 'test').code, 0)
 })
 
+test('tap: resolveMatch awaits the promise, not the assertion', () => {
+  const r = convert(
+    "import t from 'tap'\nt.test('x', async t => {\n  await t.resolveMatch(p, { a: 1 })\n  t.resolveMatch(q, /b/)\n})\nt.test('y', t => t.resolveMatch(r, 'c'))\n",
+  )
+  assert.deepEqual(r?.code, [
+    "import { assert, test } from 'ubqtest'",
+    "test('x', async () => {",
+    '  assert.match(await p, { a: 1 })',
+    '  assert.match(await q, /b/)',
+    '})',
+    "test('y', async () => assert.match(await r, 'c'))",
+  ])
+})
+
 test('tap: the before script is not a test file, and it gets a TODO', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))

@@ -38,7 +38,8 @@ describe('parse', () => {
 - The name of a test file ends in `.test.ts` (or `.test.js`,
   `.test.mts`, `.test.tsx`, and so on). The file can be in any
   folder of the project.
-- Import each function from `'ubqtest'`. There are no globals.
+- Import each function from `'ubqtest'`. ubq adds no globals,
+  except the hooks in a test file with a DOM (`ubq guide dom`).
 - Import source files with their extension: `'../src/parse.ts'`.
   Under `ubq`, `'../src/parse.js'` and `'../src/parse'` also find
   `parse.ts`, and `'../src'` finds `src/index.ts`. Source that
@@ -53,7 +54,7 @@ ubq test/parse.test.ts   one file (or a folder)
 ubq test/parse.test.ts:9 the test at that line
 ubq '<test id>'          one test, or the tests of a group
 ubq --failed             the tests that failed in their last run
-ubq --changed            the tests that ran code that changed, and the tests that failed in their last run
+ubq --changed            the tests that ran code that changed, new or changed test files, and the tests that failed in their last run
 node test/parse.test.ts  a test file is a plain program (also: deno run -A, bun)
 ```
 
@@ -156,8 +157,8 @@ agent started the command (ubq reads the variables that the
 agents set, such as `CLAUDECODE`). The output of an agent does
 not have it.
 
-Console output of a test is captured. A failed test shows all of
-it in its failure block. The `console` of a test file shows also
+Console output of a test is captured. A failed test shows the last
+20 lines of it in its failure block (in CI, all of it). The `console` of a test file shows also
 when the test passes, in a `LOG` block: a `console.log` in a test
 is a choice of the person who wrote it.
 
@@ -194,8 +195,8 @@ with the `ubq show` command.
   does not put the change back fails. Use `env()` and `cleanup()`.
 - A test that takes more than its time limit fails (default 5000 ms),
   also a test that does not await: it fails when it ends. The message
-  lists what the test left open. Then ubq runs that test one more
-  time, and a `HANG` block names the line that opened each thing:
+  lists what the test left open. Then, on Node and Deno, ubq runs
+  that test one more time, and a `HANG` block names the line that opened each thing:
   `Timeout opened at test/a.test.ts:18:32`.
 - Two tests with the same name in one group are an error. The
   other tests run, and the run shows each duplicate.
@@ -259,7 +260,7 @@ isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
 passes(() => check(item))          // true if no assertion in the function failed. A failed one does not fail the test. Async function: a promise
 
 spy(impl?)                         // records calls in spy.calls: { args, result, error, this }. args is unknown[]. this is not enumerable: deepEqual of a call does not see it
-spyOn(object, key, impl?)          // replaces a method until the test ends. A second spyOn on the key replaces the first.
+spyOn(object, key, impl?)          // replaces a method until the test ends. A second spyOn on the key wraps the first: with no impl, the first spy also records the call.
 await mockImport(() => import('../src/a.ts'), [
   [() => import('../src/dep.ts'), { fn: replacement }],
 ])                                 // a new instance of a.ts. In it, fn of dep.ts is the replacement, and each other export of dep.ts is the real one
@@ -532,7 +533,7 @@ Coverage is always on, for each test. Before a change to a line,
 After a change to the source, do these in order:
 
 ```
-ubq --changed           runs only the tests that ran the code that changed, and the tests that failed in their last run
+ubq --changed           runs only the tests that ran the code that changed, new or changed test files, and the tests that failed in their last run
 ubq uncovered --diff    lists the code that you changed and that no test runs: write a test for it
 ubq mutate --diff       a mutation check of the lines that you changed (below)
 ```
@@ -709,8 +710,9 @@ ones.
   check: write `fakeReaddir as typeof fs.readdirSync`. A
   function with properties, such as `realpathSync` with
   `.native`, needs `as unknown as typeof fs.realpathSync`.
-- A module is new if its imports name a mock in the text of its
-  file. An `import()` with a name from a variable is not found:
+- A project module is new if its imports reach a mock, directly
+  or through other project modules, in the text of the files. An
+  `import()` with a name from a variable is not found:
   give that module an empty mock.
 - A mock with exports of a module under test is an error. A mock
   replaces the imports of the modules under test. An empty mock of
@@ -927,8 +929,9 @@ the selected test files: the files in the order of their paths,
 and each fourth file from the first, second, third, or fourth. So
 each job gets the same parts with no shared state, and the jobs
 run each file one time. The summary names the shard: `pass: 30
-tests, shard 1/4`. A shard with no file passes, with a note. The
-`pretest`, `service`, and `posttest` commands run in each job, and
+tests, shard 1/4 (run 12)`. A shard with no file passes, with a
+note. The `pretest`, `service`, and `posttest` commands run in
+each job that has a test file, and
 they and the tests get the shard in `UBQ_SHARD`, such as `1/4`: a
 service can use it to choose a port or a database. A shard has
 only part of the coverage, so a run of a shard does not do the
@@ -1714,7 +1717,9 @@ With the `transform` key, on Node:
   `jsxFragmentFactory`.
 - The compiler also makes the JavaScript of each `.tsx` and
   `.jsx` file of the project. With `"jsx": "react"`, an element is
-  a call of `jsxFactory`. With each other value, and with none,
+  a call of `jsxFactory`. With `"react-jsxdev"`, the file imports
+  the development form of that runtime. With each other value,
+  and with none,
   the file imports the functions for its elements from
   `jsxImportSource` (the default is `react`), as with `"jsx":
   "react-jsx"`. A `.js` file with JSX is not compiled: give it the

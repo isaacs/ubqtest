@@ -215,6 +215,10 @@ pattern, with other elements, in each order. `any.objectWith({...})`
 is an object that can have other keys at its own level, also in
 `matchOnly`.
 
+**`any.deepEqual(value)` compares one part of a pattern as a
+value**, by the rules of `deepEqual`. A function or a `RegExp` in
+it is a value, not a test.
+
 ## Spies and module mocks
 
 ```ts
@@ -228,16 +232,18 @@ assert.wasCalledWith(charge, ['card-1', 700])
 
 **A spy is a function with a list of calls.** `spy.calls` has one
 plain record for each call: `{ args, result, error, this }`. The
-normal assertions read it, so there are no assertions for spies.
+normal assertions can read it. `assert.wasCalledTimes` and
+`assert.wasCalledWith` also show the calls when they fail.
 `args` is `unknown[]`: the code under test can pass more arguments
 than the type of the function has, so an exact type is not the
 truth.
 
-**A spy does not change after it is made.** There is no reset, and
-no "return this value next". A result that changes is an
-implementation that reads a variable. `spy.results(a, b)` gives a
-different result to each call, and a call after the last result
-throws: a call that the test did not expect is a failure.
+**A spy changes through two plain fields.** `s.impl = fn` sets
+what each call does from then on. `s.next.push(fn)` sets what one
+call does. `spy.results(a, b)` gives a different result to each
+call, and a call after the last result throws: a call that the test
+did not expect is a failure. `spy.clear()` forgets the calls of
+each spy.
 
 **`spyOn` and `stub` put the old value back.** They are fixtures:
 the old property comes back when the test ends, with no call in the
@@ -260,6 +266,9 @@ normal values in normal scope.
   empty mock: `[() => import('./a.ts'), {}]`. So a class
   (`instanceof`) or a shared object of each other module is the same
   in the test and in the code under test.
+- A mock with exports of a module under test is an error. A mock
+  replaces the imports of the modules under test, not a module
+  under test.
 - One call at the top level of a file is the mock for each test of
   the file. `spyOn` or `stub` on the mock object changes it for one
   test.

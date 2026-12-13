@@ -4512,7 +4512,13 @@ export const convertSource = (
       use = withMessage(pick(table[method]!, 1)!, 1, args)
     } else if (!/^(fail|teardown|after|testdir)$/.test(method)) use = withMessage(use, count, args)
     if (method === 'fail' && inLoop(path)) todo(path, TODO.failLoop)
-    if (method === 'rejects' || method.startsWith('resolveMatch')) awaited(node, path)
+    if (method === 'rejects') awaited(node, path)
+    // The rule awaits the promise, and assert.match returns nothing.
+    if (method.startsWith('resolveMatch')) {
+      const parent = path.at(-2)
+      if (parent?.type === 'AwaitExpression') replace(parent.start, node.start, '')
+      asyncFunction(path)
+    }
     if (!inTest && use.startsWith('assert')) rootAssert(path)
     // t.equal(a, b, 'message', { pattern }): tap shows the values of
     // the object when the assertion fails.

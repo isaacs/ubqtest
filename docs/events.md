@@ -120,7 +120,9 @@ not overlap. A count of 0 marks code that did not run.
 
 1. **`type` names the event.** Each line is one JSON object.
 2. **`file-start` is the first event that a test process writes,
-   and `file-end` is the last.** `run-start` is the first event
+   and `file-end` is the last.** Only an `output` event with no
+   `id`, from code that ran while the file loaded, can come
+   before `file-start`. `run-start` is the first event
    of a run, and `run-end` is the last.
 3. **Events of one file keep their order.** Events of different
    files can mix in a run stream, because files run at the same
@@ -144,8 +146,8 @@ not overlap. A count of 0 marks code that did not run.
    One with an `id` comes after the `test-end` of that test. A
    process sends no `coverage` event if no code is in it.
 9. **An `output` event with no `id` is text from outside a
-   test.** It can come at any place in the file stream, and the
-   runner role can write one before `file-start`.
+   test.** It can come at any place in the file stream, also
+   before `file-start`.
 10. **The test process makes the text of values.**
     `failure.actual`, `failure.expected`, and `failure.diff` are
     text.
@@ -154,8 +156,10 @@ not overlap. A count of 0 marks code that did not run.
     died. Then the runner role writes a `file-error` for the
     file. If the runner stops a file (a test that blocks its
     thread, or a time limit of the run), the runner role writes
-    the `file-error` and the `file-end`, and drops later events
-    of that process.
+    the `file-error` and the `file-end`. For a test that blocks
+    its thread, it first writes a `test-end` with a `timeout`
+    failure for that test. It drops later events of that
+    process.
 13. **`exit` comes after all other events of its file,** one for
     each test process.
 14. **`hang` and `type-error` events come after the events of the
