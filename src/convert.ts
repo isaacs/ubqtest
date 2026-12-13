@@ -831,6 +831,8 @@ export const convertSource = (
   const mockSpies = new Set<string>()
   /** A vi.mock call that becomes a mock object: the properties of the object. */
   const mockCalls = new Map<Node, Node[]>()
+  /** The types of `as Mock<F>` casts that the command removed. */
+  const removedCasts = new Set<Node>()
   /** The places in a type where the name of a mock object is the real module. */
   const realTypes = new Set<Node>()
   /** A `vi.hoisted(fn)` call that becomes a call of `fn` in its place. */
@@ -2892,7 +2894,8 @@ export const convertSource = (
         changes++
       } else todo(path, LEFT[name] ?? `ubq has no ${name}.`)
     }
-    if (node.type === 'TSTypeReference' && toolTypes.has(nameOf(node.typeName as Node)!)) todo(path, TODO.mockType)
+    if (node.type === 'TSTypeReference' && toolTypes.has(nameOf(node.typeName as Node)!) && !removedCasts.has(node))
+      todo(path, TODO.mockType)
     // chromium.launch() of the Playwright library, with any test tool.
     if (node.type === 'CallExpression') {
       const callee = node.callee as Node
@@ -3519,7 +3522,10 @@ export const convertSource = (
           toolTypes.has(nameOf(cast.typeName as Node)!) &&
           typed.length === 1 &&
           !node.typeArguments
-        if (outer !== node && path[i]?.type === 'VariableDeclarator') replace(node.end, outer.end, '')
+        if (outer !== node && path[i]?.type === 'VariableDeclarator') {
+          replace(node.end, outer.end, '')
+          if (cast) removedCasts.add(cast)
+        }
         replace(callee.start, callee.end, known ? `spy<${text(typed[0]!)}>` : 'spy')
         used.add('spy')
         changes++

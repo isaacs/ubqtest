@@ -654,12 +654,14 @@ const isMatchOnly: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, patte
 
 ### `mockImport`
 
-Loads a new instance of a module, with the dependencies in
-`mocks` replaced. A mock gives only the exports to replace: each
-other export is the real one. A project module that imports a
-mock, directly or through other project modules, is new in the
-instance too. Each other module is the one that the test file
-has, with the same state.
+Loads a module with the dependencies in `mocks` replaced. A mock
+gives only the exports to replace: each other export is the real
+one. Only what a mock reaches is new: a project module that
+imports a mock, directly or through other project modules, is a
+new instance. Each other module, also a module under test, is the
+one that the test file has, with the same state. For a new
+instance of a module with no mock, give it an empty mock:
+`[() => import('../src/a.ts'), {}]`.
 
 ```ts
 const { greet } = await mockImport(() => import('../src/greet.ts'), [
