@@ -68,7 +68,7 @@ type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 
 type Checked<P> = P extends (...args: never[]) => unknown
   ? P extends Predicate
     ? P
-    : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use assert.equal'>
+    : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use any.deepEqual(fn)'>
   : P extends readonly unknown[]
     ? { [K in keyof P]: Checked<P[K]> }
     : P extends object

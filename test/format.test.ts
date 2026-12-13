@@ -183,7 +183,7 @@ test('a function in a pattern is a predicate for the value at its place', () => 
   // A value that is not true or false does not match.
   assert.match(
     diffs({ cb: () => 1 }, { cb: () => 1 })[0]!,
-    /^\.cb: .* \(a function in a pattern must return true or false, and this one returned 1\. To compare a function as a value, use assert\.equal\.\)$/,
+    /^\.cb: .* \(a function in a pattern must return true or false, and this one returned 1\. To compare a function as a value, use any\.deepEqual\(fn\)\.\)$/,
   )
   // The types: the parameter is unknown, also with no annotation.
   const value: { id: number; name: string; tags: string[]; at: Date } = {

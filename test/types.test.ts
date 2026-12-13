@@ -36,7 +36,7 @@ test('the error for a wrong guess names the fix', () => {
     'Use assert(value)',
     'Use assert.equal (it is always strict)',
     'Use assert.deepEqual (it is always strict)',
-    'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use assert.equal',
+    'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use any.deepEqual(fn)',
   ])
     assert(r.stdout.includes(hint), hint)
 })

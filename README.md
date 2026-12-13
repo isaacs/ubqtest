@@ -259,6 +259,10 @@ person or an agent must decide (subtests, module mocks), it writes a
 - [CONVERT.md](CONVERT.md): how to move a project to ubq.
 - [docs/api.md](docs/api.md): each export of the package, made
   from the type declarations.
+- [docs/config.md](docs/config.md): which files ubq runs, and the
+  `ubq` key of `package.json`.
+- [docs/store.md](docs/store.md): the tables of `.ubq/runs.db`,
+  for `ubq sql`.
 - [docs/design.md](docs/design.md): the principles of ubq, and how
   it works.
 - [docs/api-design.md](docs/api-design.md): why the API has its

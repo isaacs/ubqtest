@@ -1385,7 +1385,7 @@ and into objects where each key is readonly: an object literal in
 the call is such an object, and a `Date` or a `Map` is not.
 
 ```ts
-type Checked<P> = P extends (...args: never[]) => unknown ? P extends Predicate ? P : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use assert.equal'> : P extends readonly unknown[] ? {
+type Checked<P> = P extends (...args: never[]) => unknown ? P extends Predicate ? P : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use any.deepEqual(fn)'> : P extends readonly unknown[] ? {
     [K in keyof P]: Checked<P[K]>;
 } : P extends object ? Same<P, Readonly<P>> extends true ? {
     [K in keyof P]: Checked<P[K]>;

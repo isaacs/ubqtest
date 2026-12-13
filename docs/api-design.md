@@ -199,8 +199,8 @@ In a pattern:
 
 **A function in a pattern must have the type `(value: unknown) =>
 boolean`.** Each other function is a type error that names
-`assert.equal`. So a function that the test wants to compare as a
-value is not called by accident.
+`any.deepEqual`. So a function that the test wants to compare as
+a value is not called by accident.
 
 **`any` has the frequent functions.** `any.number`, `any.string`,
 `any.defined`, `any.instanceOf(Class)`, and the others are plain

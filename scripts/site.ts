@@ -64,6 +64,13 @@ const PAGES: Page[] = [
     about: 'The `use-ubq` skill that `ubq skill` writes for your agent.',
     group: 'use',
   },
+  {
+    source: 'CHANGELOG.md',
+    slug: 'changelog',
+    name: 'Change log',
+    about: 'The changes of each version.',
+    group: 'use',
+  },
   { source: 'LICENSE.md', slug: 'license', name: 'License', about: 'Blue Oak Model License 1.0.0.', group: 'use' },
 
   {

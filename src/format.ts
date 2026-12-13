@@ -201,7 +201,7 @@ export const diffDeep = (
         const result: unknown = (e as (value: unknown) => unknown)(a)
         if (result === true) return
         if (result !== false)
-          note = `a function in a pattern must return true or false, and this one returned ${show(result)}. To compare a function as a value, use assert.equal.`
+          note = `a function in a pattern must return true or false, and this one returned ${show(result)}. To compare a function as a value, use any.deepEqual(fn).`
       } catch (error) {
         note = `the function in the pattern threw: ${error instanceof Error ? error.message : show(error)}`
       }
