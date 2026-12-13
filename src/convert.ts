@@ -3527,11 +3527,18 @@ export const convertSource = (
           toolTypes.has(nameOf(cast.typeName as Node)!) &&
           typed.length === 1 &&
           !node.typeArguments
+        // `vi.fn() as unknown as typeof fetch`: the function type is
+        // the type of the spy.
+        const fnType =
+          !node.typeArguments &&
+          i === path.length - 4 &&
+          (path[i + 2]!.typeAnnotation as Node).type === 'TSUnknownKeyword' &&
+          (cast?.type === 'TSTypeQuery' || cast?.type === 'TSFunctionType')
         if (outer !== node && path[i]?.type === 'VariableDeclarator') {
           replace(node.end, outer.end, '')
           if (cast) removedCasts.add(cast)
         }
-        replace(callee.start, callee.end, known ? `spy<${text(typed[0]!)}>` : 'spy')
+        replace(callee.start, callee.end, known ? `spy<${text(typed[0]!)}>` : fnType ? `spy<${text(cast)}>` : 'spy')
         used.add('spy')
         changes++
       } else if (mockCalls.has(node)) {

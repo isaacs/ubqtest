@@ -284,7 +284,8 @@ it can to the `ubq` key of `package.json`.
   runs the type checker of the project. Where a form that it
   wrote has a type error, it adds a cast: `(s.calls[0]!.args as
   any[])`, `spy(...) as any`, `stub(globalThis, 'fetch', value as
-  any)`. Above the statement, it writes `// TODO(ubq): ubq convert
+  any)`. For `const [[a]] = s.calls.map(call => call.args)`, the
+  cast is `as any`. Above the statement, it writes `// TODO(ubq): ubq convert
   added a type cast. It may be unnecessary.` A type error in
   other code gets no cast. To remove
   the casts, find them with `grep -rn 'ubq convert added a type
@@ -1127,6 +1128,8 @@ Things to check by hand:
   `mockRejectedValue`, and `mockImplementation(() => v)`. A spy
   with a type keeps it: `vi.fn<F>().mockReturnValue(v)` becomes
   `spy<F>(() => v)`, and `vi.fn() as Mock<F>` becomes `spy<F>()`.
+  `vi.fn() as unknown as typeof fetch` becomes `spy<typeof
+  fetch>()`.
   For a better check, give the function its parameters:
   `spy((id: number) => v)`.
 - **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes back
