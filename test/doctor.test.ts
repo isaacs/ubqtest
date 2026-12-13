@@ -518,9 +518,10 @@ test('doctor: the tsconfig.json that has the test files', () => {
     join(p.dir, 'test/tsconfig.json'),
     '{ "compilerOptions": { "noEmit": true }, "include": ["."], "exclude": ["deep"] }',
   )
+  // The project leaves the file out of its type check on purpose.
   assert.match(
     lines().join('\n'),
-    /^FIX  1 test file is in no tsconfig\.json: test\/deep\/b\.test\.ts\..*\nFIX  test\/tsconfig\.json: set "allowImportingTsExtensions": true in compilerOptions\..*\nnote test\/tsconfig\.json: "erasableSyntaxOnly": true/,
+    /^note 1 test file is in the "exclude" of a tsconfig\.json: test\/deep\/b\.test\.ts\. ubq does not type check it\.\nFIX  test\/tsconfig\.json: set "allowImportingTsExtensions": true in compilerOptions\..*\nnote test\/tsconfig\.json: "erasableSyntaxOnly": true/,
   )
   rmSync(join(p.dir, 'test/tsconfig.json'))
   // A list of files, a folder with a pattern, and a config with references.
@@ -530,7 +531,6 @@ test('doctor: the tsconfig.json that has the test files', () => {
     ['"include": ["test/**/*.ts"]', true],
     ['"include": ["./test/"]', true],
     ['"include": ["test/*/*.js"]', false],
-    ['"include": ["."], "exclude": ["test"]', false],
     // References with a list of its own: the check cannot know.
     ['"include": ["lib"], "references": [{ "path": "./src" }]', true],
     // Only references: `tsc -p` of this file reads no file.
@@ -543,6 +543,11 @@ test('doctor: the tsconfig.json that has the test files', () => {
       config,
     )
   }
+  writeFileSync(join(p.dir, 'tsconfig.json'), `{ ${options}, "include": ["."], "exclude": ["test"] }`)
+  assert.deepEqual(lines(), [
+    'note 2 test files are in the "exclude" of a tsconfig.json: test/a.test.ts, test/deep/b.test.ts. ubq does not type check them.',
+    'ok   tsconfig.json',
+  ])
   // Test files at the root of the project.
   writeFileSync(join(p.dir, 'root.test.ts'), source)
   p.configure({ include: ['root.test.ts'] })

@@ -56,6 +56,18 @@ const tsIncludes = (config: string, file: string): boolean => {
   return listed(json, dirname(config), file)
 }
 
+/** True if an `exclude` pattern of the tsconfig file names the file. */
+const tsExcludes = (config: string, file: string): boolean => {
+  let json: Tsconfig
+  try {
+    json = JSON.parse(plainJson(readFileSync(config, 'utf8')))
+  } catch {
+    // ubq: not measured: tsIncludes is true for a config that does not parse
+    return false
+  }
+  return !!json.exclude && listed({ include: json.exclude }, dirname(config), file)
+}
+
 /** Prints one line for each check. Returns the count of problems. */
 export const doctor = (out: (text: string) => void): number => {
   let problems = 0
@@ -391,8 +403,11 @@ export const doctor = (out: (text: string) => void): number => {
   // that has the test files.
   const configs = new Set<string>()
   const bare: string[] = []
+  // Test files that the project leaves out of its type check.
+  const excluded: string[] = []
   for (const file of tests.filter(file => /\.[cm]?tsx?$/.test(file))) {
     let found: string | undefined
+    let left = false
     for (let dir = dirname(join(root, file)); !found; dir = dirname(dir)) {
       const config = join(dir, 'tsconfig.json')
       const own = join(dir, OWN_CONFIG)
@@ -401,11 +416,18 @@ export const doctor = (out: (text: string) => void): number => {
       if (existsSync(own)) found = tsIncludes(own, join(root, file)) ? own : undefined
       else if (existsSync(config))
         found = tsIncludes(config, join(root, file)) ? config : ownConfig(dir, [join(root, file)])?.base
+      const used = existsSync(own) ? own : config
+      if (!found && existsSync(used) && tsExcludes(used, join(root, file))) left = true
       if (dir === root) break
     }
     if (found) configs.add(found)
+    else if (left) excluded.push(file)
     else bare.push(file)
   }
+  if (excluded.length)
+    out(
+      counted`note ${excluded.length} test file|files is|are in the "exclude" of a tsconfig.json: ${some(excluded)}. ubq does not type check it|them.`,
+    )
   const main = join(root, 'tsconfig.json')
   if (bare.length && existsSync(main)) {
     const folder = bare[0]!.includes('/') ? bare[0]!.slice(0, bare[0]!.indexOf('/')) : undefined
