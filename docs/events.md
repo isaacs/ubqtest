@@ -87,7 +87,7 @@ writes. `RunEvent` is the set that the runner role writes.
 | --- | --- | --- |
 | `run-start` | runner role | `v`, `run?`, `time`, `command`, `cwd`, `runtime` (`name`, `version`), `platform`, `arch`, `ci`, `commit?`, `seed?` |
 | `file-start` | test process | `v`, `file`, `pid`, `coverage` (`full`, `partial`, or `none`) |
-| `test-start` | test process | `id`, `timeout` (milliseconds), `at?` (the `test()` call) |
+| `test-start` | test process | `id`, `timeout` (milliseconds), `at?` (the `test()` call, or the call in the test file of a wrapper function that calls `test()`) |
 | `test-end` | test process | `id`, `status` (`pass`, `fail`, or `skip`), `ms`, `asserts`, `failure?`, `reason?` (for `skip`), `kept?`, `repeat?` (`runs`, `fails`) |
 | `late-failure` | test process | `id`, `failure` |
 | `output` | test process, runner role | `file`, `id?`, `stream` (`stdout` or `stderr`), `text`, `print?` |

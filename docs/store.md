@@ -64,7 +64,7 @@ One row for each test in each run.
 | `run` | integer | The `id` of the run. |
 | `id` | text | The test ID: `test/parse.test.ts > parse > circle`. |
 | `file` | text | The test file. |
-| `line` | integer | The line of the `test()` call. |
+| `line` | integer | The line of the `test()` call, or of the call of a wrapper function in the test file that calls `test()`. |
 | `status` | text | `pass`, `fail`, or `skip`. |
 | `ms` | real | The duration. |
 | `asserts` | integer | The count of assertions that ran. |

@@ -40,6 +40,27 @@ test('a line selects the test that contains it', () => {
   assert.deepEqual(ubq(['pass.ts:14', 'pass.ts:26']).out, ['pass: 2 tests, 4 not selected'])
 })
 
+test('a test that a wrapper function makes has the place of the wrapper call in the test file', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'w.ts'),
+    "import { test } from 'ubqtest'\nexport const myTest = (name: string, fn: () => unknown) => {\n  // a line\n  test(name, fn)\n}\n",
+  )
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert } from 'ubqtest'\nimport { myTest } from './w.ts'\nmyTest('wrapped', () => { assert.equal(1, 2) })\nmyTest('slow', () => new Promise(() => {}))\n",
+  )
+  p.configure({ timeout: 100, hangRerun: false })
+  const out = p.ubq('a.test.ts').out
+  assert.contains(out, '  rerun: ubq a.test.ts:3\n')
+  assert.contains(out, '  at a.test.ts:4:1\n')
+  assert.contains(out, '  rerun: ubq a.test.ts:4\n')
+  assert.contains(p.ubq('failures').out, '  rerun: ubq a.test.ts:3\n')
+  // The line selects the test.
+  assert.contains(p.ubq('a.test.ts:3').out, '1 not selected')
+})
+
 test('a line before all tests selects nothing, exit code 2', () => {
   const r = ubq(['pass.ts:2'])
   assert.equal(r.code, 2)

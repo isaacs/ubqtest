@@ -16,7 +16,7 @@ import { type Hint, hint } from './hint.ts'
 import { STUCK } from './probe.ts'
 import { rel } from './project.ts'
 import { saveSnapshots } from './snapshot.ts'
-import { callSite, userFrames } from './stack.ts'
+import { userFrames } from './stack.ts'
 import { current, type Group, groups, hook, makeGroup, moreCoverage, root, type TestState } from './state.ts'
 import { workerd } from './workerd.ts'
 import type { WatchData, WatchMessage } from './watchdog.ts'
@@ -147,9 +147,12 @@ const testFn = (name: string, a: TestOptions | TestFn, b?: TestFn): void => {
   checkName('test', name)
   if (typeof fn !== 'function') throw new TypeError(`test ${JSON.stringify(name)} has no function`)
   checkOptions('test', name, options)
-  const at = callSite()
+  const frames = userFrames(new Error().stack)
   // ubq: not measured: a call of test() from a file has a call site
-  file ??= FILE || at?.file || rel(process.argv[1] ?? '')
+  file ??= FILE || frames[0]?.file || rel(process.argv[1] ?? '')
+  // A wrapper function can call test(). The place of the test is the
+  // first frame in the test file.
+  const at = frames.find(f => f.file === file) ?? frames[0]
   const id = [file, ...(groups.at(-1)?.path ?? []), name].join(SEPARATOR)
   if (ids.has(id)) {
     // The file does not stop here: one run shows each duplicate.
