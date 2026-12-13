@@ -1532,9 +1532,19 @@ Things to check by hand:
   of jest). ubq has no key for it. Import the file in each test
   file that needs it: `import './setup.ts'`. A hook at the top
   level of that file is then a hook of the test file.
-- **Setup one time for all files.** ubq has none. Each test file
-  is its own process. Put the setup in a module, and import it in
-  each test file that needs it.
+- **Setup one time for all files** (`globalSetup` of vitest, jest,
+  or Playwright Test). Each test file is its own process. Work
+  that ends before the tests, such as a build or `docker compose
+  up`, is the `pretest` key: a command. A server or a database
+  that runs while the tests run is the `service` key: a command
+  that writes one line to stdout when it is ready, such as its
+  URL. Each test process gets that line in `UBQ_SERVICE_OUTPUT`.
+  The values that `provide` of vitest gave to the tests go in
+  that line. A teardown (`globalTeardown`, or the function that
+  `globalSetup` returns) is the `posttest` key, or the stop of the
+  service. See `ubq guide
+  service`. Setup for each test file goes in a module that each
+  test file imports.
 - **A library that needs `describe`, `it`, and `afterAll`.** The
   `RuleTester` of ESLint makes its tests with these functions.
   Give it the functions of ubq. It checks each case with
@@ -1598,7 +1608,7 @@ Report to the user:
   difference
 - each test that you changed in more than its form, and why
 - each thing that ubq does not have and the project used
-  (a custom environment, a global setup), with what you did
+  (a custom environment), with what you did
 - a change in what the tests load: if the tests ran the build
   (`dist/`) before, and run the source now, say so. A maintainer
   can have a reason for the old way.

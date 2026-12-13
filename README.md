@@ -245,7 +245,8 @@ comment with the instruction.
 - Configuration is the `ubq` key of `package.json`: `include`,
   `exclude`, `helpers`, `build`, `timeout`, `dom`, `browser`,
   `workers`, `define`, `env`, `transform`, `coverage`,
-  `baseline`, and four switches.
+  `baseline`, `pretest`, `service`, `posttest`, and four
+  switches.
   Most projects need none.
   See [docs/config.md](docs/config.md).
 

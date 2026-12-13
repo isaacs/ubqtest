@@ -42,6 +42,12 @@ export interface Config {
   dom?: Dom
   /** A file, from the project root, that gets the JUnit XML of each run. */
   junit?: string
+  /** A command that runs to its end before the tests of a run. */
+  pretest?: string
+  /** A command that runs after the tests of a run. */
+  posttest?: string
+  /** A command that runs while the tests run. Its first line on stdout is `UBQ_SERVICE_OUTPUT` of each test process. */
+  service?: string
 }
 
 /** The `dom` key: the package that makes the DOM, the test files that get it, and the address of the page. */
@@ -132,6 +138,12 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'an object with "package" ("jsdom" or "happy-dom"), and "include" for the test files that get the DOM, and "url" for the address of the page, such as { "package": "jsdom", "include": ["src/**/*.test.tsx"] }',
   ],
   junit: [v => typeof v === 'string' && !!v, 'a path from the project root, such as "results.xml"'],
+  pretest: [v => typeof v === 'string' && !!v, 'a command, such as "docker compose up -d --wait"'],
+  posttest: [v => typeof v === 'string' && !!v, 'a command, such as "docker compose down"'],
+  service: [
+    v => typeof v === 'string' && !!v,
+    'a command that writes one line to stdout when it is ready, such as "node test/server.ts"',
+  ],
 }
 
 let cached: Config | undefined
