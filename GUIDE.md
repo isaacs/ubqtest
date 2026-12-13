@@ -706,6 +706,9 @@ ones.
 - A module is new if its imports name a mock in the text of its
   file. An `import()` with a name from a variable is not found:
   give that module an empty mock.
+- A mock with exports of a module under test is an error. A mock
+  replaces the imports of the modules under test. An empty mock of
+  a module under test gives a new instance of it.
 - **`require`.** On Node, a mock also replaces a module that the
   code loads with `require`. On Bun, it replaces one that an ES
   module loads with `require('./name')`. On Bun and Deno, a

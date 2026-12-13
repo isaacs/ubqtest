@@ -38,6 +38,20 @@ test('a mock with a default export', async () => {
   assert.equal(await mocked.greet(7), 'hey user 7')
 })
 
+test('a mock with exports of a module under test', async () => {
+  await assert.rejects(
+    mockImport(
+      () => import('./fixtures/src/greet.ts'),
+      [[() => import('./fixtures/src/greet.ts'), { greet: async () => 'x' }]],
+    ),
+    {
+      name: 'TypeError',
+      message:
+        'test/fixtures/src/greet.ts is a module under test, and its mock has exports. A mock replaces the imports of the modules under test, not a module under test. For a new instance of the module, give it an empty mock: {}.',
+    },
+  )
+})
+
 test('two mockImport calls share one list of mocks, which is readonly', async () => {
   const mocks = [
     [() => import('./fixtures/src/db.ts'), { fetchUser: async (id: number) => ({ id, name: 'ann' }), table: 't' }],
