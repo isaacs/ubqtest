@@ -237,20 +237,23 @@ throws: a call that the test did not expect is a failure.
 the old property comes back when the test ends, with no call in the
 test. The key of `spyOn` must name a function of the object.
 
-**`mockImport` gives a new instance of the module under test.** The
-mock exists only in that instance. Nothing moves to the top of the
-file, and nothing needs a reset. The mocks are normal values in
-normal scope.
+**`mockImport` gives a new instance of each module that a mock
+reaches.** The mock exists only in those instances. Nothing moves
+to the top of the file, and nothing needs a reset. The mocks are
+normal values in normal scope.
 
 - The two loaders have the form `() => import('...')`. The types
   come from them: a mock with a wrong signature, or with a key that
   the real module does not export, is a type error.
 - A mock gives only the exports to replace. Each other export is the
   real one.
-- Only the modules that must be new are new: the module under test,
-  each mocked module, and each project module that imports a mock.
-  So a class (`instanceof`) or a shared object of each other module
-  is the same in the test and in the code under test.
+- Only the modules that must be new are new: each mocked module,
+  and each module that imports a mock, also the module under test.
+  A module under test that imports no mock is the instance that the
+  test file has. For a new instance with no mock, give the module an
+  empty mock: `[() => import('./a.ts'), {}]`. So a class
+  (`instanceof`) or a shared object of each other module is the same
+  in the test and in the code under test.
 - One call at the top level of a file is the mock for each test of
   the file. `spyOn` or `stub` on the mock object changes it for one
   test.
