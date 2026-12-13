@@ -726,9 +726,18 @@ Things to check by hand:
   such a part has a matcher of `expect` in it, the command writes
   `assert(s.calls.some(call => isMatchOnly(call.args, [...args])))`.
   For `toHaveBeenCalledExactlyOnceWith`, the second line is then
-  `assert.matchOnly(s.calls[0]?.args, [...args])`. The forms are more strict
-  than jest: they do not ignore a key with the value `undefined`.
-  A check that passed in jest can fail for that reason.
+  `assert.matchOnly(s.calls[0]?.args, [...args])`. The forms are
+  more strict than jest: they do not ignore a key with the value
+  `undefined`. A check that passed in jest can fail for that
+  reason.
+  A part that is a call with a matcher of `expect` in its
+  arguments, such as
+  `toHaveBeenCalledWith(make(expect.any(String)))`, stays as it
+  is, with a TODO, and the file keeps its import of `expect`. In
+  jest, the matcher stays a matcher in the value that the call
+  returns. In ubq, what it becomes depends on what the function
+  does with it. Write the pattern of the value by hand:
+  `assert.wasCalledWith(s, [any.objectWith({ name: any.string })])`.
 - **`toThrow()` and `rejects.toThrow()` with no argument** become
   `assert.throws(fn, Error)` and `assert.rejects(p, Error)`. jest
   passes for each thrown value. If the code throws a value that
