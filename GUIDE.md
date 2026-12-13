@@ -1212,7 +1212,11 @@ test('the command prints its version', () => {
 - It works for a child on Node, Bun, or Deno, and for the
   processes that the child starts. For Deno, the test process
   must be Node, and the test must start `deno run`, `deno test`,
-  or `deno serve` itself, not through a shell. On Bun, the
+  or `deno serve` itself, not through a shell. A Deno child that
+  runs CommonJS code which requires an ES module package can fail
+  with `Cannot resolve module`: Deno has this fault with each load
+  hook (denoland/deno#37129). Turn off coverage for such a child,
+  as the last item of this list says. On Bun, the
   `.cjs` and `.cts` files of a child have no coverage: Bun does
   not run CommonJS code that a plugin gives it.
 - Stop a server with `child.kill()` in `cleanup`, and wait for its
