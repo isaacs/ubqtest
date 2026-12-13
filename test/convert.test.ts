@@ -4510,6 +4510,57 @@ test('a', () => {
   )
 })
 
+test('a test file that imports test from a local module converts as the tool of that module', () => {
+  const p = project()
+  const files: Record<string, string> = {
+    // The local module of Playwright Test, and a module that gives
+    // its names again.
+    'fixtures.ts': `import { test as base } from '@playwright/test';
+export { expect } from '@playwright/test';
+export const test = base.extend<{ n: number }>({ n: async ({}, use) => { await use(1); } });
+`,
+    'deep.ts': "export * from './fixtures';\n",
+    'one.test.ts': `import { test, expect } from './fixtures';
+test('x', async ({ n }) => {
+  expect(n).toBe(1);
+});
+`,
+    'two.test.ts': "import { test, expect } from './deep';\ntest('x', () => {\n  expect(1).toBe(1);\n});\n",
+    // Two modules that import each other, with a tool and with none.
+    'cycle.ts': "import './loop';\nexport { expect, it } from 'vitest';\n",
+    'loop.ts': "import './cycle';\n",
+    'cycle.test.ts': "import { expect, it } from './loop';\nit('x', () => {\n  expect(1).toBe(1);\n});\n",
+    'none.ts': "import './empty';\nimport 'node:path';\nexport const test = (name: string, fn: () => void) => fn();\n",
+    'empty.ts': "import './none';\n",
+    'none.test.ts': "import { test } from './none';\ntest('x', () => {\n  expect(1).toBe(1);\n});\n",
+    // A name that is not of a test tool: the command does not read
+    // the module.
+    'other.test.ts':
+      "import { test, check } from './fixtures';\nimport type { describe } from './fixtures';\nimport it from './fixtures';\ntest('x', () => {\n  expect(check).toBe(1);\n});\n",
+  }
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(p.dir, name), text)
+  const out = p.ubq('convert', 'one.test.ts', 'two.test.ts', 'cycle.test.ts', 'none.test.ts', 'other.test.ts').out
+  assert.contains(out, 'converted one.test.ts (playwright)')
+  assert.contains(out, 'converted two.test.ts (playwright)')
+  assert.contains(out, 'converted cycle.test.ts (vitest)')
+  assert.contains(out, 'none.test.ts (jest), other.test.ts (jest)')
+  const read = (name: string) => readFileSync(join(p.dir, name), 'utf8').split('\n')
+  assert.deepEqual(read('one.test.ts'), [
+    "import { assert, test } from 'ubqtest';",
+    '// TODO(ubq): ubq has no fixtures. The page is: const page = await',
+    "// browser(), from 'ubqtest/browser'. The context is page.context(), the",
+    "// request is page.request, and baseURL is an export of 'ubqtest/browser'.",
+    '// For a fixture of the project, call a function in the test.',
+    "test('x', async ({ n }) => {",
+    '  assert.equal(n, 1);',
+    '});',
+    '',
+  ])
+  assert.deepEqual(read('two.test.ts').slice(0, 2), ["import { assert, test } from 'ubqtest';", "test('x', () => {"])
+  assert.deepEqual(read('cycle.test.ts').slice(0, 2), ["import { assert, test } from 'ubqtest';", "test('x', () => {"])
+  assert.equal(read('none.test.ts')[1], "import { test as testCase } from './none';")
+})
+
 test('vitest: vi.mock with a factory becomes a mock object of mockImport', () => {
   const r = convert(`import * as core from 'core'
 import run, { other } from 'server'

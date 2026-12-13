@@ -12,7 +12,14 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
-import { importedFiles, patternImports, reachesMock, resolveImport, restorePlan } from './convert-restore.ts'
+import {
+  importedFiles,
+  patternImports,
+  reachedTool,
+  reachesMock,
+  resolveImport,
+  restorePlan,
+} from './convert-restore.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
 import { gitIgnored } from './git.ts'
@@ -137,6 +144,8 @@ const WEB_FIRST: Record<string, [read: string, expected: true | number]> = {
 }
 const ASSERT_MODULES = new Set(['node:assert', 'node:assert/strict', 'assert', 'assert/strict'])
 const HOOKS = new Set(['before', 'after', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll'])
+/** The names that a local module of a test tool can give for the tool. */
+const WRAPPED = new Set(['test', 'it', 'describe', 'suite', 'expect', ...HOOKS])
 const NOT_CONVERTED: Record<string, string> = {
   chai: 'chai',
   mocha: 'mocha',
@@ -676,6 +685,8 @@ export const convertSource = (
   helpers: Helpers = {},
   /** False if the module of a relative import imports no module of a list of mocks: see reachesMock. */
   reaches?: (specifier: string, mocks: string[]) => boolean,
+  /** The test tool that the module of a relative import imports: see reachedTool. */
+  wrapped?: (specifier: string) => string | undefined,
 ): Converted | undefined => {
   const program = parse(source, file)
   const text = (n: Node): string => source.slice(n.start, n.end)
@@ -797,6 +808,14 @@ export const convertSource = (
     return members.length
   }
   const known = (module: string): boolean => module in FRAMEWORKS || ASSERT_MODULES.has(module)
+  /** True for an import of only values with the name of a test function. */
+  const wraps = (node: Node): boolean =>
+    node.importKind !== 'type' &&
+    (node.specifiers as Node[]).length > 0 &&
+    (node.specifiers as Node[]).every(
+      s =>
+        s.type === 'ImportSpecifier' && s.importKind !== 'type' && WRAPPED.has((s.imported as { name: string }).name),
+    )
   /** `import * as name` of a module that is not a test tool: the name, then the module. */
   const namespaces = new Map<string, string>()
   /** The other imported names of such modules. */
@@ -825,7 +844,11 @@ export const convertSource = (
   let other: string | undefined
   for (const node of program.body as Node[]) {
     if (node.type === 'ImportDeclaration') {
-      const module = (node.source as { value: string }).value
+      const named = (node.source as { value: string }).value
+      // A local module that gives names of a test tool, such as
+      // `export const test = base.extend(...)` of `@playwright/test`:
+      // its names are those of the tool.
+      const module = (named.startsWith('.') && wraps(node) && wrapped?.(named)) || named
       if (module === 'cloudflare:test') {
         const specifiers = node.specifiers as Node[]
         // `import * as cf from 'cloudflare:test'`: the names are not
@@ -5817,6 +5840,7 @@ export const convertCommand = (args: string[], out: (text: string) => void): num
       patterned.get(path),
       helperArgs.get(path),
       (specifier, mocks) => reachesMock(path, specifier, mocks, importLists),
+      specifier => reachedTool(path, specifier, name => name in FRAMEWORKS, importLists),
     )
     if (result?.guess) for (const tool of found) tools.add(tool)
     return result

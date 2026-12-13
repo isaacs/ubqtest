@@ -433,6 +433,31 @@ const moduleFile = (from: string, specifier: string): string | undefined => {
   )
 }
 
+/**
+ * The test tool that the module of a relative import of file `from`
+ * imports, also through its own relative imports: the first module
+ * for which `tool` is true. Undefined if it reaches none.
+ */
+export const reachedTool = (
+  from: string,
+  specifier: string,
+  tool: (name: string) => boolean,
+  lists: Map<string, string[]> = new Map(),
+): string | undefined => {
+  const seen = new Set<string>()
+  const queue = [moduleFile(from, specifier)]
+  for (const file of queue) {
+    if (!file || seen.has(file)) continue
+    seen.add(file)
+    let list = lists.get(file)
+    if (!list) lists.set(file, (list = [...readFileSync(file, 'utf8').matchAll(IMPORTS)].map(m => m[2]!)))
+    const found = list.find(tool)
+    if (found) return found
+    for (const next of list) if (next.startsWith('.')) queue.push(moduleFile(file, next))
+  }
+  return undefined
+}
+
 /** True if a package import of file `from` is in a node_modules folder: it is not project code. */
 const packageImport = (from: string, specifier: string): boolean => {
   const name = specifier

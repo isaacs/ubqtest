@@ -583,6 +583,18 @@ Things to check by hand:
 
 ## vitest, jest, and bun:test
 
+**A file that imports its test tool from a local module.** A file
+can import `test`, `it`, `describe`, `suite`, `expect`, or a hook
+from a module of the project, such as a `fixtures.ts` that exports
+`test = base.extend(...)` of `@playwright/test`. The command then
+reads that module, and each module that it imports with a relative
+path, until it finds an import of a test tool (`@playwright/test`,
+`vitest`, `@jest/globals`, `node:test`, `bun:test`, `tap`, `tape`,
+or `ava`). It converts the file as a test of that tool, and the
+names of the module are the names of the tool. If the import has
+an other name, or the modules import no test tool, the file is a
+file that imports no test tool.
+
 **A file that imports no test tool.** jest, vitest with `globals:
 true`, and mocha give `describe`, `it`, and `expect` as globals.
 For such a file, the command reads the tool from the project. It
@@ -1321,7 +1333,9 @@ to `test(name, { timeout: ms }, fn)`.
 
 ## Playwright Test
 
-For tests that import from `@playwright/test`. ubq has the page
+For tests that import from `@playwright/test`, also through a
+local module (see "A file that imports its test tool from a local
+module"). ubq has the page
 of Playwright, with Chromium: `browser()` from
 `'ubqtest/browser'`. Read `ubq guide browser`
 first. The project needs `playwright-core`, and `npx ubq browser
@@ -1430,9 +1444,12 @@ Things to check by hand:
   have a TODO.
 - **`test.setTimeout` and `test.slow`** have a TODO. The time
   limit is an option of `test`.
-- **Many files with one `test.extend`.** Write the result of
-  `test.extend` again by hand, as a function with the same name
-  that calls `test` of ubq. Then the test files do not change.
+- **Many files with one `test.extend`.** Before `ubq convert`,
+  write the result of `test.extend` again by hand, as a function
+  with the same name that calls `test` of ubq. Then the test files
+  do not change. If the local module of `test.extend` stays, the
+  command converts each test file that imports `test` from it,
+  and each fixture of the project has a TODO.
   Each fixture becomes a value that the function makes for the
   test:
 
