@@ -58,11 +58,21 @@ const now = (file: string): string => readFileSync(join(projectRoot(), file), 'u
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-/** The syntax tree of a node as text, with no positions and no quote marks of the source. */
+/**
+ * The syntax tree of a node as text, with no positions, no quote
+ * marks of the source, and no type arguments: they do not change
+ * what the code does. The type arguments of a call with no other
+ * arguments, such as `assert.type<A, B>()`, are its check, and stay.
+ */
 const shapeOf = (node: Node): string =>
-  JSON.stringify(node, (key, value: unknown) =>
-    key === 'start' || key === 'end' || key === 'loc' || key === 'raw' || typeof value === 'bigint' ? undefined : value,
-  )
+  JSON.stringify(node, function (this: Node, key, value: unknown) {
+    if (key === 'typeArguments') return (this.arguments as Node[] | undefined)?.length ? undefined : value
+    // The parser leaves out `optional` of a call with type arguments.
+    if (key === 'optional' && value === false) return undefined
+    return key === 'start' || key === 'end' || key === 'loc' || key === 'raw' || typeof value === 'bigint'
+      ? undefined
+      : value
+  })
 
 /**
  * The tests that a test file defines, by test ID, and the text of
@@ -157,7 +167,11 @@ const parsed = (
     if (node.type === 'CallExpression' && !chained.has(node)) {
       const callee = node.callee as Node
       const target = callee.type === 'MemberExpression' ? (callee.object as Node) : callee
-      if (role(target) === 'assert' || expects(node)) found.push(node)
+      // An assertion inside this one is a part of it.
+      if (role(target) === 'assert' || expects(node)) {
+        found.push(node)
+        return found
+      }
     }
     for (const child of children(node)) assertsIn(child, found)
     return found
@@ -510,8 +524,8 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
       const at = `${after}:${n.line}`
       const label = newId === id ? id : `${newId} (was ${id.slice(after!.length + 3)})`
       if (n.skip && !t.skip) items.push([`skipped: ${label} (${at}), skip: ${n.skip}`])
-      const gone = minus(t.asserts, n.asserts)
-      const fresh = minus(n.asserts, t.asserts)
+      const gone = lost(t, n)
+      const fresh = lost(n, t)
       if (!gone.length) continue
       const code = ranChanged.get(newId)
       const why = code ? `. The test runs code that changed: ${code}` : ''

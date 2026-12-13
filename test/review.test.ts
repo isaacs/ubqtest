@@ -97,9 +97,11 @@ test('ubq review: changed assertions, conditional skips, a moved file, and names
   let r = p.review()
   assert.equal(r.code, 0)
 
+  // A new type argument, or a new form of a number, is no change.
   writeFileSync(
     p.file('test/m.test.ts'),
-    TEST.replace('assert.equal(sub(3, 1), 2)', 'assert.equal(sub(3, 1), 2.0)')
+    TEST.replace('assert.equal(sub(3, 1), 2)', 'assert.equal(sub(3, 1), 3)')
+      .replace('assert.equal(add(1, 2), 3)', 'assert.equal<number>(add(1, 2), 3.0)')
       .replace("test('neg', () =>", "test('neg', { skip: process.platform === 'win32' && 'no' }, () =>")
       .replace(
         "describe('math', () => {",
@@ -113,7 +115,7 @@ test('ubq review: changed assertions, conditional skips, a moved file, and names
       "skipped: test/m.test.ts > math > neg (test/m.test.ts:10), skip: when process.platform === 'win32' && 'no'",
       'assertions changed: test/m.test.ts > math > sub (test/m.test.ts:9)',
       '  - assert.equal(sub(3, 1), 2)',
-      '  + assert.equal(sub(3, 1), 2.0)',
+      '  + assert.equal(sub(3, 1), 3)',
       'review: 2 changes to review, since the last commit',
       '',
     ].join('\n'),
@@ -390,6 +392,10 @@ describe('g', () => {
     expectTypeOf(1).toBeNumber()
     expect(1).toBe(1)
   })
+  it('nested', async () => {
+    const p = Promise.reject(new Error('x'))
+    await expect(p).rejects.toBeDefined()
+  })
 })
 `,
   )
@@ -453,6 +459,10 @@ describe('g', () => {
     assert.type<number, number>()
     assert.equal(1, 1)
   })
+  test('nested', async () => {
+    const p = Promise.reject(new Error('x'))
+    assert((await assert.rejects(p, /./)) !== undefined)
+  })
 })
 `,
   )
@@ -493,12 +503,15 @@ describe('g', () => {
         'assertions changed: test/old.test.ts > g > by hand (test/old.test.ts:26), - what ubq convert makes of the old test, + now',
         '  - expectTypeOf(1).toBeNumber()',
         '  + assert.type<number, number>()',
+        'assertions changed: test/old.test.ts > g > nested (test/old.test.ts:30), - what ubq convert makes of the old test, + now',
+        '  - expect(p).rejects.toBeDefined()',
+        '  + assert((await assert.rejects(p, /./)) !== undefined)',
         'assertions changed: test/tap.test.ts > a (test/tap.test.ts:2), - what ubq convert makes of the old test, + now',
         '  - assert.equal(1, 1)',
         '  + assert.equal(1, 2)',
         'cannot fail: assert(1) (test/loop.test.ts:2)',
         'note: 1 file had no ubq tests at the last commit, and has them now. ubq review found no test of a different tool with a name that is plain text in these files, so it did not compare their tests. Compare the count of tests that pass with the count of the old tool.',
-        'review: 10 changes to review, since the last commit',
+        'review: 11 changes to review, since the last commit',
         '',
       ],
     ],

@@ -578,7 +578,8 @@ and now, and the store. It lists, with the most serious first:
   before, with the calls that went away (`-`) and the new ones
   (`+`).
 - `assertions changed`: a test with the same count of assertions,
-  and different ones.
+  and different ones. A change of only the format of the code, or
+  of a type argument such as `<unknown>`, is no change.
 - `cannot fail`: a new `assert` of a constant, such as
   `assert(true)`, in each file. It counts as an assertion and
   checks nothing.
