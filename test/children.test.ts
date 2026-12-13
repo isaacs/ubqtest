@@ -117,6 +117,22 @@ test('the command on bun', () => {
   assert.deepEqual(lines(p.ubq('covers', 'lib/cli.ts:7').out), ['test/bun.test.ts > the command on bun'])
 })
 
+test('a Bun subcommand in a child', { skip: !bun && 'bun is not installed' }, () => {
+  const p = make()
+  writeFileSync(
+    join(p.dir, 'test/build.test.ts'),
+    `import { spawnSync } from 'node:child_process'
+import { assert, test } from 'ubqtest'
+
+test('bun build', () => {
+  const r = spawnSync('bun', ['build', 'lib/greet.ts', '--target=bun'], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+})
+`,
+  )
+  assert.equal(p.ubq().last, 'pass: 1 test')
+})
+
 test(
   'with the runner on Bun, a child with a new environment has coverage too',
   { skip: !bun && 'bun is not installed' },

@@ -48,12 +48,14 @@ const withPreload = (env: Env): void => {
     // ubq: not measured: a test process has the preload in NODE_OPTIONS
     env.NODE_OPTIONS = `${env.NODE_OPTIONS ? env.NODE_OPTIONS + ' ' : ''}--import ${PRELOAD.href}`
   // The options of Bun have no form for a path with a space, and
-  // they read `\` as the start of an escape.
+  // they read `\` as the start of an escape. With `--preload
+  // <path>`, Bun reads the word after the options (`build`, for
+  // example) as a script.
   const path = fileURLToPath(PRELOAD).split(sep).join('/')
   // ubq: not measured: a test process has BUN_OPTIONS
   if (!/\s/.test(path) && !MODULE.test(env.BUN_OPTIONS ?? ''))
     // ubq: not measured: a test process has the preload in BUN_OPTIONS
-    env.BUN_OPTIONS = `${env.BUN_OPTIONS ? env.BUN_OPTIONS + ' ' : ''}--preload ${path}`
+    env.BUN_OPTIONS = `${env.BUN_OPTIONS ? env.BUN_OPTIONS + ' ' : ''}--preload=${path}`
 }
 /** The preload module of some copy of ubq, in the options of a runtime. */
 const MODULE = /[\\/]child-preload\.[jt]s\b/
