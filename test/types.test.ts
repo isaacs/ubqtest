@@ -23,7 +23,7 @@ test('each wrong call in types-bad.ts is a compile error', () => {
   const lines = errors.map(l => +/\((\d+),/.exec(l)![1]!)
   assert.deepEqual(
     lines,
-    [5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 22, 25, 27, 28, 32, 33, 34, 35, 36, 37, 38, 39, 42, 43],
+    [5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 22, 25, 27, 28, 32, 33, 34, 35, 36, 37, 38, 39, 42, 43, 45],
   )
 })
 
@@ -32,6 +32,7 @@ test('the error for a wrong guess names the fix', () => {
     'Use test(name, { skip: \\"reason\\" }, fn)',
     'ubq has no .only. Select tests on the command line: ubq <file>:<line>',
     'Use a for loop around test()',
+    'Use test(name, { fails: \\"reason\\" }, fn)',
     'Use assert(value)',
     'Use assert.equal (it is always strict)',
     'Use assert.deepEqual (it is always strict)',

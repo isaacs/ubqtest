@@ -817,6 +817,7 @@ Each of these names is a compile error, with the name to use in its place.
 | Name | Use |
 | --- | --- |
 | `test.each` | Use a for loop around test() |
+| `test.fails` | Use test(name, { fails: "reason" }, fn) |
 | `test.only` | ubq has no .only. Select tests on the command line: ubq \<file>:\<line> |
 | `test.skip` | Use test(name, { skip: "reason" }, fn) |
 | `test.todo` | Use test(name, { skip: "todo: reason" }, fn) |

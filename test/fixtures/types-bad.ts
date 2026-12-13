@@ -42,3 +42,4 @@ test('isMatch', () => {
   isMatch({ n: 1 }, { n: (v: number) => v > 0 })
   isMatch({ n: 1 }, { m: 1 })
 })
+test.fails('x', () => {})

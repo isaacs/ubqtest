@@ -78,6 +78,7 @@ export interface Test {
   (name: string, options: TestOptions, fn: TestFn): void
   skip: Hint<'Use test(name, { skip: "reason" }, fn)'>
   todo: Hint<'Use test(name, { skip: "todo: reason" }, fn)'>
+  fails: Hint<'Use test(name, { fails: "reason" }, fn)'>
   only: Hint<'ubq has no .only. Select tests on the command line: ubq <file>:<line>'>
   each: Hint<'Use a for loop around test()'>
 }
@@ -220,6 +221,7 @@ const testFn = (name: string, a: TestOptions | TestFn, b?: TestFn): void => {
 export const test: Test = Object.assign(testFn, {
   skip: hint('Use test(name, { skip: "reason" }, fn)'),
   todo: hint('Use test(name, { skip: "todo: reason" }, fn)'),
+  fails: hint('Use test(name, { fails: "reason" }, fn)'),
   only: hint('ubq has no .only. Select tests on the command line: ubq <file>:<line>'),
   each: hint('Use a for loop around test()'),
 })
