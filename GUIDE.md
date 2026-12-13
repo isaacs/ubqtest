@@ -606,6 +606,11 @@ plain text, such as those of `it.each` and of a loop, are not
 compared. A note names the count of files with no test that
 review can compare.
 
+Review also does not compare a test that a function other than
+`test` makes, such as a function that calls `test`. For the
+changed test files, a note names the count of tests of their last
+run that the source does not show, at the base commit or now.
+
 An item about assertions says if the test runs code that changed:
 `The test runs code that changed: src/math.ts:12`. An expected
 value that changed with the code it checks is correct only if the

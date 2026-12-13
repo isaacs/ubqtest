@@ -250,6 +250,32 @@ test('ubq review: notes on the store, and wrong arguments', () => {
   assert.equal(r.err, 'ubq: ubq review takes --diff=<commit>, not: now\n')
 })
 
+test('ubq review: a note on the tests of the last run that the source does not show', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/w.ts'),
+    "import { test } from 'ubqtest'\nexport const wrap = (name: string, fn: () => void) => test(name, fn)\n",
+  )
+  writeFileSync(
+    p.file('test/math.test.ts'),
+    TEST.replace("import { add, sub } from '../lib/math.ts'\n", "$&import { wrap } from './w.ts'\n")
+      .replace("describe('math', () => {\n", "$&  wrap('wrapped', () => assert(add(1, 1) === 2))\n")
+      .replace("describe('math', () => {\n", '$&  for (const n of [1]) test(`n ${n}`, () => assert(n))\n'),
+  )
+  assert.equal(p.ubq('test/math.test.ts').code, 0)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'wrapped')
+  writeFileSync(
+    p.file('test/math.test.ts'),
+    readFileSync(p.file('test/math.test.ts'), 'utf8').replace('add(1, 1) === 2', 'add(1, 1) > 0'),
+  )
+  const r = p.review()
+  assert.equal(
+    r.out,
+    'note: in 1 changed file, ubq review did not compare 2 tests of the last run: a function other than test makes them, or their names are not plain text. Read the diff of these tests.\n',
+  )
+})
+
 test('ubq review: the forms of names and options, new files, and a package.json that is not JSON', () => {
   const p = setup()
   const FORMS = `import { assert, test } from 'ubqtest'

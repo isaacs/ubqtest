@@ -332,6 +332,8 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
   const notes: string[] = []
   /** The count of files that existed at the base with no ubq tests, and have ubq tests now. */
   let converted = 0
+  /** The tests of the last run that review cannot compare, and their files. */
+  const blind = { tests: 0, files: 0 }
 
   // Changed code: the tests that ran its changed lines.
   const diff = changedLines(base)
@@ -339,9 +341,20 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
   /** For each test, the first changed line of code that it ran. */
   const ranChanged = new Map<string, string>()
   const old: string[] = []
+  /** For each changed test file, the IDs of the tests of its last run. */
+  const ran = new Map<string, string[]>()
   if (store) {
     // Test code is not the code that a test checks.
     const tests = new Set(testFiles(store.db))
+    const last = store.db.prepare(
+      'select id from test where file = ? and run = (select max(run) from test where file = ?)',
+    )
+    for (const [before, after] of files)
+      if (before !== undefined && after !== undefined && tests.has(after))
+        ran.set(
+          after,
+          (last.all(after, after) as { id: string }[]).map(r => r.id),
+        )
     for (const [file, groups] of diff) {
       if (!CODE.test(file) || tests.has(file) || isHelper(file) || !isFile(file)) continue
       if (stale(store.db, file)) {
@@ -446,6 +459,15 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     if (!CODE.test(name)) continue
     const then = before === undefined ? undefined : parsed(before, textBefore!)
     const is = after === undefined ? undefined : parsed(after, textNow!)
+    // A test that a different function makes, or with a name that is
+    // not plain text: the source at the base and now does not show it.
+    const unseen = (ran.get(name) ?? []).filter(
+      id => !is!.tests.has(id) && !then!.tests.has(before + id.slice(name.length)),
+    )
+    if (unseen.length) {
+      blind.files++
+      blind.tests += unseen.length
+    }
     // `assert(true)`: it counts as an assertion, and checks nothing.
     const constants = (then?.constant ?? []).map(c => c.text)
     for (const c of is?.constant ?? []) {
@@ -540,6 +562,10 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
   if (converted)
     notes.push(
       counted`note: ${converted} file|files had no ubq tests at ${from}, and has|have them now. ubq review found no test of a different tool with a name that is plain text in these files, so it did not compare their tests. Compare the count of tests that pass with the count of the old tool.`,
+    )
+  if (blind.tests)
+    notes.push(
+      counted`note: in ${blind.files} changed file|files, ubq review did not compare ${blind.tests} test|tests of the last run: a function other than test makes it|them, or its|their name|names is|are not plain text. Read the diff of these tests.`,
     )
   if (old.length)
     notes.push(
