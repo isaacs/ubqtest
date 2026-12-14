@@ -244,6 +244,15 @@ it can to the `ubq` key of `package.json`.
   configuration: `"ubq": { "env": { "MODE": "dev" } }`. The
   command writes the key from the values that are plain text,
   and prints a note for the others.
+- `test.projects` of a vitest config is the `runs` key: each
+  project with a name becomes an entry, with its `include`,
+  `exclude`, `env`, and `testTimeout` (as `timeout`). The paths
+  are from the project root. A project that is not a plain
+  object, such as a path or a computed list, gets a note: add it
+  by hand. A list of files that the config computes, such as one
+  that depends on the runtime version, has no form in the key:
+  a test file skips itself with a condition. A Workers project
+  goes to the `workers` key.
 - A setup file of a vitest config (`test.setupFiles`) gets a
   note: ubq has no setup files. See "A setup file" in "Hooks"
   below.

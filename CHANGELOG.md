@@ -3,8 +3,9 @@
 - The `runs` key runs the tests more than one time, each with its
   own files, `env`, and `timeout`, as the `projects` of vitest.
   `ubq --run <name>` runs one entry. An `include` pattern can name
-  the test files of a different package with `../`. See `runs` and
-  `include` in docs/config.md.
+  the test files of a different package with `../`. `ubq convert`
+  writes `runs` from the `projects` of a vitest config. See `runs`
+  and `include` in docs/config.md.
 
 - A function in a pattern that is not a test: the type hint and
   the failure note name `any.deepEqual`. `ubq --help` lists

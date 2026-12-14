@@ -6224,8 +6224,9 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       : domFiles.length
         ? { package: domPackage ?? 'jsdom', include: domFiles.sort() }
         : {},
+    runs: defined?.runs ?? [],
   }
-  for (const key of ['define', 'env', 'dom'] as const) {
+  for (const key of ['define', 'env', 'dom', 'runs'] as const) {
     if (config()[key] || !Object.keys(keys[key]).length) continue
     const pkgPath = join(root, 'package.json')
     let wrote = false

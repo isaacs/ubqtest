@@ -3309,6 +3309,50 @@ test('vitest: convert writes the env values of the vitest config, and the tests 
   assert.equal(p.ubq('old.ts').last, 'pass: 1 test')
 })
 
+test('vitest: convert writes the runs key from the projects of the vitest config', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'vitest.config.ts'),
+    `export default {
+  test: {
+    env: { TOP: '1' },
+    projects: [
+      { test: { name: 'node', include: ['test/**/*.test.ts'], env: { RUNTIME: 'node', N: 2 } } },
+      { test: { name: { label: 'bun' }, root: 'b', exclude: ['x/**'], testTimeout: 9000 } },
+      { extends: true, test: { name: 'deno', env: { RUNTIME: 'deno' } } },
+      'packages/*',
+      { test: { name: 'computed', include: files } },
+      { root: 'c', test: { name: 'c', include: ['*.test.ts'] } },
+      { test: { name: 'a b' } },
+      { test: { name: 'i', include: [1] } },
+      { test: { name: 'e', env: [] } },
+      { test: { name: 't', testTimeout: '1' } },
+      { test: { name: 'workers' }, plugins: [cloudflareTest({ wrangler: { configPath: 'wrangler.jsonc' } })] },
+    ],
+  },
+}
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'old.ts'),
+    "import { expect, it } from 'vitest'\nit('a', () => {\n  expect(1).toBe(1)\n})\n",
+  )
+  const out = p.ubq('convert', 'old.ts').out.split('\n')
+  assert.deepEqual(
+    out.filter(line => /"runs"|test\.projects|ubq\.env/.test(line)),
+    [
+      'wrote "ubq.env" to package.json: "env": {"TOP":"1"}',
+      'wrote "ubq.runs" to package.json: "runs": [{"name":"node","include":["test/**/*.test.ts"],"env":{"RUNTIME":"node","N":"2"}},{"name":"bun","exclude":["b/x/**"],"timeout":9000},{"name":"deno","env":{"RUNTIME":"deno"}},{"name":"c","include":["c/*.test.ts"]}]',
+      ...Array(6).fill(
+        'note: a project of test.projects in vitest.config.ts is not a plain object with a name, or it has a value that is not plain. Add it to "runs" in "ubq" in package.json by hand: { "name": ..., "include": [...], "exclude": [...], "env": {...}, "timeout": ... }.',
+      ),
+    ],
+  )
+  // No note of the time limit of the top-level config.
+  assert(!out.some(line => /testTimeout/.test(line)))
+})
+
 test('ava: the message of notThrows is a comment, or a TODO if it is not text', () => {
   const r = convert(`import test from 'ava'
 test('a', t => {

@@ -6,7 +6,7 @@
 // The config is code. This reads its text, and does not run it.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, posix, relative, resolve, sep } from 'node:path'
-import type { Config } from './config.ts'
+import type { Config, Run } from './config.ts'
 import type { Node } from './instrument.ts'
 
 type Parse = (source: string, file: string) => Node
@@ -255,10 +255,13 @@ export const viteDefine = (
       notes: string[]
       /** `test.environment`, if it is a DOM. */
       environment?: 'jsdom' | 'happy-dom'
+      /** The entries of the `runs` key, from `test.projects`. */
+      runs?: Run[]
     }
   | undefined => {
   const define: Record<string, unknown> = {}
   const env: Record<string, string> = {}
+  const runs: Run[] = []
   const notes: string[] = []
   let environment: 'jsdom' | 'happy-dom' | undefined
   let found = false
@@ -288,14 +291,69 @@ export const viteDefine = (
         : object
           ? ['not a plain object']
           : []
-    const walk = (node: Node): void => {
+    /** The projects of `test.projects`, each as an entry of the `runs` key. */
+    const projects = (list: Node): void => {
+      for (const one of list.elements as (Node | null)[]) {
+        // ubq does the work of the Workers plugin: the `workers` key.
+        const workers = (n: Node): boolean =>
+          (n.type === 'ObjectExpression' && !!(get(n, 'wrangler') ?? get(n, 'miniflare'))) || children(n).some(workers)
+        if (one && workers(one)) continue
+        const test = one?.type === 'ObjectExpression' ? get(one, 'test') : undefined
+        try {
+          if (!one || one.type !== 'ObjectExpression' || (test && test.type !== 'ObjectExpression'))
+            throw new NotPlain()
+          const value = (key: string): unknown => {
+            const node = get(test, key)
+            return node && plain(node)
+          }
+          const named = value('name')
+          const name = typeof named === 'object' && named ? (named as { label?: unknown }).label : named
+          if (typeof name !== 'string' || !/^[\w.-]+$/.test(name)) throw new NotPlain()
+          const base = value('root') ?? (get(one, 'root') && plain(get(one, 'root')!))
+          const paths = (key: string): string[] | undefined => {
+            const list = value(key)
+            if (list === undefined) return undefined
+            if (!Array.isArray(list) || !list.every(item => typeof item === 'string')) throw new NotPlain()
+            return list.map(path =>
+              relative(root, resolve(dir, typeof base === 'string' ? base : '.', path))
+                .split(sep)
+                .join('/'),
+            )
+          }
+          const include = paths('include')
+          const exclude = paths('exclude')
+          const given = value('env')
+          if (given !== undefined && (typeof given !== 'object' || !given || Array.isArray(given))) throw new NotPlain()
+          const timeout = value('testTimeout')
+          if (timeout !== undefined && typeof timeout !== 'number') throw new NotPlain()
+          runs.push({
+            name,
+            ...(include && { include }),
+            ...(exclude && { exclude }),
+            ...(given !== undefined && {
+              env: Object.fromEntries(Object.entries(given).map(([key, v]) => [key, String(v)])),
+            }),
+            ...(timeout !== undefined && { timeout }),
+          })
+        } catch {
+          notes.push(
+            `a project of test.projects in ${file} is not a plain object with a name, or it has a value that is not plain. Add it to "runs" in "ubq" in package.json by hand: { "name": ..., "include": [...], "exclude": [...], "env": {...}, "timeout": ... }.`,
+          )
+        }
+      }
+    }
+    /** The lists of `test.projects`. */
+    const lists = new Set<Node>()
+    const walk = (node: Node, project = false): void => {
+      project ||= lists.has(node)
       if (node.type === 'SpreadElement' && (node.argument as Node).type === 'Identifier') spread = true
       const list = node.type === 'ObjectExpression' ? get(node, 'plugins') : undefined
       // ubq does the work of the Workers plugin.
       const known = (e: Node | null): boolean =>
         e?.type === 'CallExpression' && (e.callee as Node & { name?: string }).name === 'cloudflareTest'
       if (list && !(list.type === 'ArrayExpression' && (list.elements as (Node | null)[]).every(known))) plugins = true
-      const given = get(get(node, 'test'), 'env')
+      // The env and the time limit of a project are in its entry of `runs`.
+      const given = project ? undefined : get(get(node, 'test'), 'env')
       if (given?.type === 'ObjectExpression')
         for (const property of given.properties as Node[]) {
           const key = keyOf(property)
@@ -320,7 +378,7 @@ export const viteDefine = (
         }
       const kind = get(get(node, 'test'), 'environment')
       if (kind?.type === 'Literal' && (kind.value === 'jsdom' || kind.value === 'happy-dom')) environment = kind.value
-      const timeout = node.type === 'ObjectExpression' ? get(node, 'testTimeout') : undefined
+      const timeout = !project && node.type === 'ObjectExpression' ? get(node, 'testTimeout') : undefined
       if (timeout?.type === 'Literal' && typeof timeout.value === 'number') limit = timeout.value
       const values = node.type === 'ObjectExpression' ? get(node, 'define') : undefined
       if (values?.type === 'ObjectExpression') {
@@ -350,7 +408,12 @@ export const viteDefine = (
           }
         }
       }
-      for (const child of children(node)) walk(child)
+      const many = get(get(node, 'test'), 'projects')
+      if (many?.type === 'ArrayExpression') {
+        lists.add(many)
+        projects(many)
+      }
+      for (const child of children(node)) walk(child, project)
     }
     walk(program)
     if (plugins)
@@ -412,8 +475,8 @@ export const viteDefine = (
         `${file} spreads a config from a different file. If that config has define, add its values to "ubq.define" in package.json, such as { "__DEBUG_BUILD__": true }.`,
       )
   }
-  return found || notes.length || Object.keys(env).length || environment
-    ? { define, env, notes, ...(environment && { environment }) }
+  return found || notes.length || Object.keys(env).length || environment || runs.length
+    ? { define, env, notes, ...(environment && { environment }), ...(runs.length && { runs }) }
     : undefined
 }
 
