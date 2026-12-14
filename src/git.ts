@@ -1,7 +1,7 @@
 // The git commit of the project, read from the files of git. No
 // `git` process: that costs more than the budget of a run allows.
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, join, posix, relative, resolve, sep } from 'node:path'
 import { UsageError } from './config.ts'
 import { projectRoot } from './project.ts'
 
@@ -104,10 +104,12 @@ const unquote = (name: string): string =>
 /**
  * The lines of each project file that are not the same as in a
  * commit: lines that changed, new lines, and all lines of a file
- * that git does not have. This starts `git`, so it is not for the
- * start of each run.
+ * that git does not have. `others` are more folders, such as the
+ * folder of a different package: those in the git repository of the
+ * project count. Each path is from the project root. This starts
+ * `git`, so it is not for the start of each run.
  */
-export const changedLines = (commit: string): Map<string, Lines[]> => {
+export const changedLines = (commit: string, others: string[] = []): Map<string, Lines[]> => {
   const { spawnSync } = process.getBuiltinModule('node:child_process')
   const git = (...args: string[]): string => {
     const r = spawnSync('git', args, { cwd: projectRoot(), encoding: 'utf8', maxBuffer: 1 << 28 })
@@ -116,35 +118,34 @@ export const changedLines = (commit: string): Map<string, Lines[]> => {
     if (r.status) throw new UsageError(`--diff: ${r.stderr.trim().split('\n')[0]}`)
     return r.stdout
   }
+  const [top, prefix = ''] = git('rev-parse', '--show-toplevel', '--show-prefix').split('\n')
+  const dirs = [
+    '.',
+    ...others
+      // git prints the real path of the top folder.
+      .filter(dir => realpathSync(dir).startsWith(realpathSync(top!) + sep))
+      .map(dir => relative(projectRoot(), dir).split(sep).join('/')),
+  ]
   const out = new Map<string, Lines[]>()
   let lines: Lines[] | undefined
   // With quotePath off, git escapes only `"`, `\`, and control
   // characters. A name with a space ends with a tab.
-  const diff = git(
-    '-c',
-    'core.quotePath=false',
-    'diff',
-    '-U0',
-    '--no-color',
-    '--no-ext-diff',
-    '--relative',
-    commit,
-    '--',
-    '.',
-  )
+  const diff = git('-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', commit, '--', ...dirs)
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) {
       const name = unquote(line.slice(4).replace(/\t$/, ''))
       // `+++ /dev/null` is a file that went away.
       lines = name.startsWith('b/') ? [] : undefined
-      if (lines) out.set(name.slice(2), lines)
+      // The path is from the top of the repository.
+      if (lines) out.set(posix.relative(prefix.replace(/\/$/, ''), name.slice(2)), lines)
     } else if (lines) {
       const m = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line)
       const count = +(m?.[2] ?? 1)
       if (m && count) lines.push([+m[1]!, +m[1]! + count - 1])
     }
   }
-  for (const file of git('ls-files', '-z', '--others', '--exclude-standard').split('\0'))
+  // These paths are from the project root.
+  for (const file of git('ls-files', '-z', '--others', '--exclude-standard', '--', ...dirs).split('\0'))
     if (file) out.set(file, [[1, Infinity]])
   return out
 }

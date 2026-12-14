@@ -296,4 +296,36 @@ test('an include pattern can name the files of a different package', () => {
   const mutate = ubq('mutate', '../b/own.ts')
   assert.equal(mutate.status, 0, mutate.stdout + mutate.stderr)
   assert.match(mutate.stdout, /^mutate: 0 of [1-9]\d* changes survived\n$/)
+  // --diff: the changes of the other package, if it is in the git
+  // repository of this one.
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args],
+      { cwd, encoding: 'utf8' },
+    )
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const commit = (cwd: string) => {
+    writeFileSync(join(cwd, '.gitignore'), 'node_modules\n.ubq\n')
+    git(cwd, 'init', '-q')
+    git(cwd, 'add', '.')
+    git(cwd, 'commit', '-q', '-m', 'first')
+    writeFileSync(join(b, 'own.ts'), "export const own = () => (2 + 0 === 2 ? 'b' : 'x')\n")
+    assert.equal(ubq().status, 0)
+    return ubq('mutate', '--diff')
+  }
+  // The repository of a: b is not in it.
+  const outside = commit(a)
+  assert.equal(outside.stdout, 'mutate: 0 of 0 changes survived\n', outside.stderr)
+  rmSync(join(a, '.git'), { recursive: true })
+  rmSync(join(a, '.gitignore'))
+  // One repository for the two packages.
+  writeFileSync(join(b, 'own.ts'), "export const own = () => (1 + 1 === 2 ? 'b' : 'x')\n")
+  const inside = commit(p.dir)
+  assert.match(
+    inside.stdout,
+    /^SURVIVED \.\.\/b\/own\.ts:1:29\n[^]*\nmutate: 1 of 5 changes survived\n$/,
+    inside.stderr,
+  )
 })

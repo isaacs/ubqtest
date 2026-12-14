@@ -9,7 +9,7 @@ import { availableParallelism } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { paint } from './color.ts'
-import { config, isBuild, isHelper, runName, setRun, takeRun, UsageError } from './config.ts'
+import { config, coverageRoots, isBuild, isHelper, runName, setRun, takeRun, UsageError } from './config.ts'
 import { changedLines, diffOption } from './git.ts'
 import type { Mutant } from './instrument.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
@@ -76,7 +76,9 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
   const hashes = db.prepare('select distinct hash from coverage where file = ?')
 
   // With `--diff`: only the lines that differ from the commit.
-  const diff = commit === undefined ? undefined : changedLines(commit)
+  // And the files of the packages that an include pattern names
+  // with ../.
+  const diff = commit === undefined ? undefined : changedLines(commit, coverageRoots().slice(1))
   // Not a test helper: a change to one tests the tests. Not
   // build output.
   if (diff && !args.length)
