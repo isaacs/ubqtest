@@ -9,10 +9,6 @@
   writes `runs` from the `projects` of a vitest config. See `runs`
   and `include` in docs/config.md.
 
-- A function in a pattern that is not a test: the type hint and
-  the failure note name `any.deepEqual`. `ubq --help` lists
-  `ubq convert --transform=<name>`.
-
 - Fixes. On Linux, `ubq server` did not answer for a minute after
   a test process that loads many modules ended: a test from the
   server then failed with a time limit. A runner that got SIGKILL
@@ -21,6 +17,10 @@
   error of Node (`Module::IsGraphAsync`) when it ended.
 
 ## 1.8
+
+- A function in a pattern that is not a test: the type hint and
+  the failure note name `any.deepEqual`. `ubq --help` lists
+  `ubq convert --transform=<name>`.
 
 - Fixes from a trial conversion of sentry-javascript, in child
   processes, failure output, `ubq convert`, `ubq review`, and
