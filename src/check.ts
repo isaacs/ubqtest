@@ -4,7 +4,7 @@
 // output is the evidence for the last message of the agent.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isBuild, isHelper } from './config.ts'
+import { eachEntry, isBuild, isHelper, runName } from './config.ts'
 import { paint } from './color.ts'
 import { changedLines, diffOption, headCommit } from './git.ts'
 import { projectRoot } from './project.ts'
@@ -46,7 +46,7 @@ const problems = (commit: string | undefined): { report: string[]; summary: stri
     }
 
     // The last result of each test.
-    const failed = selectFailed(store)
+    const failed = eachEntry(() => selectFailed(store)).flat()
     const tests = failed.flatMap(f => f.ids)
     const errors = failed.filter(f => !f.ids.length).map(f => f.file)
     if (tests.length)
@@ -60,16 +60,23 @@ const problems = (commit: string | undefined): { report: string[]; summary: stri
 
     // Code that changed after its tests ran. A test file with no
     // coverage (the runtime has none) runs again only if it changed.
-    const none = new Map(
-      (
-        db.prepare("select tfile, hash from test_file where coverage = 'none'").all() as {
-          tfile: string
-          hash: string
-        }[]
-      ).map(r => [r.tfile, r.hash]),
-    )
-    const { files } = selectChanged(store)
-    const again = files.map(f => f.file).filter(f => !none.has(f) || fileHash(f) !== none.get(f))
+    const again = [
+      ...new Set(
+        eachEntry(() => {
+          const none = new Map(
+            (
+              db.prepare("select tfile, hash from test_file where entry = ? and coverage = 'none'").all(runName()) as {
+                tfile: string
+                hash: string
+              }[]
+            ).map(r => [r.tfile, r.hash]),
+          )
+          return selectChanged(store)
+            .files.map(f => f.file)
+            .filter(f => !none.has(f) || fileHash(f) !== none.get(f))
+        }).flat(),
+      ),
+    ]
     if (again.length) {
       report.push(counted`${again.length} test file|files to run again: ${list(again)}. Run: ubq --changed`)
       summary.push(counted`${again.length} test file|files to run again`)
@@ -118,11 +125,13 @@ const problems = (commit: string | undefined): { report: string[]; summary: stri
       }
     }
     if (summary.length) return { report, summary }
-    const counts = db
-      .prepare(`select file, count(*) n from (${LAST_RESULTS}) where status = 'pass' group by file`)
-      .all() as { file: string; n: number }[]
-    const set = testSet()
-    const passed = counts.filter(c => set.has(c.file)).reduce((sum, c) => sum + c.n, 0)
+    const passed = eachEntry(() => {
+      const counts = db
+        .prepare(`select file, count(*) n from (${LAST_RESULTS}) where status = 'pass' group by file`)
+        .all(runName()) as { file: string; n: number }[]
+      const set = testSet()
+      return counts.filter(c => set.has(c.file)).reduce((sum, c) => sum + c.n, 0)
+    }).reduce((sum, n) => sum + n, 0)
     return { report, summary, passed }
   } finally {
     store.close()

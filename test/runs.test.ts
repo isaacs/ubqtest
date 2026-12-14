@@ -1,0 +1,200 @@
+// The `runs` key: several runs of the tests, each with its own
+// files, environment, and time limit.
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { assert, cleanup, test } from 'ubqtest'
+import { project } from './setup.ts'
+
+/** A project with two entries, and a test file that each one runs. */
+const twoRuns = () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  p.configure({
+    env: { MODE: 'top', KEEP: 'yes' },
+    timeout: 1000,
+    runs: [
+      { name: 'one', env: { MODE: 'one' } },
+      { name: 'two', env: { MODE: 'two' }, timeout: 3000, exclude: ['b.test.ts'] },
+    ],
+  })
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    `import { assert, test } from 'ubqtest'
+test('env', () => {
+  assert.equal(process.env.KEEP, 'yes')
+  assert.equal(process.env.MODE, process.env.WANT ?? process.env.MODE)
+})
+test('mode', () => assert.equal(process.env.MODE, process.env.FAIL_IN === process.env.MODE ? 'other' : process.env.MODE))
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'b.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('b', () => assert.equal(process.env.MODE, 'one'))\n",
+  )
+  return p
+}
+
+test('each entry runs, with its own env and files', () => {
+  const p = twoRuns()
+  const r = p.ubq()
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /^run one:\npass: 3 tests/)
+  assert.match(r.out, /\nrun two:\npass: 2 tests/)
+  assert.match(r.out, /\nruns: 2 passed\n$/)
+})
+
+test('--run runs one entry; a name that is not an entry is an error', () => {
+  const p = twoRuns()
+  const r = p.ubq('--run', 'two')
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /^pass: 2 tests/)
+  assert(!r.out.includes('run one'))
+  const bad = p.ubq('--run', 'three')
+  assert.equal(bad.code, 4)
+  assert.match(bad.err, /no entry "three" in "ubq.runs" in package.json. The names are: one, two/)
+  assert.equal(p.ubq('--run').code, 4)
+})
+
+test('a file argument runs only in the entries that have the file', () => {
+  const p = twoRuns()
+  const r = p.ubq('b.test.ts')
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /^run one:\npass: 1 test/)
+  assert.match(r.out, /\nruns: 1 passed\n$/)
+})
+
+test('a failure names its entry, and --failed runs it again only there', () => {
+  const p = twoRuns()
+  writeFileSync(join(p.dir, 'package.json'), JSON.stringify({ type: 'module', ubq: undefined }))
+  p.configure({
+    env: { KEEP: 'yes', FAIL_IN: 'two' },
+    runs: [
+      { name: 'one', env: { MODE: 'one' } },
+      { name: 'two', env: { MODE: 'two' }, exclude: ['b.test.ts'] },
+    ],
+  })
+  const r = p.ubq()
+  assert.equal(r.code, 1, r.out + r.err)
+  assert.match(r.out, /rerun: ubq --run two a\.test\.ts:6/)
+  assert.match(r.out, /\nruns: 1 of 2 failed: two\. Run one with: ubq --run <name>\n$/)
+  // The same test passed in the entry one: only two runs it again.
+  const again = p.ubq('--failed')
+  assert.equal(again.code, 1, again.out + again.err)
+  assert.match(again.out, /^run one:\nrun two:\n/)
+  assert.match(again.err, /ubq: no failed tests/)
+  assert.match(again.out, /run two:\nFAIL a\.test\.ts > mode/)
+  // After a fix, the entry two has no failed test.
+  p.configure({
+    env: { KEEP: 'yes' },
+    runs: [
+      { name: 'one', env: { MODE: 'one' } },
+      { name: 'two', env: { MODE: 'two' }, exclude: ['b.test.ts'] },
+    ],
+  })
+  assert.equal(p.ubq('--failed').code, 0)
+  assert.equal(p.ubq('--run', 'two', '--failed').code, 0)
+  assert.match(p.ubq('--run', 'two', '--failed').err, /no failed tests/)
+})
+
+test('the time limit of an entry', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  p.configure({ timeout: 100, runs: [{ name: 'short' }, { name: 'long', timeout: 2000 }] })
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('slow', async () => assert(await new Promise(resolve => setTimeout(resolve, 300, true))))\n",
+  )
+  const r = p.ubq()
+  assert.equal(r.code, 1, r.out + r.err)
+  assert.match(r.out, /\nruns: 1 of 2 failed: short\./)
+})
+
+test('the config checks the runs key', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const runs of [[], [{ name: 'a' }, { name: 'a' }], [{ name: 'a b' }], [{ name: 'a', other: 1 }], [{}]]) {
+    p.configure({ runs })
+    const r = p.ubq()
+    assert.equal(r.code, 4, JSON.stringify(runs))
+    assert.match(r.err, /"ubq.runs" in package.json must be a list of objects, each with a unique "name"/)
+  }
+})
+
+test('"coverage": "full" checks the coverage of all entries, after the last one', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'src/mode.ts'),
+    "export const mode = (): string => {\n  if (process.env.MODE === 'one') return 'first'\n  return 'second'\n}\n",
+  )
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { mode } from './src/mode.ts'\ntest('mode', () => assert(mode()))\n",
+  )
+  p.configure({
+    include: ['a.test.ts'],
+    coverage: 'full',
+    runs: [
+      { name: 'one', env: { MODE: 'one' } },
+      { name: 'two', env: { MODE: 'two' } },
+    ],
+  })
+  const r = p.ubq()
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /\nruns: 2 passed\n$/)
+  // With one entry, a line ran in no test.
+  p.configure({ include: ['a.test.ts'], coverage: 'full', runs: [{ name: 'one', env: { MODE: 'one' } }] })
+  const one = p.ubq()
+  assert.equal(one.code, 1, one.out + one.err)
+  assert.match(
+    one.out,
+    /\nruns: 1 passed\n1 range of code ran in no test of any run, and the configuration has "coverage": "full"\. See them: ubq uncovered\n$/,
+  )
+})
+
+test('--changed reads the results of each entry', () => {
+  const p = twoRuns()
+  assert.equal(p.ubq('--run', 'one').code, 0)
+  // The entry two has no run: its test files are new.
+  const r = p.ubq('--changed')
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /^run one:\nrun two:\nnew: a\.test\.ts\npass: 2 tests/)
+  assert.match(r.err, /^ubq: no changes, no new tests, no failed tests\n$/)
+  const again = p.ubq('--changed')
+  assert.equal(again.code, 0)
+  // Nothing to do is a good state.
+  assert.equal(again.out, 'run one:\nrun two:\nruns: 2 passed\n')
+})
+
+test('each entry has its own JUnit file, and ubq check reads each entry', () => {
+  const p = twoRuns()
+  p.configure({
+    junit: 'out/results.xml',
+    env: { KEEP: 'yes', FAIL_IN: 'one' },
+    runs: [
+      { name: 'one', env: { MODE: 'one' } },
+      { name: 'two', env: { MODE: 'two' }, exclude: ['b.test.ts'] },
+    ],
+  })
+  const r = p.ubq()
+  assert.equal(r.code, 1)
+  // The entry one has two test files: their order can be the cause.
+  assert.match(r.out, /\nFor the same test order, run: ubq --run one --seed \d+\n/)
+  assert.match(readFileSync(join(p.dir, 'out/results.one.xml'), 'utf8'), /tests="3" failures="1"/)
+  assert.match(readFileSync(join(p.dir, 'out/results.two.xml'), 'utf8'), /tests="2" failures="0"/)
+  assert(!existsSync(join(p.dir, 'out/results.xml')))
+  const check = p.ubq('check')
+  assert.equal(check.code, 1, check.out + check.err)
+  assert.match(check.out, /1 failed test: a\.test\.ts > mode\./)
+})
+
+test('an error of the command in an entry is exit code 4, and no tests in each entry is 2', () => {
+  const p = twoRuns()
+  const bad = p.ubq('--nope')
+  assert.equal(bad.code, 4)
+  assert.match(bad.err, /unknown option: --nope/)
+  p.configure({ include: ['none/**'], runs: [{ name: 'one' }, { name: 'two' }] })
+  const none = p.ubq()
+  assert.equal(none.code, 2, none.out + none.err)
+  assert.match(none.out, /\nruns: 0 passed\n$/)
+})

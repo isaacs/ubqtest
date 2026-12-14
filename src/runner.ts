@@ -20,10 +20,10 @@ import { dirname, join, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { conditionsEnv, config, domOf, nodeOptions, UsageError } from './config.ts'
+import { conditionsEnv, config, domOf, nodeOptions, runName, setRun, UsageError } from './config.ts'
 import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
-import { uncoveredRanges } from './query.ts'
+import { coveredFiles, uncoveredRanges } from './query.ts'
 import {
   EVENT_VERSION,
   type Failure,
@@ -38,6 +38,7 @@ import { debugProcess, GRACE_MS, pausedStack, STOPPED, stuckMessage } from './pr
 import { projectRoot, rel } from './project.ts'
 import { textSink } from './sink-text.ts'
 import { colors, person } from './color.ts'
+import { counted } from './counted.ts'
 import { type Checking, ownTypeErrors, TYPES } from './plain.ts'
 import { startBrowserServer } from './browser-server.ts'
 import { OWN_CONFIG, tsOptions } from './tsconfig.ts'
@@ -180,14 +181,17 @@ export const select = (args: string[]): Selected[] => {
  * only those tests, so each test has the result of its own last run.
  * A test that is not in the last run of all of its file (a run with
  * no tests not selected) is gone from the file. So is a test that a
- * later run of a part of the file did not find in the file.
+ * later run of a part of the file did not find in the file. The one
+ * parameter is the entry of the `runs` key: only its runs count.
  */
-export const LAST_RESULTS = `with whole as (
-    select t.file, max(t.run) run from test t join run r on r.id = t.run
+export const LAST_RESULTS = `with e(entry) as (select ?),
+  own as (select t.* from test t join run r on r.id = t.run where r.entry = (select entry from e)),
+  whole as (
+    select t.file, max(t.run) run from own t join run r on r.id = t.run
     where r.unselected = 0 group by t.file),
-  last as (select id, max(run) run from test group by id)
-  select t.id, t.file, t.status from test t join last using (id, run)
-  left join whole using (file) left join selection s on s.file = t.file
+  last as (select id, max(run) run from own group by id)
+  select t.id, t.file, t.status from own t join last using (id, run)
+  left join whole using (file) left join selection s on s.file = t.file and s.entry = (select entry from e)
   where t.run >= coalesce(whole.run, 0)
     and (s.run is null or t.run >= s.run or t.id in (select value from json_each(s.ids)))`
 
@@ -197,7 +201,8 @@ export const LAST_RESULTS = `with whole as (
  */
 export const selectFailed = (store: Store): Selected[] => {
   const byFile = new Map<string, Selected>()
-  const tests = store.db.prepare(`select id, file from (${LAST_RESULTS}) where status = 'fail'`).all() as {
+  const entry = runName()
+  const tests = store.db.prepare(`select id, file from (${LAST_RESULTS}) where status = 'fail'`).all(entry) as {
     id: string
     file: string
   }[]
@@ -208,10 +213,11 @@ export const selectFailed = (store: Store): Selected[] => {
   }
   const errors = store.db
     .prepare(
-      `select file from file_error group by file
-       having max(run) >= coalesce((select max(run) from test where test.file = file_error.file), 0)`,
+      `select e.file from file_error e join run r on r.id = e.run where r.entry = ? group by e.file
+       having max(e.run) >= coalesce(
+         (select max(t.run) from test t join run o on o.id = t.run where t.file = e.file and o.entry = ?), 0)`,
     )
-    .all() as { file: string }[]
+    .all(entry, entry) as { file: string }[]
   // A file error can stop tests before they run: run the full file.
   for (const { file } of errors) byFile.set(file, { file, lines: [], ids: [] })
   // Only the test files of the project count. A file that is gone
@@ -375,6 +381,7 @@ const moved = (ranges: number[], changes: Change[]): number[] => {
  */
 export const selectChanged = (store: Store): { files: Selected[]; changed: string[]; fresh: string[] } => {
   const { db } = store
+  const entry = runName()
   const now = new Map<string, string>()
   const hashNow = (file: string): string => {
     let h = now.get(file)
@@ -389,7 +396,7 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
   // run of all tests does not run it.
   const set = testSet()
   const known = (
-    db.prepare('select tfile, coverage, hash, inputs from test_file').all() as {
+    db.prepare('select tfile, coverage, hash, inputs from test_file where entry = ?').all(entry) as {
       tfile: string
       coverage: string
       hash: string
@@ -423,11 +430,16 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
     }
     whole.add(tfile)
   }
-  const pairs = db.prepare('select distinct file, hash from coverage').all() as { file: string; hash: string }[]
-  const rowsOf = db.prepare('select tfile, test, ranges from coverage where file = ? and hash = ?')
-  const update = db.prepare('update coverage set ranges = ?, hash = ? where tfile = ? and test = ? and file = ?')
-  const drop = db.prepare('delete from coverage where tfile = ? and test = ? and file = ?')
-  const dropFile = db.prepare('delete from coverage where file = ? and hash = ?')
+  const pairs = db.prepare('select distinct file, hash from coverage where entry = ?').all(entry) as {
+    file: string
+    hash: string
+  }[]
+  const rowsOf = db.prepare('select tfile, test, ranges from coverage where entry = ? and file = ? and hash = ?')
+  const update = db.prepare(
+    'update coverage set ranges = ?, hash = ? where entry = ? and tfile = ? and test = ? and file = ?',
+  )
+  const drop = db.prepare('delete from coverage where entry = ? and tfile = ? and test = ? and file = ?')
+  const dropFile = db.prepare('delete from coverage where entry = ? and file = ? and hash = ?')
   // A file that a test made and removed in a folder that git
   // ignores, such as a temp folder, is not code of the project.
   const gone = pairs.filter(p => p.hash && !hashNow(p.file)).map(p => p.file)
@@ -436,14 +448,14 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
   for (const { file, hash } of pairs) {
     if (hashNow(file) === hash) continue
     if (temp.has(file)) {
-      dropFile.run(file, hash)
+      dropFile.run(entry, file, hash)
       continue
     }
-    const all = rowsOf.all(file, hash) as { tfile: string; test: string; ranges: string }[]
+    const all = rowsOf.all(entry, file, hash) as { tfile: string; test: string; ranges: string }[]
     const rows = all.filter(row => set.has(row.tfile))
     // No run of the tests runs again a file that a person ran by
     // its path. Its coverage is of content that is gone.
-    for (const row of all) if (!set.has(row.tfile)) drop.run(row.tfile, row.test, file)
+    for (const row of all) if (!set.has(row.tfile)) drop.run(entry, row.tfile, row.test, file)
     // Only a file that a person ran by its path loaded this file.
     if (!rows.length) continue
     changed.add(file)
@@ -462,7 +474,7 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
       if (whole.has(row.tfile)) continue
       const ranges = JSON.parse(row.ranges) as number[]
       const ran = !changes || ranChange(ranges, changes)
-      if (!ran) update.run(JSON.stringify(moved(ranges, changes!)), hashNow(file), row.tfile, row.test, file)
+      if (!ran) update.run(JSON.stringify(moved(ranges, changes!)), hashNow(file), entry, row.tfile, row.test, file)
       // Code that ran while the test file loaded can change each test.
       else if (!row.test) whole.add(row.tfile)
       else ids.set(row.tfile, (ids.get(row.tfile) ?? new Set()).add(row.test))
@@ -941,6 +953,50 @@ const runWorkspaces = async (folders: string[], args: string[]): Promise<number>
 }
 
 /**
+ * Runs the command for each entry of the `runs` key, one after the
+ * other, each in its own process. The coverage check of
+ * `"coverage": "full"` is for the coverage of all entries, after the
+ * last one.
+ */
+const runEntries = async (names: string[], args: string[]): Promise<number> => {
+  const check = process.env.UBQ_COVERAGE_CHECK
+  const fullCheck = config().coverage === 'full' && check !== '0' && !args.length
+  const codes: (number | null)[] = []
+  for (const name of names) {
+    process.stdout.write(`run ${name}:\n`)
+    const child = spawn(
+      process.execPath,
+      // ubq: not measured: the tests run the command line on Node
+      [...(process.versions.deno ? ['run', '-A'] : []), process.argv[1]!, ...args],
+      {
+        stdio: 'inherit',
+        env: { ...process.env, UBQ_RUN: name },
+      },
+    )
+    codes.push(await new Promise<number | null>(resolve => child.on('close', resolve)))
+  }
+  // Exit code 2: the entry has no tests. 4: an error of the command.
+  if (codes.includes(4)) return 4
+  const ran = codes.filter(code => code !== 2).length
+  const failed = names.filter((_, at) => codes[at] !== 0 && codes[at] !== 2)
+  let uncovered = 0
+  if (fullCheck && ran) {
+    const store = openStore()
+    uncovered = uncoveredRanges(store.db, coveredFiles(store.db)).length
+    store.close()
+  }
+  process.stdout.write(
+    (failed.length
+      ? `runs: ${failed.length} of ${ran} failed: ${failed.join(', ')}. Run one with: ubq --run <name>\n`
+      : `runs: ${ran} passed\n`) +
+      (uncovered
+        ? counted`${uncovered} range|ranges of code ran in no test of any run, and the configuration has "coverage": "full". See them: ubq uncovered\n`
+        : ''),
+  )
+  return failed.length || uncovered ? 1 : ran ? 0 : 2
+}
+
+/**
  * Runs test files. Returns the exit code of the run. The service
  * stops and the `posttest` command runs also after a failure.
  */
@@ -959,9 +1015,22 @@ export const run = async (args: string[]): Promise<number> => {
 
 /** Runs test files. `ends` gets each step for after the tests. */
 const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number> => {
+  const runAt = args.indexOf('--run')
+  if (runAt >= 0) {
+    const name = args[runAt + 1]
+    if (!name || name.startsWith('--'))
+      throw new UsageError('--run needs the name of an entry of the "runs" key, such as: ubq --run bun')
+    setRun(name)
+    args = args.toSpliced(runAt, 2)
+  }
   // A wrong configuration is an error of the command, before any
   // test process starts.
-  config()
+  const { runs } = config()
+  if (runs && !runName())
+    return await runEntries(
+      runs.map(entry => entry.name),
+      args,
+    )
   /** The slots of the root run, in the run of a workspace. */
   const slots = rootSlots()
   let repeat = 0
@@ -1031,8 +1100,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   if (check && check !== '0' && check !== '1')
     throw new UsageError(`UBQ_COVERAGE_CHECK must be 0 or 1, not ${JSON.stringify(check)}`)
   // A run of a selection does not run all code. The one-file path
-  // has the same check (UBQ_FULL).
-  const fullCheck = config().coverage === 'full' && check !== '0' && !rest.length && !flags.length && !shard
+  // has the same check (UBQ_FULL). With the `runs` key, the check is
+  // after the last entry.
+  const fullCheck =
+    config().coverage === 'full' && check !== '0' && !rest.length && !flags.length && !shard && !config().runs
   // The root of a monorepo with no tests of its own: each workspace
   // is a project, and gets its own run of the command.
   if (!rest.length) {
@@ -1079,7 +1150,15 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
       if (changed.length) process.stdout.write(`changed: ${list(changed)}\n`)
       if (fresh.length) process.stdout.write(`new: ${list(fresh)}\n`)
     }
-  } else files = select(rest)
+  } else {
+    files = select(rest)
+    // In an entry of the `runs` key, a file runs only if the entry
+    // has it.
+    if (runName() && rest.length) {
+      const own = testSet()
+      files = files.filter(f => own.has(f.file))
+    }
+  }
   if (shard && files.length) {
     // Each job of the split must get the same parts: the order of
     // the paths is the same on each machine.
@@ -1361,7 +1440,9 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   if (baseline) write(compare(baseline, status, errorFiles).join('\n') + '\n')
   // The order of the files can be the cause of a failure.
   if (ordered.length > 1 && ([...status.values()].includes('fail') || errorFiles.size))
-    write(`For the same test order, run: ubq ${shard ? `--shard ${shard.join('/')} ` : ''}--seed ${seed}\n`)
+    write(
+      `For the same test order, run: ${runName() ? `ubq --run ${runName()}` : 'ubq'} ${shard ? `--shard ${shard.join('/')} ` : ''}--seed ${seed}\n`,
+    )
 
   // The store has the coverage of the run before the count.
   stored?.flush()

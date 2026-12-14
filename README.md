@@ -117,6 +117,7 @@ A test file is also a plain program: `node test/parse.test.ts`,
 | `ubq --baseline <commit> ...` | Shows only the failures that the commit does not have. |
 | `ubq --max-time <ms> ...` | Stops the run after that time. Each file that did not end is an error. |
 | `ubq --shard <i>/<n> ...` | Runs part i of n of the test files, for a split over CI jobs. |
+| `ubq --run <name> ...` | Runs one entry of the `runs` key. |
 | `ubq failures`, `ubq show`, `ubq history`, `ubq diff`, `ubq slow` | Questions about stored runs. `ubq show --junit` prints a run as JUnit XML. |
 | `ubq sql <query>` | A read-only SQL query on the store of runs. See [docs/store.md](docs/store.md). |
 | `ubq uncovered`, `ubq covers <file>:<line>` | Code of the program that no test ran (exit code 1 if there is some). The tests that ran a line. |
@@ -248,8 +249,8 @@ person or an agent must decide (subtests, module mocks), it writes a
 - Configuration is the `ubq` key of `package.json`: `include`,
   `exclude`, `helpers`, `build`, `timeout`, `dom`, `browser`,
   `workers`, `define`, `env`, `transform`, `coverage`,
-  `baseline`, `pretest`, `service`, `posttest`, `junit`, and
-  four switches.
+  `baseline`, `pretest`, `service`, `posttest`, `junit`, `runs`,
+  and four switches.
   Most projects need none.
   See [docs/config.md](docs/config.md).
 

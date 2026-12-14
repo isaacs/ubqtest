@@ -394,7 +394,7 @@ test('the test files run in a random order that a seed repeats', () => {
   assert.equal(wrong.code, 4)
   assert.match(
     wrong.err,
-    /^ubq: .*no such column: nope\nThe tables and their columns:\n(  \w+\(.*\)\n)*  run\(id, time, .*\)\n/,
+    /^ubq: .*no such column: nope\nThe tables and their columns:\n(  \w+\(.*\)\n)*  run\(id, entry, time, .*\)\n/,
   )
   assert.match(p.ubq('sql', 'selec 1').err, /^ubq: .*syntax error\n$/)
   p.set('pass')

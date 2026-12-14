@@ -149,6 +149,13 @@ request uses no CPU. At the root of a monorepo, the runs of the
 workspaces run at the same time and share that one count of
 slots.
 
+With the `runs` key, the runner runs each entry one after the
+other, each in its own process of the runner, with `UBQ_RUN` in
+its environment. Each process reads the keys of its own entry, so
+an entry is a usual run. The store keeps the results of each entry
+apart, and the coverage check reads the coverage of all entries
+after the last one.
+
 A run of one file usually does not start a child process. The
 runner loads the test file into its own process. This is the
 common case in an edit loop. A Workers file, `--repeat`,

@@ -1,10 +1,13 @@
 // The check of the "ubq" key of package.json. Each process loads
 // config.ts before it counts coverage, so this test loads a new
 // instance with counters.
-import { assert, mockImport, test } from 'ubqtest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assert, cleanup, mockImport, test } from 'ubqtest'
 
 const load = () => import('../src/config.ts')
-const { checkConfig } = await mockImport(load, [[load, {}]])
+const { checkConfig, entryConfig } = await mockImport(load, [[load, {}]])
 
 test('each key takes its correct forms', () => {
   const good: Record<string, unknown[]> = {
@@ -33,6 +36,13 @@ test('each key takes its correct forms', () => {
     pretest: ['docker compose up -d --wait'],
     posttest: ['docker compose down'],
     service: ['node test/server.ts'],
+    runs: [
+      [{ name: 'a' }],
+      [
+        { name: 'bun-1.2', include: ['t/**'], exclude: ['t/x/**'], env: { RUNTIME: 'bun' }, timeout: 10000 },
+        { name: 'node_2' },
+      ],
+    ],
   }
   for (const [key, values] of Object.entries(good))
     for (const value of values) assert.deepEqual(checkConfig({ [key]: value }), { [key]: value })
@@ -87,6 +97,21 @@ test('a value that is not correct is an error that names the key', () => {
     pretest: [''],
     posttest: [1],
     service: [''],
+    runs: [
+      {},
+      [],
+      [null],
+      [[]],
+      [{}],
+      [{ name: '' }],
+      [{ name: 'a b' }],
+      [{ name: 'a' }, { name: 'a' }],
+      [{ name: 'a', include: [] }],
+      [{ name: 'a', exclude: [1] }],
+      [{ name: 'a', env: { A: 1 } }],
+      [{ name: 'a', timeout: 0 }],
+      [{ name: 'a', helpers: ['h'] }],
+    ],
   }
   for (const [key, values] of Object.entries(bad))
     for (const value of values)
@@ -98,5 +123,60 @@ test('"ubq" must be an object with known keys', () => {
   assert.throws(
     () => checkConfig({ other: 1 }),
     /^unknown key "other" in "ubq" in package\.json\. The keys are: include, /,
+  )
+})
+
+test('an entry of runs replaces the top-level keys, and adds to env', () => {
+  const all = checkConfig({
+    include: ['a/**'],
+    timeout: 100,
+    env: { A: '1', B: '1' },
+    runs: [{ name: 'x', include: ['b/**'], env: { B: '2' } }, { name: 'y' }],
+  })
+  assert.equal(entryConfig(all, ''), all)
+  assert.match(entryConfig(all, 'x'), { include: ['b/**'], timeout: 100, env: { A: '1', B: '2' } })
+  assert.match(entryConfig(all, 'y'), { include: ['a/**'], timeout: 100, env: { A: '1', B: '1' } })
+  assert.throws(() => entryConfig(all, 'z'), /^no entry "z" in "ubq\.runs" in package\.json\. The names are: x, y$/)
+  assert.throws(() => entryConfig({}, 'z'), /^no "ubq\.runs" key in package\.json for the run "z"$/)
+})
+
+test('eachEntry runs a function with each entry set, and then the entry of before', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ubq-config-'))
+  cleanup(() => rmSync(dir, { recursive: true }))
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ ubq: { runs: [{ name: 'x' }, { name: 'y', timeout: 9 }] } }),
+  )
+  const { config, eachEntry, runName } = await mockImport(load, [
+    [() => import('../src/project.ts'), { projectRoot: () => dir }],
+  ])
+  const before = process.env.UBQ_RUN
+  cleanup(() => {
+    if (before === undefined) delete process.env.UBQ_RUN
+    else process.env.UBQ_RUN = before
+  })
+  delete process.env.UBQ_RUN
+  assert.deepEqual(
+    eachEntry(() => [runName(), config().timeout]),
+    [
+      ['x', undefined],
+      ['y', 9],
+    ],
+  )
+  assert.equal(runName(), '')
+  assert.equal(process.env.UBQ_RUN, undefined)
+  // In the process of one entry: only that entry.
+  process.env.UBQ_RUN = 'y'
+  assert.deepEqual(
+    eachEntry(() => runName()),
+    ['y'],
+  )
+  assert.equal(process.env.UBQ_RUN, 'y')
+  // A project with no runs key: one result.
+  delete process.env.UBQ_RUN
+  writeFileSync(join(dir, 'package.json'), '{}')
+  assert.deepEqual(
+    eachEntry(() => runName()),
+    [''],
   )
 })

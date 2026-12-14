@@ -1518,6 +1518,7 @@ Most projects need none. The keys of the `ubq` key of
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
+| `runs` | Runs of the tests, each with its own files, `env`, and `timeout`. See below. |
 
 `env`: a value of the key is before a value of the shell.
 `NODE_OPTIONS` is different: ubq adds the value of the key to the
@@ -1526,6 +1527,26 @@ option such as `--conditions=source` works. Bun and Deno get its
 export conditions in `BUN_OPTIONS` and `DENO_CONDITIONS`. A test
 file that runs as a plain program (`node test/a.test.ts`) started
 before ubq read the key: give it the option on the command line.
+
+`runs`: a list of runs of the tests, as the `projects` of vitest.
+Each entry has a `name`, and `include`, `exclude`, `env`, and
+`timeout` that replace the top-level keys. Its `env` adds to the
+top-level `env`:
+
+```json
+"runs": [
+  { "name": "node" },
+  { "name": "bun", "env": { "RUNTIME": "bun" }, "exclude": ["test/node-only/**"] }
+]
+```
+
+`ubq` runs each entry, one after the other, with the same
+arguments: `ubq --failed` runs the failed tests of each entry.
+`ubq --run bun` runs one entry, and a rerun line names it. Each
+entry has its own results, and `"coverage": "full"` checks the
+coverage of all entries. For a list that depends on the runtime or
+its version, a test file skips itself: `test(name, { skip: cond &&
+'the reason' }, fn)`.
 
 `"coverage": "full"`: the code is what `ubq uncovered` lists. The
 output shows fewer than 5 ranges, or else names the command. A run

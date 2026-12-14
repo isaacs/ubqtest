@@ -21,6 +21,7 @@ const storeFile = (arg: string): string => {
 
 interface Row {
   env: string
+  entry: string
   tfile: string
   test: string
   file: string
@@ -36,7 +37,7 @@ export const mergeCommand = (args: string[], out: (text: string) => void): numbe
   const version = (db: DatabaseSync): number =>
     (db.prepare('pragma user_version').get() as { user_version: number }).user_version
   const add = store.db.prepare(
-    'insert or replace into other_coverage (env, tfile, test, file, ranges, hash) values (?, ?, ?, ?, ?, ?)',
+    'insert or replace into other_coverage (env, entry, tfile, test, file, ranges, hash) values (?, ?, ?, ?, ?, ?, ?)',
   )
   /** Files whose content is not that of the store that is read. */
   const differ = new Set<string>()
@@ -53,14 +54,14 @@ export const mergeCommand = (args: string[], out: (text: string) => void): numbe
           )
         const rows = from
           .prepare(
-            `select ${ENV} as env, c.tfile, c.test, c.file, c.ranges, c.hash from coverage c join run r on r.id = c.run
-             union all select env, tfile, test, file, ranges, hash from other_coverage`,
+            `select ${ENV} as env, c.entry, c.tfile, c.test, c.file, c.ranges, c.hash from coverage c join run r on r.id = c.run
+             union all select env, entry, tfile, test, file, ranges, hash from other_coverage`,
           )
           .all() as unknown as Row[]
         const envs = new Set<string>()
         store.db.exec('begin immediate')
         for (const row of rows) {
-          add.run(row.env, row.tfile, row.test, row.file, row.ranges, row.hash)
+          add.run(row.env, row.entry, row.tfile, row.test, row.file, row.ranges, row.hash)
           envs.add(row.env)
           if (!hashes.has(row.file)) hashes.set(row.file, fileHash(row.file))
           if (hashes.get(row.file) !== row.hash) differ.add(row.file)

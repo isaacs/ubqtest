@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { isBuild } from './config.ts'
+import { isBuild, runName } from './config.ts'
 import type { Failure, Since, UbqEvent } from './events.ts'
 import { gitIgnored } from './git.ts'
 import { projectRoot } from './project.ts'
@@ -106,9 +106,13 @@ const changedPlaces = (file: string, hash: string, ranges: number[]): string[] =
  * keeps what that failure had.
  */
 export const since = (db: DatabaseSync, run: number, id: string): Since | undefined => {
+  // The runs of the same entry of the `runs` key.
+  const entry = runName()
   const last = db
-    .prepare('select run, status, failure from test where id = ? and run < ? order by run desc limit 1')
-    .get(id, run) as { run: number; status: string; failure: string | null } | undefined
+    .prepare(
+      'select t.run, t.status, t.failure from test t join run r on r.id = t.run where t.id = ? and t.run < ? and r.entry = ? order by t.run desc limit 1',
+    )
+    .get(id, run, entry) as { run: number; status: string; failure: string | null } | undefined
   if (!last) return undefined
   // A failure always has its text.
   if (last.status === 'fail') return (JSON.parse(last.failure!) as Failure).since
@@ -125,7 +129,9 @@ export const since = (db: DatabaseSync, run: number, id: string): Since | undefi
         ? []
         : changedPlaces(r.file, r.hash, JSON.parse(r.ranges) as number[]),
     )
-  const rows = db.prepare('select file, hash, ranges from coverage where test = ? order by file').all(id) as Row[]
+  const rows = db
+    .prepare('select file, hash, ranges from coverage where entry = ? and test = ? order by file')
+    .all(entry, id) as Row[]
   if (!rows.length) return undefined
   const changed = places(rows)
   if (changed.length) return { run: last.run, changed }
@@ -133,12 +139,16 @@ export const since = (db: DatabaseSync, run: number, id: string): Since | undefi
   // module is such code, and the test reads its value.
   // The store writes events in groups: it can have the start of
   // the file of this run, which removes the load rows, or not yet.
-  const tfile = (db.prepare('select tfile from coverage where test = ? limit 1').get(id) as { tfile: string }).tfile
+  const tfile = (
+    db.prepare('select tfile from coverage where entry = ? and test = ? limit 1').get(entry, id) as { tfile: string }
+  ).tfile
   const loaded = places([
     ...(replacedLoads.get(tfile) ?? []),
     ...(db
-      .prepare("select file, hash, ranges from coverage where test = '' and tfile = ? and run < ? order by file")
-      .all(tfile, run) as Row[]),
+      .prepare(
+        "select file, hash, ranges from coverage where entry = ? and test = '' and tfile = ? and run < ? order by file",
+      )
+      .all(entry, tfile, run) as Row[]),
   ])
   if (loaded.length) return { run: last.run, changed, loaded }
   // No code changed. A different version of ubq can be the cause.

@@ -8,6 +8,9 @@ import { paint } from './color.ts'
 import { projectRoot } from './project.ts'
 import { counted } from './counted.ts'
 
+/** The command for a rerun: in an entry of the `runs` key, it names the entry. */
+const ubq = (): string => (process.env.UBQ_RUN ? `ubq --run ${process.env.UBQ_RUN}` : 'ubq')
+
 const sourceLine = (at: Location): string | undefined => {
   try {
     return readFileSync(join(projectRoot(), at.file), 'utf8').split('\n')[at.line - 1]?.trim()
@@ -52,7 +55,7 @@ export const sinceLine = (s: Since, id: TestId): string => {
       ? `since run ${s.run}, where it passed, no line that it runs changed. These lines that ran while its file loaded changed: ${places(s.loaded)}`
       : s.ubq
         ? `since run ${s.run}, where it passed, no code that it runs changed, and ubq changed from ${s.ubq.then} to ${s.ubq.now}. The new version can be the cause`
-        : `since run ${s.run}, where it passed, no code that it runs changed. The cause is in its data or its environment, or it is flaky: ubq --repeat 10 ${shellArg(id)}`
+        : `since run ${s.run}, where it passed, no code that it runs changed. The cause is in its data or its environment, or it is flaky: ${ubq()} --repeat 10 ${shellArg(id)}`
 }
 
 /**
@@ -109,7 +112,7 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
   const rerunOf = (id: TestId): string => {
     const at = starts.get(id)
     // ubq: not measured: each test of the tests has a line
-    return `ubq ${shellArg(at ? `${at.file}:${at.line}` : id)}`
+    return `${ubq()} ${shellArg(at ? `${at.file}:${at.line}` : id)}`
   }
 
   const block = (head: string, failure: Failure, id?: TestId, repeat?: Repeat, kept: string[] = []): void => {
@@ -136,14 +139,14 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
     for (const dir of kept) lines.push(`  testdir: ${dir}`)
     if (failure.since && id !== undefined) lines.push(`  ${sinceLine(failure.since, id)}`)
     const at = id === undefined ? undefined : starts.get(id)
-    if (at) lines.push(`  rerun: ubq ${shellArg(`${at.file}:${at.line}`)}`)
+    if (at) lines.push(`  rerun: ${ubq()} ${shellArg(`${at.file}:${at.line}`)}`)
     if (annotate)
       write(
         annotation(
           'error',
           failure.at,
           head,
-          [failure.message, failure.diff, at && `rerun: ubq ${shellArg(`${at.file}:${at.line}`)}`]
+          [failure.message, failure.diff, at && `rerun: ${ubq()} ${shellArg(`${at.file}:${at.line}`)}`]
             .filter(Boolean)
             .join('\n'),
         ),
@@ -195,7 +198,7 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
         if (shown()) block(`FAIL ${event.id}`, event.failure, event.id, repeats.get(event.id))
         break
       case 'file-error':
-        row('ERROR', event.file, event.failure, `ubq ${shellArg(event.file)}`)
+        row('ERROR', event.file, event.failure, `${ubq()} ${shellArg(event.file)}`)
         if (shown())
           block(
             `ERROR ${event.file}`,

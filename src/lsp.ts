@@ -88,8 +88,10 @@ const failures = (db: DatabaseSync): { title: string; failure: Failure }[] => [
   ...(
     db
       .prepare(
-        `select id, failure from test t where status = 'fail' and failure is not null
-         and run = (select max(run) from test where id = t.id)`,
+        // The last run of the test in each entry of the `runs` key.
+        `select t.id, t.failure from test t join run r on r.id = t.run
+         where t.status = 'fail' and t.failure is not null
+         and t.run = (select max(o.run) from test o join run q on q.id = o.run where o.id = t.id and q.entry = r.entry)`,
       )
       .all() as { id: string; failure: string }[]
   ).map(r => ({ title: r.id, failure: JSON.parse(r.failure) as Failure })),

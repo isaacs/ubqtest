@@ -351,7 +351,7 @@ test('the store keeps the rows of the last 50 runs', () => {
   p.ubq('a.test.ts')
   // Rows of run 1 in each table that has a run, and a later run 100.
   const db = new DatabaseSync(join(p.dir, '.ubq/runs.db'))
-  db.exec(`insert into run (id, time, command, cwd, runtime, platform, ci, env) values (100, 0, '[]', '', '', '', 0, '{}');
+  db.exec(`insert into run (id, entry, time, command, cwd, runtime, platform, ci, env) values (100, '', 0, '[]', '', '', '', 0, '{}');
     insert into type_error (run, error) values (1, '{}');
     insert into file_error (run, file, failure) values (1, 'a.test.ts', '{}');
     insert into output (run, file, stream, text) values (1, 'a.test.ts', 'stdout', 'x');`)

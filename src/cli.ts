@@ -63,6 +63,7 @@ const USAGE = `usage:
   ubq --repeat <n> ...       run the selected tests n times, and count the failures of each test
   ubq --max-time <ms> ...    stop the run after that time: each file that did not end is an error
   ubq --shard <i>/<n> ...    run part i of n of the selected test files, for a split over CI jobs
+  ubq --run <name> ...       run one entry of the "runs" key
   ubq --baseline <commit> ...  run the selected tests, and show only the failures that a clean checkout of the git commit does not have
   ubq failures [run]         the failures of a run (default: the last run)
   ubq show <test id>         the last result of one test

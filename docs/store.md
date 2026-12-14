@@ -42,6 +42,7 @@ One row for each run.
 | Column | Type | Value |
 | --- | --- | --- |
 | `id` | integer | The number of the run, as in `pass: ... (run 7)`. |
+| `entry` | text | The name of the entry of the `runs` key that the run ran, or `''` for a project with no such key. |
 | `time` | integer | The start, in milliseconds since 1970. |
 | `command` | text | JSON array of the command line, such as `["ubq","--changed"]`. |
 | `cwd` | text | The working directory. |
@@ -81,6 +82,7 @@ older result that is not in the list is gone from the file.
 
 | Column | Type | Value |
 | --- | --- | --- |
+| `entry` | text | As in `run`. |
 | `file` | text | The path of the test file from the project root. |
 | `run` | integer | The `id` of the run. |
 | `ids` | text | JSON: the ID of each test of the file. |
@@ -125,6 +127,7 @@ uncovered`, `ubq covers`, and `ubq --changed` read it.
 
 | Column | Type | Value |
 | --- | --- | --- |
+| `entry` | text | As in `run`. Each entry has its own coverage, and the commands that list coverage read all of them. |
 | `tfile` | text | The test file. |
 | `test` | text | The test ID, or `''` for code that ran while the file loaded. |
 | `file` | text | The file that the test ran. |
@@ -141,14 +144,16 @@ read it if `hash` is the hash of the file as it is now.
 | Column | Type | Value |
 | --- | --- | --- |
 | `env` | text | The runtime and the system, such as `bun-darwin`. |
-| `tfile`, `test`, `file`, `ranges`, `hash` | | As in `coverage`. |
+| `entry`, `tfile`, `test`, `file`, `ranges`, `hash` | | As in `coverage`. |
 
 ### `test_file`
 
-One row for each test file, from its last run.
+One row for each test file and entry of the `runs` key, from its
+last run.
 
 | Column | Type | Value |
 | --- | --- | --- |
+| `entry` | text | As in `run`. |
 | `tfile` | text | The test file. |
 | `run` | integer | The last run of the file. |
 | `coverage` | text | `full`: coverage started before the file loaded. `partial`: it started later, so functions that never ran, and the top-level code of modules, are not known. `none`: the runtime has no coverage. |

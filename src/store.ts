@@ -5,7 +5,7 @@ import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
 import type { Failure, RunStart, Sink, TestId, UbqEvent } from './events.ts'
 import { projectRoot, stateDir } from './project.ts'
-import { config } from './config.ts'
+import { checkConfig, config, entryConfig, runName } from './config.ts'
 
 // `node:crypto` loads at the first hash: each test process loads this
 // file, and the load of the module takes time.
@@ -17,7 +17,7 @@ export { stateDir }
 // The JUnit report loads only for a project with the `junit` key.
 const JUNIT = import.meta.url.endsWith('.ts') ? './junit.ts' : './junit.js'
 
-const SCHEMA_VERSION = 11
+const SCHEMA_VERSION = 12
 const KEEP_RUNS = 50
 const COMMIT_MS = 50
 
@@ -77,6 +77,7 @@ export const runEnv = (env: Record<string, string | undefined>): Record<string, 
 const SCHEMA = `
 create table run (
   id integer primary key,
+  entry text not null,
   time integer not null,
   command text not null,
   cwd text not null,
@@ -107,9 +108,11 @@ create table test (
   primary key (run, id)
 ) without rowid;
 create table selection (
-  file text primary key,
+  entry text not null,
+  file text not null,
   run integer not null,
-  ids text not null
+  ids text not null,
+  primary key (entry, file)
 ) without rowid;
 create table file_error (
   run integer not null,
@@ -129,30 +132,34 @@ create table output (
 );
 create index output_test on output (test, run);
 create table coverage (
+  entry text not null,
   tfile text not null,
   test text not null,
   file text not null,
   run integer not null,
   ranges text not null,
   hash text not null,
-  primary key (tfile, test, file)
+  primary key (entry, tfile, test, file)
 ) without rowid;
 create table test_file (
-  tfile text primary key,
+  entry text not null,
+  tfile text not null,
   run integer not null,
   coverage text not null,
   hash text not null,
-  inputs text not null
+  inputs text not null,
+  primary key (entry, tfile)
 ) without rowid;
 create index coverage_file on coverage (file);
 create table other_coverage (
   env text not null,
+  entry text not null,
   tfile text not null,
   test text not null,
   file text not null,
   ranges text not null,
   hash text not null,
-  primary key (env, tfile, test, file)
+  primary key (env, entry, tfile, test, file)
 ) without rowid;
 create index other_coverage_file on other_coverage (file);
 create index test_file_run on test (file, run);
@@ -237,8 +244,11 @@ const LOCKS = [
 ]
 /** The keys of `package.json` that can change the result of a test. */
 const PACKAGE_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'type', 'imports', 'exports']
-/** The keys of the configuration that only name files. */
-const FILE_KEYS = new Set(['include', 'exclude', 'helpers', 'build'])
+/**
+ * The keys of the configuration that only name files, and `runs`:
+ * a run has the keys of its own entry.
+ */
+const FILE_KEYS = new Set(['include', 'exclude', 'helpers', 'build', 'runs'])
 
 /**
  * The files that can change the result of each test, and that no
@@ -254,7 +264,8 @@ export const inputs = (): Record<string, string> => {
   const out: Record<string, string> = {}
   try {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, unknown>
-    const ubq = Object.entries((pkg.ubq as object | undefined) ?? {}).filter(([key]) => !FILE_KEYS.has(key))
+    const own = entryConfig(checkConfig(pkg.ubq ?? {}), runName())
+    const ubq = Object.entries(own).filter(([key]) => !FILE_KEYS.has(key))
     out['package.json'] = hash('sha1', JSON.stringify([...PACKAGE_KEYS.map(key => pkg[key] ?? null), ubq]))
   } catch {
     // No package.json, or one that is not JSON.
@@ -314,9 +325,10 @@ export const openStore = (): Store => {
     newRun(start) {
       const { lastInsertRowid } = db
         .prepare(
-          'insert into run (time, command, cwd, runtime, platform, ci, commit_hash, seed, env) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'insert into run (entry, time, command, cwd, runtime, platform, ci, commit_hash, seed, env) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
+          runName(),
           start.time,
           JSON.stringify(start.command),
           start.cwd,
@@ -342,47 +354,54 @@ export const openStore = (): Store => {
       const failTest = db.prepare("update test set status = 'fail', failure = ? where run = ? and id = ?")
       const getFailure = db.prepare('select failure from test where run = ? and id = ?')
       const addError = db.prepare('insert into file_error (run, file, failure) values (?, ?, ?)')
-      const setSelection = db.prepare('insert or replace into selection (file, run, ids) values (?, ?, ?)')
+      // The rows of the last state of a file are for the entry of
+      // the `runs` key of this run.
+      const entry = runName()
+      const setSelection = db.prepare('insert or replace into selection (entry, file, run, ids) values (?, ?, ?, ?)')
       const setCode = db.prepare('update test set code = ? where run = ? and id = ?')
       // The run row exists from the start of the run.
       const env = (db.prepare(`select ${ENV} as env from run r where r.id = ?`).get(run) as { env: string }).env
       // Coverage of a test from a run in a different environment
       // stays, in `other_coverage`. The rows of this environment
       // there are older than this run.
-      const keepSql = `insert or replace into other_coverage (env, tfile, test, file, ranges, hash)
-        select ${ENV}, c.tfile, c.test, c.file, c.ranges, c.hash from coverage c join run r on r.id = c.run
-        where ${ENV} != ? and c.tfile = ?`
+      const keepSql = `insert or replace into other_coverage (env, entry, tfile, test, file, ranges, hash)
+        select ${ENV}, c.entry, c.tfile, c.test, c.file, c.ranges, c.hash from coverage c join run r on r.id = c.run
+        where ${ENV} != ? and c.entry = ? and c.tfile = ?`
       const keepTest = db.prepare(`${keepSql} and c.test = ?`)
       const keepGone = db.prepare(`${keepSql} and c.run < ?`)
-      const dropOtherTest = db.prepare('delete from other_coverage where env = ? and tfile = ? and test = ?')
-      const dropOtherFile = db.prepare('delete from other_coverage where env = ? and tfile = ?')
-      const dropTest = db.prepare('delete from coverage where tfile = ? and test = ?')
+      const dropOtherTest = db.prepare(
+        'delete from other_coverage where env = ? and entry = ? and tfile = ? and test = ?',
+      )
+      const dropOtherFile = db.prepare('delete from other_coverage where env = ? and entry = ? and tfile = ?')
+      const dropTest = db.prepare('delete from coverage where entry = ? and tfile = ? and test = ?')
       const dropTestCov = {
         run(tfile: string, test: string): void {
-          keepTest.run(env, tfile, test)
-          dropOtherTest.run(env, tfile, test)
-          dropTest.run(tfile, test)
+          keepTest.run(env, entry, tfile, test)
+          dropOtherTest.run(env, entry, tfile, test)
+          dropTest.run(entry, tfile, test)
         },
       }
-      const dropGone = db.prepare('delete from coverage where tfile = ? and run < ?')
+      const dropGone = db.prepare('delete from coverage where entry = ? and tfile = ? and run < ?')
       // The coverage of the tests that a file does not have now.
       const NOT_IN = "c.test != '' and c.test not in (select value from json_each(?))"
       const keepMissing = db.prepare(`${keepSql} and ${NOT_IN}`)
-      const dropMissing = db.prepare(`delete from coverage as c where c.tfile = ? and ${NOT_IN}`)
+      const dropMissing = db.prepare(`delete from coverage as c where c.entry = ? and c.tfile = ? and ${NOT_IN}`)
       const dropGoneCov = {
         run(tfile: string, before: number): void {
-          keepGone.run(env, tfile, before)
-          dropOtherFile.run(env, tfile)
-          dropGone.run(tfile, before)
+          keepGone.run(env, entry, tfile, before)
+          dropOtherFile.run(env, entry, tfile)
+          dropGone.run(entry, tfile, before)
         },
       }
-      const oldLoad = db.prepare("select file, hash, ranges from coverage where tfile = ? and test = '' and run < ?")
+      const oldLoad = db.prepare(
+        "select file, hash, ranges from coverage where entry = ? and tfile = ? and test = '' and run < ?",
+      )
       const addCov = db.prepare(
-        'insert or replace into coverage (tfile, test, file, run, ranges, hash) values (?, ?, ?, ?, ?, ?)',
+        'insert or replace into coverage (entry, tfile, test, file, run, ranges, hash) values (?, ?, ?, ?, ?, ?, ?)',
       )
       const addOutput = db.prepare('insert into output (run, file, test, stream, text) values (?, ?, ?, ?, ?)')
       const setFile = db.prepare(
-        'insert or replace into test_file (tfile, run, coverage, hash, inputs) values (?, ?, ?, ?, ?)',
+        'insert or replace into test_file (entry, tfile, run, coverage, hash, inputs) values (?, ?, ?, ?, ?, ?)',
       )
       let inputsNow: string | undefined
       const addTypeError = db.prepare('insert into type_error (run, error) values (?, ?)')
@@ -462,12 +481,19 @@ export const openStore = (): Store => {
             // The rows of the load of the file in the run before, for
             // the files with different content now: the report of a
             // failure names the lines of them that changed.
-            const old = (oldLoad.all(event.file, run) as unknown as LoadRow[]).filter(
+            const old = (oldLoad.all(entry, event.file, run) as unknown as LoadRow[]).filter(
               row => hashOf(row.file) !== row.hash,
             )
             if (old.length) replacedLoads.set(event.file, old)
             dropTestCov.run(event.file, '')
-            setFile.run(event.file, run, event.coverage, hashOf(event.file), (inputsNow ??= JSON.stringify(inputs())))
+            setFile.run(
+              entry,
+              event.file,
+              run,
+              event.coverage,
+              hashOf(event.file),
+              (inputsNow ??= JSON.stringify(inputs())),
+            )
             break
           }
           case 'test-start':
@@ -513,7 +539,8 @@ export const openStore = (): Store => {
             // `.ubq` has the state of ubq, and builds that tests make:
             // not code of the project.
             const own = event.files.filter(f => !f.file.startsWith('.ubq/'))
-            for (const f of own) addCov.run(file, event.id ?? '', f.file, run, JSON.stringify(f.ranges), keep(f.file))
+            for (const f of own)
+              addCov.run(entry, file, event.id ?? '', f.file, run, JSON.stringify(f.ranges), keep(f.file))
             const names = own.map(f => f.file)
             if (event.id) setCode.run(codeOf(file, names), run, event.id)
             else {
@@ -531,9 +558,9 @@ export const openStore = (): Store => {
             // A run of a part of a file: the tests that the file has now.
             if (event.ids) {
               const ids = JSON.stringify(event.ids)
-              setSelection.run(event.file, run, ids)
-              keepMissing.run(env, event.file, ids)
-              dropMissing.run(event.file, ids)
+              setSelection.run(entry, event.file, run, ids)
+              keepMissing.run(env, entry, event.file, ids)
+              dropMissing.run(entry, event.file, ids)
             }
             break
           case 'run-end': {
@@ -547,6 +574,11 @@ export const openStore = (): Store => {
               if (!existsSync(join(projectRoot(), tfile)))
                 for (const table of ['coverage', 'other_coverage', 'test_file'])
                   db.prepare(`delete from ${table} where tfile = ?`).run(tfile)
+            // Nor is the coverage of an entry of the `runs` key that
+            // the configuration does not have now.
+            const names = JSON.stringify(config().runs?.map(run => run.name) ?? [''])
+            for (const table of ['coverage', 'other_coverage', 'test_file', 'selection'])
+              db.prepare(`delete from ${table} where entry not in (select value from json_each(?))`).run(names)
             endRun.run(event.ms, event.pass, event.fail, event.errors, event.skip, event.unselected, event.code, run)
             break
           }
@@ -559,7 +591,9 @@ export const openStore = (): Store => {
           // The file has the result of the last run.
           const report = config().junit
           if (report) {
-            const path = join(projectRoot(), report)
+            // Each entry of the `runs` key has its own file:
+            // `results.xml` becomes `results.<entry>.xml`.
+            const path = join(projectRoot(), entry ? report.replace(/(\.[^./]*)?$/, `.${entry}$1`) : report)
             mkdirSync(dirname(path), { recursive: true })
             const { junit } = process.getBuiltinModule('node:module').createRequire(import.meta.url)(
               JUNIT,

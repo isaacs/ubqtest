@@ -48,6 +48,17 @@ export interface Config {
   posttest?: string
   /** A command that runs while the tests run. Its first line on stdout is `UBQ_SERVICE_OUTPUT` of each test process. */
   service?: string
+  /** Runs of the tests, each with its own files, environment, and time limit. The other keys are the default of each. */
+  runs?: Run[]
+}
+
+/** An entry of the `runs` key. */
+export interface Run {
+  name: string
+  include?: string[]
+  exclude?: string[]
+  env?: Record<string, string>
+  timeout?: number
 }
 
 /** The `dom` key: the package that makes the DOM, the test files that get it, and the address of the page. */
@@ -81,6 +92,27 @@ const workers = (v: unknown): boolean =>
     const { config, include, vars, ...more } = entry as Record<string, unknown>
     const object = vars === undefined || (typeof vars === 'object' && !!vars && !Array.isArray(vars))
     return typeof config === 'string' && !!config && globs(include) && object && !Object.keys(more).length
+  })
+
+const textValues = (v: unknown): boolean =>
+  typeof v === 'object' && !!v && !Array.isArray(v) && Object.values(v).every(value => typeof value === 'string')
+
+const runs = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  new Set(v.map(entry => (entry as Run | undefined)?.name)).size === v.length &&
+  v.every(entry => {
+    if (typeof entry !== 'object' || !entry || Array.isArray(entry)) return false
+    const { name, include, exclude, env, timeout, ...more } = entry as Record<string, unknown>
+    return (
+      typeof name === 'string' &&
+      /^[\w.-]+$/.test(name) &&
+      (include === undefined || globs(include)) &&
+      (exclude === undefined || globs(exclude)) &&
+      (env === undefined || textValues(env)) &&
+      (timeout === undefined || (typeof timeout === 'number' && timeout > 0)) &&
+      !Object.keys(more).length
+    )
   })
 
 const dom = (v: unknown): boolean => {
@@ -126,11 +158,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'an object of names and JSON values, such as { "__DEBUG_BUILD__": true }. Each name is a global name: a dot is not permitted',
   ],
   transform: [v => v === 'typescript' || v === 'swc', '"typescript" or "swc"'],
-  env: [
-    v =>
-      typeof v === 'object' && !!v && !Array.isArray(v) && Object.values(v).every(value => typeof value === 'string'),
-    'an object of names and text values, such as { "MODE": "dev" }',
-  ],
+  env: [textValues, 'an object of names and text values, such as { "MODE": "dev" }'],
   skipTypecheck: [v => typeof v === 'boolean', 'true or false'],
   coverage: [v => v === 'full', '"full"'],
   dom: [
@@ -144,6 +172,41 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     v => typeof v === 'string' && !!v,
     'a command that writes one line to stdout when it is ready, such as "node test/server.ts"',
   ],
+  runs: [
+    runs,
+    'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", and "timeout" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]',
+  ],
+}
+
+/**
+ * The name of the entry of the `runs` key that this process runs,
+ * or '' for a project with no such key.
+ */
+export const runName = (): string => process.env.UBQ_RUN ?? ''
+
+/** Sets the entry of the `runs` key that this process runs. */
+export const setRun = (name: string): void => {
+  if (name) process.env.UBQ_RUN = name
+  else delete process.env.UBQ_RUN
+  cached = undefined
+}
+
+/**
+ * The results of `fn` for each entry of the `runs` key, with the
+ * entry set while it runs. One result for this process's own entry,
+ * or for a project with no such key.
+ */
+export const eachEntry = <T>(fn: () => T): T[] => {
+  const own = runName()
+  const names = own ? [own] : (config().runs?.map(entry => entry.name) ?? [''])
+  try {
+    return names.map(name => {
+      setRun(name)
+      return fn()
+    })
+  } finally {
+    setRun(own)
+  }
 }
 
 let cached: Config | undefined
@@ -159,7 +222,25 @@ export const config = (): Config => {
     // No package.json, or one that is not JSON: no configuration.
     return (cached = {})
   }
-  return (cached = checkConfig(pkg.ubq ?? {}))
+  return (cached = entryConfig(checkConfig(pkg.ubq ?? {}), runName()))
+}
+
+/**
+ * The configuration of the entry `name` of the `runs` key: its keys
+ * replace the top-level keys, and its `env` adds to the top-level
+ * `env`. With no name, the configuration as it is.
+ */
+export const entryConfig = (all: Config, name: string): Config => {
+  if (!name) return all
+  const entry = all.runs?.find(run => run.name === name)
+  if (!entry)
+    throw new UsageError(
+      all.runs
+        ? `no entry "${name}" in "ubq.runs" in package.json. The names are: ${all.runs.map(run => run.name).join(', ')}`
+        : `no "ubq.runs" key in package.json for the run "${name}"`,
+    )
+  const { name: _, env, ...keys } = entry
+  return { ...all, ...keys, ...(env && { env: { ...all.env, ...env } }) }
 }
 
 /**
