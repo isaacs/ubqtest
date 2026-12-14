@@ -4,9 +4,9 @@
 // that finds the server gets its test processes from it.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, openSync, rmSync, watch, writeFileSync } from 'node:fs'
+import { chmodSync, type FSWatcher, openSync, readdirSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { UsageError } from './config.ts'
 import { prepareCounters } from './counter-collector.ts'
@@ -23,6 +23,9 @@ const IDLE_MS = 30 * 60_000
 // The source is `.ts`, and the bundle is `.js`.
 // ubq: not measured: the package test does not start the server
 const WARM = fileURLToPath(new URL(`./warm${import.meta.url.endsWith('.ts') ? '.ts' : '.js'}`, import.meta.url))
+
+/** A path in `node_modules`, or in a folder whose name starts with a dot. The server does not watch it. */
+const SKIP = /(^|[\\/])(node_modules|\.[^\\/]+)[\\/]/
 
 /** Variables that a shell changes, and that no runtime reads when it starts. */
 const INERT = new Set(['_', 'SHLVL', 'PWD', 'OLDPWD'])
@@ -144,7 +147,7 @@ const serve = (): Promise<number> =>
     let idle: ReturnType<typeof setTimeout>
     const stop = (): void => {
       clearTimeout(idle)
-      watcher?.close()
+      unwatch()
       kill(...pool)
       rmSync(socketPath(), { force: true })
       server.close()
@@ -212,7 +215,7 @@ const serve = (): Promise<number> =>
     const fail = (error: Error): void => {
       process.stderr.write(`ubq server: ${error.message}\n`)
       // The watcher keeps the process alive.
-      watcher?.close()
+      unwatch()
       done(4)
     }
     server.on('error', fail)
@@ -220,22 +223,67 @@ const serve = (): Promise<number> =>
     // A file that changed has no counters in the cache. The first
     // test process that loads it would have to load the parser.
     const timers = new Map<string, ReturnType<typeof setTimeout>>()
-    let watcher: ReturnType<typeof watch> | undefined
+    /** A change of the file or folder `name`, a path from the root. */
+    const changed = (name: string): void => {
+      if (SKIP.test(name)) return
+      if (!/\.([cm]?[jt]s|[jt]sx)$/.test(name)) return folders?.(name)
+      active()
+      clearTimeout(timers.get(name))
+      timers.set(
+        name,
+        setTimeout(() => {
+          timers.delete(name)
+          if (prepareCounters(join(root, name))) prepared++
+        }, 20),
+      )
+    }
+    const watchers = new Map<string, FSWatcher>()
+    const unwatch = (): void => {
+      for (const watcher of watchers.values()) watcher.close()
+      watchers.clear()
+    }
+    /**
+     * Watches the folder `dir` (a path from the root) and the folders
+     * in it, one watcher for each folder.
+     */
+    const tree = (dir: string): void => {
+      if (watchers.has(dir) || SKIP.test(dir + sep)) return
+      try {
+        const entries = readdirSync(join(root, dir), { withFileTypes: true })
+        const watcher = watch(join(root, dir), (_event, name) => name && changed(join(dir, name)))
+        // ubq: not measured: the tests make no error of the watcher
+        watcher.on('error', () => {})
+        watchers.set(dir, watcher)
+        for (const entry of entries) if (entry.isDirectory()) tree(join(dir, entry.name))
+      } catch {
+        // Not a folder, or the folder is gone.
+      }
+    }
+    // The recursive watch of Node on Linux has a watcher for each
+    // file, and reads a folder again for each event in it. A test
+    // process writes thousands of files to `.ubq`, and the server
+    // then does not run its event loop for a minute. So on Linux,
+    // the server watches each folder of the source itself.
+    /** A change of a path that is not a source file: a new folder, or one that is gone. */
+    const folders =
+      process.platform !== 'linux'
+        ? undefined
+        : (name: string): void => {
+            for (const [dir, watcher] of watchers)
+              if (dir === name || dir.startsWith(name + sep)) {
+                watcher.close()
+                watchers.delete(dir)
+              }
+            tree(name)
+          }
     try {
-      watcher = watch(root, { recursive: true }, (_event, name) => {
-        if (!name || !/\.([cm]?[jt]s|[jt]sx)$/.test(name) || /(^|[\\/])(node_modules|\.[^\\/]+)[\\/]/.test(name)) return
-        active()
-        clearTimeout(timers.get(name))
-        timers.set(
-          name,
-          setTimeout(() => {
-            timers.delete(name)
-            if (prepareCounters(join(root, name))) prepared++
-          }, 20),
-        )
-      })
-      // ubq: not measured: the tests make no error of the watcher
-      watcher.on('error', () => {})
+      if (folders) tree('.')
+      else {
+        const watcher = watch(root, { recursive: true }, (_event, name) => name && changed(name))
+        // ubq: not measured: the tests make no error of the watcher
+        watcher.on('error', () => {})
+        watchers.set('.', watcher)
+      }
       // ubq: not measured: each runtime of the tests can watch a tree
     } catch {
       // This runtime cannot watch a folder with its subfolders.

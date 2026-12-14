@@ -11,6 +11,11 @@
   the failure note name `any.deepEqual`. `ubq --help` lists
   `ubq convert --transform=<name>`.
 
+- Fixes. On Linux, `ubq server` did not answer for a minute after
+  a test process that loads many modules ended: a test from the
+  server then failed with a time limit. A runner that got SIGKILL
+  while it started could leave a test process.
+
 ## 1.8
 
 - Fixes from a trial conversion of sentry-javascript, in child

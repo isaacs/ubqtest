@@ -62,6 +62,12 @@ test('a run with the server gives the same text, with test processes of the serv
   for (let i = 0; i < 100 && status().prepared < 2; i++) await sleep(20)
   await sleep(200)
   assert.equal(status().prepared, 2)
+  // And of a file in a new folder.
+  mkdirSync(join(p.dir, 'src/more'))
+  await sleep(200)
+  writeFileSync(join(p.dir, 'src/more/one.ts'), 'export const one = 1\n')
+  for (let i = 0; i < 100 && status().prepared < 3; i++) await sleep(20)
+  assert.equal(status().prepared, 3)
   // A test process uses the entry that the server made.
   assert.equal(run('fail.ts', 'mock.ts', 'pass.ts'), alone)
 
