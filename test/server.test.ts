@@ -1,6 +1,6 @@
 // The background server: `ubq server`.
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, env, test } from 'ubqtest'
 import { cli, project, remove } from './setup.ts'
@@ -68,6 +68,16 @@ test('a run with the server gives the same text, with test processes of the serv
   writeFileSync(join(p.dir, 'src/more/one.ts'), 'export const one = 1\n')
   for (let i = 0; i < 100 && status().prepared < 3; i++) await sleep(20)
   assert.equal(status().prepared, 3)
+  // A file that is not source changes nothing. A folder that is
+  // gone and comes back is a new folder.
+  writeFileSync(join(p.dir, 'src/more/note.txt'), 'a note\n')
+  rmSync(join(p.dir, 'src/more'), { recursive: true })
+  await sleep(200)
+  mkdirSync(join(p.dir, 'src/more'))
+  await sleep(200)
+  writeFileSync(join(p.dir, 'src/more/two.ts'), 'export const two = 2\n')
+  for (let i = 0; i < 100 && status().prepared < 4; i++) await sleep(20)
+  assert.equal(status().prepared, 4)
   // A test process uses the entry that the server made.
   assert.equal(run('fail.ts', 'mock.ts', 'pass.ts'), alone)
 

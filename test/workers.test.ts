@@ -447,10 +447,15 @@ test('a wrong value', () => {
 test('a wrangler config with few keys, and errors of the setup', slow, () => {
   const p = project()
   const config = (value: unknown): void => writeFileSync(join(p.dir, 'small.jsonc'), JSON.stringify(value))
+  // The start of workerd on a CI machine with much load takes more
+  // than the default limit of a test.
   const configure = (): void =>
     writeFileSync(
       join(p.dir, 'package.json'),
-      JSON.stringify({ type: 'module', ubq: { workers: [{ config: 'small.jsonc', include: ['small/*.test.ts'] }] } }),
+      JSON.stringify({
+        type: 'module',
+        ubq: { timeout: 30_000, workers: [{ config: 'small.jsonc', include: ['small/*.test.ts'] }] },
+      }),
     )
   configure()
   mkdirSync(join(p.dir, 'small'))
