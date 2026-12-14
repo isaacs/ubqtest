@@ -14,7 +14,9 @@
 - Fixes. On Linux, `ubq server` did not answer for a minute after
   a test process that loads many modules ended: a test from the
   server then failed with a time limit. A runner that got SIGKILL
-  while it started could leave a test process.
+  while it started could leave a test process. On Node 22, a child
+  process of a test with a worker thread could end with a fatal
+  error of Node (`Module::IsGraphAsync`) when it ended.
 
 ## 1.8
 

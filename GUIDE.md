@@ -1267,6 +1267,9 @@ test('the command prints its version', () => {
   runs its main module as CommonJS. The files that such a hook
   loads have no coverage. With the module, a Node child
   does not start in a folder whose `package.json` is not JSON.
+- On Node 22, a worker thread of a child counts from a moment
+  after its code starts: the first files that the thread loads can
+  have no coverage from it.
 - An error stack that the child prints has the correct lines. The
   columns can be too large, because the code has counters.
 - If the module breaks a child, turn off coverage for that child:
