@@ -264,25 +264,28 @@ const GUARD =
  */
 const TRACE = process.env.UBQ_GUARD_TRACE
 const TRACED = `BEGIN { print "start" >> F; fflush(F) } { print >> F; fflush(F) } /^\\+/ { live[substr($0, 2)] = 1 } /^-/ { delete live[substr($0, 2)] } END { for (pid in live) { print "kill " pid " " system("kill -9 -" pid) >> F } print "end" >> F }`
+/** Starts the guard, if the runner has none. */
+const startGuard = (): void => {
+  if (guard || process.platform === 'win32') return
+  // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
+  const program = TRACE ? ['-v', `F=${TRACE}`, TRACED] : [GUARD]
+  guard = spawn('awk', program, { detached: true, stdio: ['pipe', 'ignore', 'ignore'] })
+  // With no awk, or with a guard that something stopped, the run
+  // goes on with no guard.
+  // ubq: not measured: each test system has awk, and no test stops the guard
+  guard.on('error', error => TRACE && appendFileSync(TRACE, `error ${error.message}\n`))
+  // ubq: not measured: each test system has awk, and no test stops the guard
+  guard.stdin!.on('error', error => TRACE && appendFileSync(TRACE, `stdin ${error.message}\n`))
+  // The runner does not wait for the guard.
+  guard.unref()
+  ;(guard.stdin as { unref?: () => void }).unref?.()
+}
 const tellGuard = (line: string): void => {
   if (process.platform === 'win32') return
   // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
   if (TRACE) appendFileSync(TRACE, `send ${line}\n`)
-  if (!guard) {
-    // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
-    const program = TRACE ? ['-v', `F=${TRACE}`, TRACED] : [GUARD]
-    guard = spawn('awk', program, { detached: true, stdio: ['pipe', 'ignore', 'ignore'] })
-    // With no awk, or with a guard that something stopped, the run
-    // goes on with no guard.
-    // ubq: not measured: each test system has awk, and no test stops the guard
-    guard.on('error', error => TRACE && appendFileSync(TRACE, `error ${error.message}\n`))
-    // ubq: not measured: each test system has awk, and no test stops the guard
-    guard.stdin!.on('error', error => TRACE && appendFileSync(TRACE, `stdin ${error.message}\n`))
-    // The runner does not wait for the guard.
-    guard.unref()
-    ;(guard.stdin as { unref?: () => void }).unref?.()
-  }
-  guard.stdin!.write(`${line}\n`)
+  startGuard()
+  guard!.stdin!.write(`${line}\n`)
 }
 export const addGroup = (pid: number): void => {
   groups.add(pid)
@@ -642,6 +645,10 @@ export const runFile = async (
   const workers = workersConfig(file)
   if (workers) Object.assign(job, { UBQ_WORKERS_CONFIG: workers })
   const warm = workers ? undefined : await warmProcess({ file: path, base, job })
+  // The start of a process blocks the runner. A runner that gets
+  // SIGKILL while the guard starts leaves each test process that
+  // it started before. So the guard starts first.
+  startGuard()
   const child: TestProcess = workers
     ? // wrangler needs Node. The host process starts workerd.
       spawn(process.versions.bun || process.versions.deno ? 'node' : process.execPath, [WORKERS_HOST, path], {
