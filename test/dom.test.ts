@@ -85,6 +85,71 @@ test('a file that the key does not name has no DOM', () => {
 })
 `
 
+/**
+ * What the server process does, for the report of a run that failed.
+ * In some runs in CI, the server did not send the events of a test
+ * process for 60 s. The files of /proc are there only on Linux.
+ */
+// ubq: not measured: only when the run with the server fails
+const serverState = async (dir: string, pid: number): Promise<string> => {
+  const read = (path: string): string => {
+    try {
+      return readFileSync(path, 'utf8').trim()
+    } catch (error) {
+      return `(${(error as Error).message})`
+    }
+  }
+  const proc = `/proc/${pid}`
+  // The state, and the user and system time in clock ticks.
+  const stat = (): string => {
+    const fields = read(`${proc}/stat`).split(' ')
+    return fields.length > 14 ? `${fields[2]} ${fields[13]} ${fields[14]}` : fields.join(' ')
+  }
+  const lines = [`\nserver ${pid}:`, `stat: ${stat()}`, `syscall: ${read(`${proc}/syscall`)}`]
+  // SIGUSR1 starts the inspector. Its address goes to the log.
+  const log = join(dir, '.ubq/server.log')
+  let url: string | undefined
+  try {
+    process.kill(pid, 'SIGUSR1')
+    for (let i = 0; i < 80 && !url; i++) {
+      await new Promise(done => setTimeout(done, 25))
+      url = /Debugger listening on (ws:\/\/\S+)/.exec(read(log))?.[1]
+    }
+  } catch (error) {
+    lines.push(`signal: ${(error as Error).message}`)
+  }
+  // A second time: a process in a loop uses processor time.
+  lines.push(`stat: ${stat()}`)
+  // The stack of the main thread, if it runs JavaScript.
+  if (url)
+    lines.push(
+      await new Promise<string>(done => {
+        setTimeout(done, 5000, 'stack: no pause in 5 s').unref()
+        const ws = new WebSocket(url)
+        const urls = new Map<string, string>()
+        ws.onerror = () => done('stack: no connection')
+        ws.onopen = () => {
+          ws.send('{"id":1,"method":"Debugger.enable"}')
+          ws.send('{"id":2,"method":"Debugger.pause"}')
+        }
+        ws.onmessage = ({ data }) => {
+          const m = JSON.parse(data as string)
+          if (m.method === 'Debugger.scriptParsed') urls.set(m.params.scriptId, m.params.url)
+          else if (m.method === 'Debugger.paused') {
+            type Frame = { functionName: string; location: { scriptId: string; lineNumber: number } }
+            const frames = (m.params.callFrames as Frame[]).map(
+              f => `  ${f.functionName} ${urls.get(f.location.scriptId)}:${f.location.lineNumber + 1}`,
+            )
+            done(`stack:\n${frames.join('\n')}`)
+            ws.close()
+          }
+        }
+      }),
+    )
+  lines.push(`log:\n${read(log)}`)
+  return lines.join('\n')
+}
+
 /** A project with a component test, a test with no DOM, and the packages for a DOM. */
 const domProject = (url = 'http://localhost:3000/') => {
   const p = project()
@@ -145,13 +210,17 @@ test('a component of a .tsx file renders', () => {
   assert.equal(r.out, 'pass: 1 test (run 1)\n', r.out + r.err)
 })
 
-test('the url of the page, a test process of the server, and a key with no include', () => {
+test('the url of the page, a test process of the server, and a key with no include', async () => {
   const p = domProject('http://localhost/app')
   p.configure({ dom: { package: 'jsdom', url: 'http://localhost/app' }, timeout: SLOW })
-  assert.match(p.ubq('server').out, /^server: pid \d+/)
+  const started = p.ubq('server').out
+  assert.match(started, /^server: pid \d+/)
   cleanup(() => void p.ubq('server', 'stop'))
   const r = p.ubq('ui/counter.test.ts', 'pass.ts')
-  assert.equal(r.last, 'pass: 8 tests, 1 skipped', r.out + r.err)
+  const expected = 'pass: 8 tests, 1 skipped'
+  // ubq: not measured: only when the run with the server fails
+  const state = r.last === expected ? '' : await serverState(p.dir, +/\d+/.exec(started)![0])
+  assert.equal(r.last, expected, r.out + r.err + state)
   // With no include, each test file has the DOM.
   const plain = p.ubq('ui/plain.test.ts')
   assert.contains(plain.out, "actual:   'object'\n  expected: 'undefined'")
