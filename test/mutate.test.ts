@@ -382,3 +382,33 @@ test('mutate runs pretest, the service, and posttest one time for all changes', 
   p.configure({ pretest: 'node pre.js', service: 'node service.js', posttest: 'node post.js 1' })
   assert.equal(p.ubq('mutate', 'src/price.ts').code, 4)
 })
+
+test('mutate runs each test in its entry of the runs key, with the env of the entry', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'src'), { recursive: true })
+  writeFileSync(join(p.dir, 'src/sign.ts'), "export const sign = (n: number): string => (n > 0 ? 'pos' : 'neg')\n")
+  // Only the entry `check` has an assertion.
+  writeFileSync(
+    join(p.dir, 'sign.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { sign } from './src/sign.ts'
+test('sign', () => {
+  const s = sign(1)
+  assert.equal(typeof s, 'string')
+  if (process.env.CHECK) assert.equal(s, 'pos')
+})
+`,
+  )
+  p.configure({ runs: [{ name: 'loose' }, { name: 'check', env: { CHECK: '1' } }] })
+  assert.equal(p.ubq().code, 0)
+  const all = p.ubq('mutate', 'src/sign.ts')
+  assert.equal(all.code, 0, all.out + all.err)
+  const [, survived, count] = /\nmutate: (\d+) of (\d+) changes? survived\n$/.exec(all.out)!
+  assert(+survived! < +count!, all.out)
+  // With no entry that checks, each change survives.
+  p.configure({ runs: [{ name: 'loose' }] })
+  assert.equal(p.ubq().code, 0)
+  const loose = p.ubq('mutate', 'src/sign.ts')
+  assert.match(loose.out, new RegExp(`\\nmutate: ${count} of ${count} changes survived\\n$`), loose.out + loose.err)
+})

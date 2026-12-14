@@ -569,6 +569,9 @@ the best place for an assertion that the change breaks. Some
 changes cannot make a test fail,
 because the changed code does the same thing. Do not change
 correct code for them. Run the tests before the check (`ubq`).
+With the `runs` key, each test runs in its entry, with the `env`
+and `timeout` of the entry, and a change survives only if no test
+fails for it in any entry.
 
 ## Before you say that the work is done
 
@@ -1323,7 +1326,8 @@ test('the server answers', async () => {
 - The keys apply to each run of tests: all tests, some files,
   `--failed`, `--changed`, and one file. A run with no test to run
   does not run them. With `--repeat`, they run one time for all
-  repeats. `ubq mutate` runs them one time for all its changes.
+  repeats. `ubq mutate` runs them one time for all its changes
+  (with the `runs` key, one time for each entry).
 - With `ubq server`, each run starts its own service. The service
   does not stay between runs, so it has the code of the run.
 - With `--shard`, each CI job runs the commands, and they get the

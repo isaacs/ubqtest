@@ -74,8 +74,16 @@ class Source {
   }
 }
 
-/** The coverage rows of a source file, one for each test that ran code in it. */
-const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string; ranges: number[] }[] => {
+/**
+ * The coverage rows of a source file, one for each test that ran
+ * code in it. With `entry`, only those of that entry of the `runs`
+ * key.
+ */
+const rangesOf = (
+  db: DatabaseSync,
+  file: string,
+  entry?: string,
+): { tfile: string; test: string; ranges: number[] }[] => {
   // The coverage of a test file that is gone is not coverage. The
   // store has its rows until the next run ends.
   const there = new Map<string, boolean>()
@@ -89,11 +97,12 @@ const rangesOf = (db: DatabaseSync, file: string): { tfile: string; test: string
       .prepare(
         // The rows of a different environment count if they are of
         // the file as it is now.
-        `select tfile, test, ranges from coverage where file = ?
-         union all select tfile, test, ranges from other_coverage where file = ? and hash = ?
+        // With no entry, '*' matches each row.
+        `select tfile, test, ranges from coverage where file = ? and ? in (entry, '*')
+         union all select tfile, test, ranges from other_coverage where file = ? and hash = ? and ? in (entry, '*')
          order by tfile, test`,
       )
-      .all(file, file, fileHash(file)) as { tfile: string; test: string; ranges: string }[]
+      .all(file, entry ?? '*', file, fileHash(file), entry ?? '*') as { tfile: string; test: string; ranges: string }[]
   )
     .filter(r => exists(r.tfile))
     .map(r => ({ ...r, ranges: JSON.parse(r.ranges) as number[] }))
@@ -314,8 +323,8 @@ export const testReach = (db: DatabaseSync, ids: string[]): Map<string, number> 
  * The tests that ran the code at offset `at` of `file`. More exact
  * than a line: a line can have a function that no test called.
  */
-export const coversAt = (db: DatabaseSync, file: string, at: number): Covers => {
-  const rows = rangesOf(db, file).filter(({ ranges }) => {
+export const coversAt = (db: DatabaseSync, file: string, at: number, entry?: string): Covers => {
+  const rows = rangesOf(db, file, entry).filter(({ ranges }) => {
     // The segments do not overlap.
     for (let i = 0; i < ranges.length; i += 3) if (ranges[i]! <= at && at < ranges[i + 1]!) return ranges[i + 2]! > 0
     return false
