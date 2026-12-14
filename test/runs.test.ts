@@ -1,9 +1,10 @@
 // The `runs` key: several runs of the tests, each with its own
 // files, environment, and time limit.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, cleanup, test } from 'ubqtest'
-import { project } from './setup.ts'
+import { cli, project } from './setup.ts'
 
 /** A project with two entries, and a test file that each one runs. */
 const twoRuns = () => {
@@ -197,4 +198,37 @@ test('an error of the command in an entry is exit code 4, and no tests in each e
   const none = p.ubq()
   assert.equal(none.code, 2, none.out + none.err)
   assert.match(none.out, /\nruns: 0 passed\n$/)
+})
+
+test('an include pattern can name the files of a different package', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  const a = join(p.dir, 'a')
+  const b = join(p.dir, 'b')
+  for (const dir of [join(a, 'src'), join(b, 'suites/x'), join(b, 'suites/.hidden'), join(b, 'suites/node_modules')])
+    mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(a, 'package.json'),
+    JSON.stringify({ type: 'module', ubq: { include: ['../b/suites/**/*.test.ts'] } }),
+  )
+  writeFileSync(join(b, 'package.json'), '{ "type": "module" }')
+  writeFileSync(join(a, 'src/two.ts'), 'export const two = () => 2\n')
+  writeFileSync(join(b, 'own.ts'), "export const own = () => 'b'\n")
+  const file =
+    "import { assert, test } from 'ubqtest'\nimport { two } from '../../../a/src/two.ts'\nimport { own } from '../../own.ts'\ntest('x', () => assert.equal(two() + own(), '2b'))\n"
+  writeFileSync(join(b, 'suites/x/a.test.ts'), file)
+  // Not test files: a folder whose name starts with a dot, and
+  // node_modules.
+  writeFileSync(join(b, 'suites/.hidden/a.test.ts'), file)
+  writeFileSync(join(b, 'suites/node_modules/a.test.ts'), file)
+  const ubq = (...args: string[]) =>
+    spawnSync('node', [cli, ...args], { cwd: a, encoding: 'utf8', env: { ...process.env, CI: '' } })
+  const r = ubq()
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /^pass: 1 test/)
+  // The path is from the root of the package that runs it. Code
+  // outside the package is not in its coverage.
+  const rows = ubq('sql', 'select distinct tfile, file from coverage')
+  assert.equal(rows.stdout, '{"tfile":"../b/suites/x/a.test.ts","file":"src/two.ts"}\n')
+  assert.equal(ubq('../b/suites/x/a.test.ts > x').status, 0)
 })

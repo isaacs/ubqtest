@@ -1500,7 +1500,7 @@ Most projects need none. The keys of the `ubq` key of
 
 | Key | Value |
 | --- | --- |
-| `include`, `exclude` | Lists of glob patterns for test files. |
+| `include`, `exclude` | Lists of glob patterns for test files. A pattern can start with `../` for the test files of a different package. |
 | `helpers` | Glob patterns for test helpers: see below. |
 | `build` | Glob patterns for build output and build tools: see below. |
 | `timeout` | The time limit of a test, in milliseconds. |

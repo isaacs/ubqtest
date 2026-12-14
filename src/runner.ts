@@ -104,9 +104,14 @@ export { UsageError }
 const testFiles = (): string[] => {
   const root = projectRoot()
   const { include, exclude = [] } = config()
-  // The argument is a path from the root.
-  const skip = (path: string): boolean =>
-    /(^|[\\/])(node_modules$|\.)/.test(path) || existsSync(join(root, path, 'package.json'))
+  // The argument is a path from the root. A pattern can name files
+  // of a different package with `../`: there `..` is not a folder
+  // whose name starts with a dot, and a package.json is allowed.
+  const skip = (path: string): boolean => {
+    const outside = /^\.\.([\\/]|$)/.test(path)
+    const inner = path.replace(/^(\.\.[\\/])*(\.\.$)?/, '')
+    return /(^|[\\/])(node_modules$|\.)/.test(inner) || (!outside && existsSync(join(root, path, 'package.json')))
+  }
   const find = (patterns: string[]): string[] =>
     globSync(patterns, { cwd: root, exclude: skip }).map(f => f.split('\\').join('/'))
   const files = new Set(include ? find(include) : find([TEST_FILES]).filter(file => !file.startsWith('dist/')))
