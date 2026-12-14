@@ -266,6 +266,8 @@ const TRACE = process.env.UBQ_GUARD_TRACE
 const TRACED = `BEGIN { print "start" >> F; fflush(F) } { print >> F; fflush(F) } /^\\+/ { live[substr($0, 2)] = 1 } /^-/ { delete live[substr($0, 2)] } END { for (pid in live) { print "kill " pid " " system("kill -9 -" pid) >> F } print "end" >> F }`
 const tellGuard = (line: string): void => {
   if (process.platform === 'win32') return
+  // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
+  if (TRACE) appendFileSync(TRACE, `send ${line}\n`)
   if (!guard) {
     // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
     const program = TRACE ? ['-v', `F=${TRACE}`, TRACED] : [GUARD]
@@ -280,8 +282,6 @@ const tellGuard = (line: string): void => {
     guard.unref()
     ;(guard.stdin as { unref?: () => void }).unref?.()
   }
-  // ubq: not measured: the runner with a trace gets SIGKILL, and writes no coverage
-  if (TRACE) appendFileSync(TRACE, `send ${line}\n`)
   guard.stdin!.write(`${line}\n`)
 }
 export const addGroup = (pid: number): void => {

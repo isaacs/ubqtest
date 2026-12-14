@@ -1,7 +1,7 @@
 // Less common paths of the runner: an early end of a file, a store
 // that does not open, many changed files, and a signal.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -393,11 +393,14 @@ test(
     )
     writeFileSync(join(p.dir, 'ok.test.ts'), "import { assert, test } from 'ubqtest'\ntest('ok', () => assert(true))\n")
     // Two files: a run of one file has no test process.
+    // The output of the runner, for the report.
+    const output = openSync(join(p.dir, 'output'), 'w')
     const runner = spawn('node', [cli, 'spin.test.ts', 'ok.test.ts'], {
       cwd: p.dir,
-      stdio: 'ignore',
+      stdio: ['ignore', output, output],
       env: { ...process.env, CI: '', UBQ_GUARD_TRACE: join(p.dir, 'guard') },
     })
+    closeSync(output)
     const wait = () => new Promise(done => setTimeout(done, 25))
     const alive = (pid: number) => {
       try {
@@ -436,6 +439,7 @@ test(
       console.error(
         `pid of the test: ${pid}. The guard read:\n${existsSync(trace) ? readFileSync(trace, 'utf8') : '(no file)'}`,
       )
+      console.error(`The runner wrote:\n${readFileSync(join(p.dir, 'output'), 'utf8')}`)
     }
     assert(!left)
     // The guard read the group of the test process, and killed it.
