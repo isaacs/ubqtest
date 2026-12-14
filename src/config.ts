@@ -1,7 +1,7 @@
 // Project configuration: the `ubq` key of the project's
 // `package.json`. See docs/config.md.
-import { readFileSync } from 'node:fs'
-import { join, matchesGlob } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, matchesGlob, resolve, sep } from 'node:path'
 import { projectRoot } from './project.ts'
 import { workerd } from './workerd.ts'
 
@@ -224,6 +224,39 @@ export const config = (): Config => {
   }
   return (cached = entryConfig(checkConfig(pkg.ubq ?? {}), runName()))
 }
+
+let roots: { of: Config; dirs: string[] } | undefined
+
+/**
+ * The folders whose files have coverage: the project root, and the
+ * folder of each package that an `include` pattern names with
+ * `../` (the nearest folder with a package.json, from the start of
+ * the pattern). The coverage of such a package is for
+ * `ubq --changed` only. A folder that has the project root in it
+ * is not one of them.
+ */
+export const coverageRoots = (): string[] => {
+  const of = config()
+  if (roots?.of === of) return roots.dirs
+  const root = projectRoot()
+  const dirs = [root]
+  for (const pattern of of.include ?? []) {
+    if (!/^\.\.[\\/]/.test(pattern)) continue
+    // The folders of the pattern before its first glob character.
+    const parts = pattern.split(/[\\/]/)
+    const glob = parts.findIndex(part => /[*?[{]/.test(part))
+    let dir = resolve(root, ...parts.slice(0, glob < 0 ? -1 : glob))
+    while (!existsSync(join(dir, 'package.json')) && dirname(dir) !== dir) dir = dirname(dir)
+    if (existsSync(join(dir, 'package.json')) && !(root + sep).startsWith(dir + sep) && !dirs.includes(dir))
+      dirs.push(dir)
+  }
+  roots = { of, dirs }
+  return dirs
+}
+
+/** True for a file whose coverage a test process records. */
+export const hasCoverageRoot = (path: string): boolean =>
+  !path.includes(`${sep}node_modules${sep}`) && coverageRoots().some(dir => path.startsWith(dir + sep))
 
 /**
  * The configuration of the entry `name` of the `runs` key: its keys

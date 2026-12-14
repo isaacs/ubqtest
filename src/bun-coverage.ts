@@ -9,11 +9,12 @@
 // get a wrong place.
 import { readFileSync } from 'node:fs'
 import { Session } from 'node:inspector'
-import { extname, sep } from 'node:path'
+import { extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Collector, flatten } from './coverage.ts'
 import type { Coverage } from './events.ts'
-import { projectRoot, rel } from './project.ts'
+import { hasCoverageRoot } from './config.ts'
+import { rel } from './project.ts'
 
 declare const Bun: {
   Transpiler: new (options: { loader: string; target: string }) => { transformSync(source: string): string }
@@ -161,8 +162,6 @@ export const startBunInspector = (): Collector => {
   session.connect()
   session.post('Profiler.enable')
   session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
-  const root = projectRoot() + sep
-  const modules = `${sep}node_modules${sep}`
   /** The JavaScript and the function for its offsets. Undefined if the transpiler cannot read the file. */
   const texts = new Map<string, { made: string; toSource: ToSource } | undefined>()
   /** True after the inspector gave a place in a file. */
@@ -190,7 +189,7 @@ export const startBunInspector = (): Collector => {
       for (const script of scripts) {
         if (!script.url.startsWith('file:')) continue
         const path = fileURLToPath(script.url.replace(/\?.*$/, ''))
-        if (!path.startsWith(root) || path.includes(modules)) continue
+        if (!hasCoverageRoot(path)) continue
         if (!script.functions.some(f => f.ranges.some(r => r.count))) continue
         const file = rel(path)
         // With no known place, the first character stands for the

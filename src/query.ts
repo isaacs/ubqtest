@@ -142,7 +142,11 @@ export interface Uncovered {
 const notMeasured = (text: string): string | undefined =>
   [...text.matchAll(/\bubq: not measured:[ \t]*([^\n]*?)[ \t]*(?:\*\/|$)/gm)].find(m => m[1])?.[1]
 
-/** Files that have coverage rows and are not test files. */
+/**
+ * Files of the project that have coverage rows and are not test
+ * files. The coverage of the files of a different package is for
+ * `ubq --changed` only.
+ */
 export const coveredFiles = (db: DatabaseSync): string[] =>
   (
     db
@@ -155,7 +159,7 @@ export const coveredFiles = (db: DatabaseSync): string[] =>
   )
     .map(r => r.file)
     // The store keeps the coverage of a file that is gone.
-    .filter(file => existsSync(join(projectRoot(), file)))
+    .filter(file => !file.startsWith('../') && existsSync(join(projectRoot(), file)))
 
 /** The ranges that `ubq uncovered` lists in `files`. */
 export const uncoveredRanges = (db: DatabaseSync, files: string[]): UncoveredRange[] =>

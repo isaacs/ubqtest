@@ -1,11 +1,10 @@
 // The V8 coverage collector.
 import { createRequire } from 'node:module'
-import { sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { config } from './config.ts'
+import { config, hasCoverageRoot } from './config.ts'
 import { snapshot } from './counters.ts'
 import type { Coverage, FileStart } from './events.ts'
-import { projectRoot, rel } from './project.ts'
+import { rel } from './project.ts'
 import type { SourceRegions } from './source-map.ts'
 
 /** Takes a snapshot of the code that ran since the last snapshot. */
@@ -157,8 +156,6 @@ export const startCoverage = (early = false): Collector | undefined => {
   session.post('Profiler.enable')
   // The one mode that gives correct data for each test.
   session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
-  const root = projectRoot() + sep
-  const modules = `${sep}node_modules${sep}`
   const take = (): Promise<V8Script[]> =>
     new Promise((resolve, reject) =>
       session.post('Profiler.takePreciseCoverage', (error, result) =>
@@ -174,7 +171,7 @@ export const startCoverage = (early = false): Collector | undefined => {
         if (!script.url.startsWith('file:')) continue
         // A mocked module instance has a query on its URL.
         const path = fileURLToPath(script.url.replace(/\?.*$/, ''))
-        if (!path.startsWith(root) || path.includes(modules)) continue
+        if (!hasCoverageRoot(path)) continue
         const ranges = flatten(script.functions)
         if (ranges.length) files.push({ file: rel(path), ranges })
       }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { addCoverage, type Collector, flatten, sourceCoverage } from './coverage.ts'
 import { COLUMN, COUNTERS, hideCounters, mutated, originalColumn, type Region, snapshot } from './counters.ts'
 import type { Coverage } from './events.ts'
-import { config } from './config.ts'
+import { config, hasCoverageRoot } from './config.ts'
 import type { Instrumented } from './instrument.ts'
 import { projectRoot, rel } from './project.ts'
 import { builtSources, mapOf, type SourceRegions, sourcePlace, sourceRegions } from './source-map.ts'
@@ -404,8 +404,6 @@ export const startCounters = (): Counters | undefined => {
   shared[Symbol.for(COLUMN)] = (file: string, line: number, column: number): number =>
     originalColumn(shifts.get(file)?.[line], column)
 
-  const root = projectRoot() + sep
-  const modules = `${sep}node_modules${sep}`
   const compiler = transformer()
 
   shared[KEY] = {
@@ -447,7 +445,7 @@ export const startCounters = (): Counters | undefined => {
     // The files of ubq are not files of the project: they are in
     // `node_modules`, or outside the root through a link. In the
     // repository of ubq they are the project.
-    wants: path => path.startsWith(root) && !path.includes(modules),
+    wants: hasCoverageRoot,
     data(path) {
       try {
         data.set(rel(path), readFileSync(path, 'utf8').length)

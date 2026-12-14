@@ -1,7 +1,7 @@
 // The check of the "ubq" key of package.json. Each process loads
 // config.ts before it counts coverage, so this test loads a new
 // instance with counters.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, cleanup, mockImport, test } from 'ubqtest'
@@ -179,4 +179,41 @@ test('eachEntry runs a function with each entry set, and then the entry of befor
     eachEntry(() => runName()),
     [''],
   )
+})
+
+test('coverageRoots: the root, and the package of each include pattern with ../', async () => {
+  const top = mkdtempSync(join(tmpdir(), 'ubq-config-'))
+  cleanup(() => rmSync(top, { recursive: true }))
+  const dir = join(top, 'a')
+  for (const sub of ['a', 'b/suites/x', 'c', 'd']) mkdirSync(join(top, sub), { recursive: true })
+  for (const sub of ['', 'a', 'b', 'c']) writeFileSync(join(top, sub, 'package.json'), '{}')
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      ubq: {
+        include: [
+          'test/**',
+          // The package b, for each form of the pattern.
+          '../b/suites/**/*.test.ts',
+          '../b/suites/x/a.test.ts',
+          // A file of the package c, with no glob.
+          '../c/a.test.ts',
+          // No package.json up to the top: d is in top, which has
+          // the root in it.
+          '../d/**',
+          // The folder that has the root: not a package of its own.
+          '../**',
+        ],
+      },
+    }),
+  )
+  const { coverageRoots, hasCoverageRoot } = await mockImport(load, [
+    [() => import('../src/project.ts'), { projectRoot: () => dir }],
+  ])
+  assert.deepEqual(coverageRoots(), [dir, join(top, 'b'), join(top, 'c')])
+  // The same list for the same config.
+  assert.equal(coverageRoots(), coverageRoots())
+  assert(hasCoverageRoot(join(top, 'b/src/x.ts')))
+  assert(!hasCoverageRoot(join(top, 'b/node_modules/x/a.js')))
+  assert(!hasCoverageRoot(join(top, 'd/x.ts')))
 })

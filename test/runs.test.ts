@@ -257,7 +257,8 @@ test('an include pattern can name the files of a different package', () => {
   )
   writeFileSync(join(b, 'package.json'), '{ "type": "module" }')
   writeFileSync(join(a, 'src/two.ts'), 'export const two = () => 2\n')
-  writeFileSync(join(b, 'own.ts'), "export const own = () => 'b'\n")
+  // `other` does not run.
+  writeFileSync(join(b, 'own.ts'), "export const own = () => 'b'\nexport const other = () => 'c'\n")
   const file =
     "import { assert, test } from 'ubqtest'\nimport { two } from '../../../a/src/two.ts'\nimport { own } from '../../own.ts'\ntest('x', () => assert.equal(two() + own(), '2b'))\n"
   writeFileSync(join(b, 'suites/x/a.test.ts'), file)
@@ -270,9 +271,23 @@ test('an include pattern can name the files of a different package', () => {
   const r = ubq()
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stdout, /^pass: 1 test/)
-  // The path is from the root of the package that runs it. Code
-  // outside the package is not in its coverage.
-  const rows = ubq('sql', 'select distinct tfile, file from coverage')
-  assert.equal(rows.stdout, '{"tfile":"../b/suites/x/a.test.ts","file":"src/two.ts"}\n')
+  // The path is from the root of the package that runs it. The
+  // store has the coverage of the other package, for --changed.
+  const rows = ubq('sql', 'select distinct tfile, file from coverage order by file')
+  assert.equal(
+    rows.stdout,
+    ['../b/own.ts', '../b/suites/x/a.test.ts', 'src/two.ts']
+      .map(file => `{"tfile":"../b/suites/x/a.test.ts","file":"${file}"}\n`)
+      .join(''),
+  )
   assert.equal(ubq('../b/suites/x/a.test.ts > x').status, 0)
+  // The reports have only the files of the package.
+  const report = ubq('uncovered')
+  assert(!report.stdout.includes('../b/'), report.stdout)
+  // A change in the other package runs the tests that ran it.
+  assert.match(ubq('--changed').stderr, /no changes/)
+  writeFileSync(join(b, 'own.ts'), "export const own = () => 'b' // new\nexport const other = () => 'c'\n")
+  const changed = ubq('--changed')
+  assert.equal(changed.status, 0, changed.stdout + changed.stderr)
+  assert.match(changed.stdout, /^changed: \.\.\/b\/own\.ts\npass: 1 test/)
 })

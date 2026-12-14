@@ -130,7 +130,7 @@ uncovered`, `ubq covers`, and `ubq --changed` read it.
 | `entry` | text | As in `run`. Each entry has its own coverage, and the commands that list coverage read all of them. |
 | `tfile` | text | The test file. |
 | `test` | text | The test ID, or `''` for code that ran while the file loaded. |
-| `file` | text | The file that the test ran. |
+| `file` | text | The file that the test ran, from the project root. A file of a different package that an `include` pattern names with `../` starts with `../`. |
 | `run` | integer | The run that wrote the row. |
 | `ranges` | text | JSON array of numbers, in groups of three: start, end, count. Start and end are character offsets in the file. A count of 0 is code that did not run. |
 | `hash` | text | The content hash of `file` at the time of the run. |
