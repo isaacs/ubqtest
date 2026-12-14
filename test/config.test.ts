@@ -217,3 +217,14 @@ test('coverageRoots: the root, and the package of each include pattern with ../'
   assert(!hasCoverageRoot(join(top, 'b/node_modules/x/a.js')))
   assert(!hasCoverageRoot(join(top, 'd/x.ts')))
 })
+
+test('takeRun reads --run <name> and sets the entry', async () => {
+  const { runName, setRun, takeRun } = await mockImport(load, [[load, {}]])
+  const before = runName()
+  cleanup(() => setRun(before))
+  assert.deepEqual(takeRun(['a.ts']), ['a.ts'])
+  assert.deepEqual(takeRun(['a.ts', '--run', 'bun', 'b.ts']), ['a.ts', 'b.ts'])
+  assert.equal(runName(), 'bun')
+  for (const args of [['--run'], ['--run', '--failed']])
+    assert.throws(() => takeRun(args), /^--run needs the name of an entry of the "runs" key/)
+})

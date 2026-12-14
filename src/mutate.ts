@@ -9,7 +9,7 @@ import { availableParallelism } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { paint } from './color.ts'
-import { config, isBuild, isHelper, runName, setRun, UsageError } from './config.ts'
+import { config, isBuild, isHelper, runName, setRun, takeRun, UsageError } from './config.ts'
 import { changedLines, diffOption } from './git.ts'
 import type { Mutant } from './instrument.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
@@ -56,7 +56,8 @@ const allTests = (job: Job): Tests => {
 
 /** Runs the check. Prints the report with `out`. Returns the exit code. */
 export const mutate = async (db: DatabaseSync, args: string[], out: (text: string) => void): Promise<number> => {
-  args = [...args]
+  // A copy: diffOption changes it.
+  args = takeRun([...args])
   const commit = diffOption(args)
   if (!args.length && commit === undefined)
     throw new UsageError(
@@ -65,8 +66,10 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
   const { mutants } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
   const root = projectRoot()
   const known = coveredFiles(db)
-  // Each entry of the `runs` key.
-  const names = config().runs?.map(entry => entry.name) ?? ['']
+  // Each entry of the `runs` key, or the one of `--run`. The
+  // configuration of a name that is not an entry is an error.
+  const { runs } = config()
+  const names = runName() ? [runName()] : (runs?.map(entry => entry.name) ?? [''])
   const last = db.prepare(
     'select t.status, t.ms, t.line from test t join run r on r.id = t.run where t.id = ? and r.entry = ? order by t.run desc limit 1',
   )

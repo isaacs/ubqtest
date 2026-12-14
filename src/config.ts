@@ -192,6 +192,20 @@ export const setRun = (name: string): void => {
 }
 
 /**
+ * Reads `--run <name>` from `args`, and sets the entry. Returns the
+ * other arguments.
+ */
+export const takeRun = (args: string[]): string[] => {
+  const at = args.indexOf('--run')
+  if (at < 0) return args
+  const name = args[at + 1]
+  if (!name || name.startsWith('--'))
+    throw new UsageError('--run needs the name of an entry of the "runs" key, such as: ubq --run bun')
+  setRun(name)
+  return args.toSpliced(at, 2)
+}
+
+/**
  * The results of `fn` for each entry of the `runs` key, with the
  * entry set while it runs. One result for this process's own entry,
  * or for a project with no such key.

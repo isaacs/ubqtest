@@ -20,7 +20,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { conditionsEnv, config, domOf, nodeOptions, runName, setRun, UsageError } from './config.ts'
+import { conditionsEnv, config, domOf, nodeOptions, runName, takeRun, UsageError } from './config.ts'
 import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
 import { coveredFiles, uncoveredRanges } from './query.ts'
@@ -1020,14 +1020,7 @@ export const run = async (args: string[]): Promise<number> => {
 
 /** Runs test files. `ends` gets each step for after the tests. */
 const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number> => {
-  const runAt = args.indexOf('--run')
-  if (runAt >= 0) {
-    const name = args[runAt + 1]
-    if (!name || name.startsWith('--'))
-      throw new UsageError('--run needs the name of an entry of the "runs" key, such as: ubq --run bun')
-    setRun(name)
-    args = args.toSpliced(runAt, 2)
-  }
+  args = takeRun(args)
   // A wrong configuration is an error of the command, before any
   // test process starts.
   const { runs } = config()

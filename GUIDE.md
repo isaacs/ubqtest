@@ -571,7 +571,8 @@ because the changed code does the same thing. Do not change
 correct code for them. Run the tests before the check (`ubq`).
 With the `runs` key, each test runs in its entry, with the `env`
 and `timeout` of the entry, and a change survives only if no test
-fails for it in any entry.
+fails for it in any entry. `ubq mutate --run <name>` checks one
+entry.
 
 ## Before you say that the work is done
 

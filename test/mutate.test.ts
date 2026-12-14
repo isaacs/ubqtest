@@ -406,6 +406,12 @@ test('sign', () => {
   assert.equal(all.code, 0, all.out + all.err)
   const [, survived, count] = /\nmutate: (\d+) of (\d+) changes? survived\n$/.exec(all.out)!
   assert(+survived! < +count!, all.out)
+  // --run: only the entry with no assertion, so each change survives.
+  const one = p.ubq('mutate', '--run', 'loose', 'src/sign.ts')
+  assert.match(one.out, new RegExp(`\\nmutate: ${count} of ${count} changes survived\\n$`), one.out + one.err)
+  const bad = p.ubq('mutate', '--run', 'nope', 'src/sign.ts')
+  assert.equal(bad.code, 4)
+  assert.match(bad.err, /no entry "nope" in "ubq.runs"/)
   // With no entry that checks, each change survives.
   p.configure({ runs: [{ name: 'loose' }] })
   assert.equal(p.ubq().code, 0)
