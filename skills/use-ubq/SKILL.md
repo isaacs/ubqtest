@@ -41,7 +41,9 @@ needs Bun 1.4 or later.
    the test ran in its last pass and that changed after it: look
    there first. If a run takes longer than you
    expect, `npx ubq status` names the test that runs now in each
-   file, and for how long.
+   file, and for how long. In a project with the `runs` key, the
+   output has a `run <name>:` line and a result for each entry,
+   and a `rerun:` command names its entry.
 4. After a change to the source:
    - `npx ubq --changed` runs the tests that ran the changed code,
      and the tests that failed in their last run.
