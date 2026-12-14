@@ -12,9 +12,10 @@
 # must name this repository, the workflow file `release.yml`, and
 # the environment `npm`.
 #
-# After you approve the staged version, start the `Site` workflow
-# (site.yml) by hand. It deploys the web site of the version that
-# npm has.
+# The same tag also starts the `Site` workflow (site.yml), which
+# deploys the web site of the tag. So the site has the new version
+# from the push of the tag, and npm has it after you approve the
+# staged version.
 
 name: Release
 
