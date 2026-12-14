@@ -97,6 +97,50 @@ test('a failure names its entry, and --failed runs it again only there', () => {
   assert.match(p.ubq('--run', 'two', '--failed').err, /no failed tests/)
 })
 
+test('failures, show, history, and diff name the entry', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  p.configure({
+    env: { FAIL_IN: 'two' },
+    runs: [
+      { name: 'one', env: { MODE: 'one' } },
+      { name: 'two', env: { MODE: 'two' } },
+    ],
+  })
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('mode', () => assert.notEqual(process.env.MODE, process.env.FAIL_IN))\n",
+  )
+  assert.equal(p.ubq().code, 1)
+  // The last run of each entry.
+  const f = p.ubq('failures')
+  assert.equal(f.code, 1, f.out + f.err)
+  assert.match(f.out, /^run one:\npass: 1 test \(run 1\)\nrun two:\nFAIL a\.test\.ts > mode/)
+  assert.match(f.out, /rerun: ubq --run two a\.test\.ts:2/)
+  assert.match(f.out, /\nfail: 1 failed, 0 passed \(run 2\)\n$/)
+  // One run by its number.
+  assert.match(p.ubq('failures', '1').out, /^run one:\npass: 1 test \(run 1\)\n$/)
+  const s = p.ubq('show', 'a.test.ts > mode')
+  assert.equal(s.code, 0, s.out + s.err)
+  assert.match(s.out, /^run one:\npass a\.test\.ts > mode\n {2}run 1,/)
+  assert.match(s.out, /\nrun two:\nfail a\.test\.ts > mode\n {2}run 2,/)
+  assert.match(s.out, /rerun: ubq --run two a\.test\.ts:2/)
+  // The same code passes in one entry and fails in the other: that
+  // is not a flaky test.
+  assert.equal(p.ubq().code, 1)
+  const h = p.ubq('history', 'a.test.ts > mode')
+  assert.match(h.out, /run 1 .* one {2}.*pass/)
+  assert.match(h.out, /run 2 .* two {2}.*fail/)
+  assert(!h.out.includes('flaky'), h.out)
+  // diff compares the last run with the run before it of its entry.
+  const d = p.ubq('diff')
+  assert.equal(d.code, 0, d.out + d.err)
+  assert.equal(d.out, 'run 2 to run 4: no changes\n')
+  // An entry with no run yet has no part.
+  p.configure({ runs: [{ name: 'one' }, { name: 'two' }, { name: 'three' }] })
+  assert.match(p.ubq('failures').out, /^run one:\n.*\nrun two:\n[^]*\(run 4\)\n$/)
+})
+
 test('the time limit of an entry', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))

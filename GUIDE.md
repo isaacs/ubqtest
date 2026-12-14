@@ -1544,7 +1544,10 @@ top-level `env`:
 arguments: `ubq --failed` runs the failed tests of each entry.
 `ubq --run bun` runs one entry, and a rerun line names it. Each
 entry has its own results, and `"coverage": "full"` checks the
-coverage of all entries. For a list that depends on the runtime or
+coverage of all entries. With no run number, `ubq failures` shows
+the last run of each entry. `ubq show` and `ubq history` name the
+entry of each result, and `ubq diff` compares a run with the run
+before it of the same entry. For a list that depends on the runtime or
 its version, a test file skips itself: `test(name, { skip: cond &&
 'the reason' }, fn)`.
 

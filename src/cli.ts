@@ -25,12 +25,15 @@ import {
   history,
   incomplete,
   lastFileError,
-  lastResult,
+  lastResults,
+  lastRuns,
   lastFullRun,
   lastRun,
   outputOf,
   runCounts,
+  runBefore,
   runRow,
+  type RunRow,
   slowest,
   stale,
   testsUnder,
@@ -41,7 +44,7 @@ import {
 import { annotation, inActions } from './annotate.ts'
 import { paint } from './color.ts'
 import { sinceLine, textSink } from './sink-text.ts'
-import { isBuild, isHelper } from './config.ts'
+import { isBuild, isHelper, runName, setRun } from './config.ts'
 import { run, UsageError } from './runner.ts'
 import { openStore, ubqVersion } from './store.ts'
 import { counted } from './counted.ts'
@@ -329,44 +332,63 @@ const main = async (args: string[]): Promise<number> => {
     return existsSync(dir) ? [rel(dir)] : []
   }
 
+  /** Prints the failures of a run. Returns its exit code. */
+  const showFailures = (row: RunRow): number => {
+    const sink = textSink(text => void process.stdout.write(text), true)
+    for (const e of fileErrors(db, row.id)) sink({ type: 'file-error', ...e })
+    for (const t of failures(db, row.id)) {
+      sink({
+        type: 'test-start',
+        id: t.id,
+        timeout: 0,
+        ...(t.line !== null && { at: { file: t.file, line: t.line, column: 1 } }),
+      })
+      sink({
+        type: 'test-end',
+        id: t.id,
+        status: 'fail',
+        ms: t.ms,
+        asserts: t.asserts,
+        failure: t.failure!,
+        ...(kept(t).length && { kept: kept(t) }),
+      })
+    }
+    const types = typeErrors(db, row.id)
+    const others = typeErrors(db, row.id, true)
+    for (const e of [...types, ...others]) sink(e)
+    const env = envChange(db, row.id)
+    if (env) out(env)
+    if (row.code === null) out(`run ${row.id} did not end`)
+    else {
+      // The same parts as the last line of the run.
+      const parts = runCounts(row)
+      if (types.length) parts.push(counted`${types.length} type error|errors`)
+      if (others.length) parts.push(counted`${others.length} type error|errors in other files`)
+      out(`${paint(row.code ? 'fail' : 'pass')}: ${parts.join(', ')} (run ${row.id})`)
+    }
+    return row.code ?? 1
+  }
+
   switch (command) {
     case 'failures': {
-      const run = rest[0] ? +rest[0] : lastRun(db)
-      const row = run === undefined ? undefined : runRow(db, run)
-      if (!row) throw new UsageError(`run ${rest[0] ?? '(last)'} is not in the store`)
-      const sink = textSink(text => void process.stdout.write(text), true)
-      for (const e of fileErrors(db, row.id)) sink({ type: 'file-error', ...e })
-      for (const t of failures(db, row.id)) {
-        sink({
-          type: 'test-start',
-          id: t.id,
-          timeout: 0,
-          ...(t.line !== null && { at: { file: t.file, line: t.line, column: 1 } }),
-        })
-        sink({
-          type: 'test-end',
-          id: t.id,
-          status: 'fail',
-          ms: t.ms,
-          asserts: t.asserts,
-          failure: t.failure!,
-          ...(kept(t).length && { kept: kept(t) }),
-        })
+      const runs = rest[0] ? [+rest[0]] : lastRuns(db)
+      const rows = runs.map(run => runRow(db, run))
+      if (!rows.length || !rows.every(row => row))
+        throw new UsageError(`run ${rest[0] ?? '(last)'} is not in the store`)
+      let code = 0
+      const own = runName()
+      try {
+        for (const row of rows as RunRow[]) {
+          // The rerun lines name the entry of the run.
+          setRun(row.entry)
+          if (row.entry) out(`run ${row.entry}:`)
+          const end = showFailures(row)
+          code ||= end
+        }
+      } finally {
+        setRun(own)
       }
-      const types = typeErrors(db, row.id)
-      const others = typeErrors(db, row.id, true)
-      for (const e of [...types, ...others]) sink(e)
-      const env = envChange(db, row.id)
-      if (env) out(env)
-      if (row.code === null) out(`run ${row.id} did not end`)
-      else {
-        // The same parts as the last line of the run.
-        const parts = runCounts(row)
-        if (types.length) parts.push(counted`${types.length} type error|errors`)
-        if (others.length) parts.push(counted`${others.length} type error|errors in other files`)
-        out(`${paint(row.code ? 'fail' : 'pass')}: ${parts.join(', ')} (run ${row.id})`)
-      }
-      return row.code ?? 1
+      return code
     }
 
     case 'show': {
@@ -379,8 +401,8 @@ const main = async (args: string[]): Promise<number> => {
       }
       const id = rest.join(' ')
       if (!id) throw new UsageError('ubq show needs a test id')
-      const t = lastResult(db, id)
-      if (!t) {
+      const results = lastResults(db, id)
+      if (!results.length) {
         // A file that did not load has no result for its tests.
         const file = id.split(' > ')[0]!
         const e = lastFileError(db, file)
@@ -390,27 +412,38 @@ const main = async (args: string[]): Promise<number> => {
             (e ? `\n  ${file} had an error in run ${e.run}: ${e.failure.message}${at ?? ''}` : ''),
         )
       }
-      out(`${paint(t.status)} ${t.id}`)
-      out(counted`  run ${t.run}, ${t.asserts} assertion|assertions, ${t.ms.toFixed(1)} ms`)
-      const env = envChange(db, t.run)
-      if (env) out(`  ${env}`)
-      if (t.repeats) out(counted`  failed ${t.fails} of ${t.repeats} time|times`)
-      if (t.line !== null) out(`  test at ${t.file}:${t.line}`)
-      if (t.reason) out(`  skip reason: ${t.reason}`)
-      if (t.failure) {
-        out(`  ${t.failure.message}`)
-        if (t.failure.at) out(`  at ${t.failure.at.file}:${t.failure.at.line}:${t.failure.at.column}`)
-        if (t.failure.diff) out('  ' + t.failure.diff.replaceAll('\n', '\n  '))
-        if (t.failure.pending) out(`  still open: ${t.failure.pending.join(', ')}`)
-        for (const o of t.failure.opened ?? []) out(`  ${o.type} opened at ${o.at.file}:${o.at.line}:${o.at.column}`)
-        if (t.failure.since) out(`  ${sinceLine(t.failure.since, t.id)}`)
-        if (t.line !== null) out(`  rerun: ubq ${t.file}:${t.line}`)
+      const own = runName()
+      try {
+        for (const t of results) {
+          // The commands name the entry of the result.
+          setRun(t.entry)
+          if (t.entry) out(`run ${t.entry}:`)
+          out(`${paint(t.status)} ${t.id}`)
+          out(counted`  run ${t.run}, ${t.asserts} assertion|assertions, ${t.ms.toFixed(1)} ms`)
+          const env = envChange(db, t.run)
+          if (env) out(`  ${env}`)
+          if (t.repeats) out(counted`  failed ${t.fails} of ${t.repeats} time|times`)
+          if (t.line !== null) out(`  test at ${t.file}:${t.line}`)
+          if (t.reason) out(`  skip reason: ${t.reason}`)
+          if (t.failure) {
+            out(`  ${t.failure.message}`)
+            if (t.failure.at) out(`  at ${t.failure.at.file}:${t.failure.at.line}:${t.failure.at.column}`)
+            if (t.failure.diff) out('  ' + t.failure.diff.replaceAll('\n', '\n  '))
+            if (t.failure.pending) out(`  still open: ${t.failure.pending.join(', ')}`)
+            for (const o of t.failure.opened ?? [])
+              out(`  ${o.type} opened at ${o.at.file}:${o.at.line}:${o.at.column}`)
+            if (t.failure.since) out(`  ${sinceLine(t.failure.since, t.id)}`)
+            if (t.line !== null) out(`  rerun: ${t.entry ? `ubq --run ${t.entry}` : 'ubq'} ${t.file}:${t.line}`)
+          }
+          for (const dir of kept(t)) out(`  testdir: ${dir}`)
+          const text = outputOf(db, t.run, id).trimEnd()
+          if (text) out('  output:\n  | ' + text.replaceAll('\n', '\n  | '))
+          const files = filesOf(db, id, t.entry)
+          if (files.length) out(`  ran code in: ${files.join(', ')}`)
+        }
+      } finally {
+        setRun(own)
       }
-      for (const dir of kept(t)) out(`  testdir: ${dir}`)
-      const text = outputOf(db, t.run, id).trimEnd()
-      if (text) out('  output:\n  | ' + text.replaceAll('\n', '\n  | '))
-      const files = filesOf(db, id)
-      if (files.length) out(`  ran code in: ${files.join(', ')}`)
       return 0
     }
 
@@ -433,7 +466,7 @@ const main = async (args: string[]): Promise<number> => {
         const first = r.failure?.message.split('\n')[0]
         const message = rate || first ? `  ${[rate, first].filter(Boolean).join(': ')}` : ''
         out(
-          `run ${String(r.run).padStart(width)}  ${time}  ${r.commit ? r.commit.slice(0, 7) + '  ' : ''}${paint(r.status)}  ${r.ms.toFixed(1).padStart(7)} ms${message}`,
+          `run ${String(r.run).padStart(width)}  ${time}  ${r.entry ? r.entry + '  ' : ''}${r.commit ? r.commit.slice(0, 7) + '  ' : ''}${paint(r.status)}  ${r.ms.toFixed(1).padStart(7)} ms${message}`,
         )
       }
       const count = (status: string): number => rows.filter(r => r.status === status).length
@@ -457,9 +490,9 @@ const main = async (args: string[]): Promise<number> => {
         return +text
       })
       const b = given[1] ?? last
-      // The run before \`b\`, if the command does not name a run.
-      const a =
-        given[0] ?? (db.prepare('select max(id) id from run where id < ?').get(b ?? 0) as { id: number | null }).id
+      // The run before `b` of the same entry, if the command does
+      // not name a run.
+      const a = given[0] ?? (b === undefined ? undefined : runBefore(db, b))
       for (const run of [a, b])
         if (run == null || !runRow(db, run)) {
           const first = (db.prepare('select min(id) id from run').get() as { id: number | null }).id

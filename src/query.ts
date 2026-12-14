@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Failure, TypeCheckError, UncoveredRange } from './events.ts'
 import { projectRoot } from './project.ts'
-import { isBuild, isHelper, UsageError } from './config.ts'
+import { config, isBuild, isHelper, UsageError } from './config.ts'
 import { fileHash, RUN_ENV } from './store.ts'
 import { counted } from './counted.ts'
 
@@ -358,6 +358,25 @@ const testRow = (r: Record<string, unknown>): TestRow =>
 export const lastRun = (db: DatabaseSync): number | undefined =>
   (db.prepare('select max(id) id from run').get() as { id: number | null }).id ?? undefined
 
+/**
+ * The last run of each entry of the `runs` key, in the order of the
+ * key. With no such key, the last run.
+ */
+export const lastRuns = (db: DatabaseSync): number[] => {
+  const names = config().runs?.map(entry => entry.name)
+  if (!names) return [lastRun(db)].filter(run => run !== undefined)
+  const last = db.prepare('select max(id) id from run where entry = ?')
+  return names.flatMap(name => (last.get(name) as { id: number | null }).id ?? [])
+}
+
+/** The run before `run` of the same entry, or undefined if none. */
+export const runBefore = (db: DatabaseSync, run: number): number | undefined =>
+  (
+    db
+      .prepare('select max(id) id from run where id < ? and entry = (select entry from run where id = ?)')
+      .get(run, run) as { id: number | null }
+  ).id ?? undefined
+
 /** The last run of all tests: its command names no file, no test, and no selection. */
 export const lastFullRun = (db: DatabaseSync): number | undefined =>
   (db.prepare('select id, command from run order by id desc').all() as { id: number; command: string }[]).find(run =>
@@ -370,7 +389,12 @@ export const lastFullRun = (db: DatabaseSync): number | undefined =>
  * run is before it.
  */
 export const envChange = (db: DatabaseSync, run: number): string | undefined => {
-  const rows = db.prepare('select id, env from run where id <= ? order by id desc limit 2').all(run) as {
+  // The run before it of the same entry.
+  const rows = db
+    .prepare(
+      'select id, env from run where id <= ? and entry = (select entry from run where id = ?) order by id desc limit 2',
+    )
+    .all(run, run) as {
     id: number
     env: string
   }[]
@@ -392,6 +416,8 @@ export const envChange = (db: DatabaseSync, run: number): string | undefined => 
 
 export interface RunRow {
   id: number
+  /** The entry of the `runs` key, or ''. */
+  entry: string
   pass: number | null
   fail: number | null
   errors: number | null
@@ -414,7 +440,7 @@ export const runCounts = (row: RunRow): string[] => {
 }
 
 export const runRow = (db: DatabaseSync, run: number): RunRow | undefined =>
-  db.prepare('select id, pass, fail, errors, skip, unselected, code from run where id = ?').get(run) as
+  db.prepare('select id, entry, pass, fail, errors, skip, unselected, code from run where id = ?').get(run) as
     | RunRow
     | undefined
 
@@ -447,11 +473,16 @@ export const typeErrors = (db: DatabaseSync, run: number, other = false): TypeCh
     .map(r => JSON.parse(r.error) as TypeCheckError)
     .filter(error => !!error.other === other)
 
-/** The last stored result of a test. */
-export const lastResult = (db: DatabaseSync, id: string): TestRow | undefined => {
-  const row = db.prepare('select * from test where id = ? order by run desc limit 1').get(id)
-  return row && testRow(row)
-}
+/** The last stored result of a test in each entry of the `runs` key, oldest first. */
+export const lastResults = (db: DatabaseSync, id: string): (TestRow & { entry: string })[] =>
+  db
+    .prepare(
+      `select t.*, r.entry from test t join run r on r.id = t.run
+       where t.run in (select max(t.run) from test t join run r on r.id = t.run where t.id = ? group by r.entry)
+       and t.id = ? order by t.run`,
+    )
+    .all(id, id)
+    .map(row => testRow(row) as TestRow & { entry: string })
 
 /** The console output of a test in a run. */
 export const outputOf = (db: DatabaseSync, run: number, id: string): string =>
@@ -459,14 +490,18 @@ export const outputOf = (db: DatabaseSync, run: number, id: string): string =>
     .map(r => r.text)
     .join('')
 
-/** The files that a test ran code in. */
-export const filesOf = (db: DatabaseSync, id: string): string[] =>
-  (db.prepare('select distinct file from coverage where test = ? order by file').all(id) as { file: string }[]).map(
-    r => r.file,
-  )
+/** The files that a test ran code in, in the entry `entry` of the `runs` key. */
+export const filesOf = (db: DatabaseSync, id: string, entry = ''): string[] =>
+  (
+    db.prepare('select distinct file from coverage where test = ? and entry = ? order by file').all(id, entry) as {
+      file: string
+    }[]
+  ).map(r => r.file)
 
 export interface HistoryRow {
   run: number
+  /** The entry of the `runs` key, or ''. */
+  entry: string
   /** Start of the run, in milliseconds since 1970. */
   time: number
   status: TestRow['status']
@@ -486,7 +521,7 @@ export const history = (db: DatabaseSync, id: string): HistoryRow[] =>
   (
     db
       .prepare(
-        "select t.run, r.time, t.status, t.ms, t.failure, r.runtime || ' ' || t.code code, t.repeats, t.fails, r.commit_hash [commit] from test t join run r on r.id = t.run where t.id = ? order by t.run",
+        "select t.run, r.entry, r.time, t.status, t.ms, t.failure, r.runtime || ' ' || t.code code, t.repeats, t.fails, r.commit_hash [commit] from test t join run r on r.id = t.run where t.id = ? order by t.run",
       )
       .all(id) as Record<string, unknown>[]
   ).map(r => ({ ...r, failure: r.failure ? JSON.parse(r.failure as string) : null }) as HistoryRow)
@@ -505,8 +540,10 @@ export const flake = (rows: HistoryRow[]): Flake | undefined => {
   for (const r of rows) {
     if (r.repeats && r.fails && r.fails < r.repeats) found = { run: r.run, repeats: r.repeats, fails: r.fails }
     if (r.code === null || r.status === 'skip') continue
-    const seen = last.get(r.code) ?? {}
-    last.set(r.code, seen)
+    // Two entries can have a different environment.
+    const key = `${r.entry} ${r.code}`
+    const seen = last.get(key) ?? {}
+    last.set(key, seen)
     seen[r.status] = r.run
     if (seen.pass !== undefined && seen.fail !== undefined && !(found && 'run' in found && found.run === r.run))
       found = { pass: seen.pass, fail: seen.fail }
