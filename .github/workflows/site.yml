@@ -1,9 +1,10 @@
-# Deploys the web site to Cloudflare. Start it by hand, after the
-# version is on npm: on the Actions page, or with
+# Deploys the web site to Cloudflare. It runs for each push of a
+# version tag, as the release workflow does, and makes the site from
+# that tag. To start it by hand: on the Actions page, or with
 # `gh workflow run site.yml`.
 #
-# With no input, it makes the site from the tag of the version that
-# npm has, so the site and npm are the same version.
+# By hand with no input, it makes the site from the tag of the
+# version that npm has, so the site and npm are the same version.
 #
 # The environment `site` has the secrets CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID.
@@ -11,6 +12,9 @@
 name: Site
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       ref:
@@ -38,7 +42,7 @@ jobs:
       - name: Find the tag
         id: ref
         env:
-          REF: ${{ inputs.ref }}
+          REF: ${{ inputs.ref || (github.event_name == 'push' && github.ref_name) || '' }}
         run: |
           if [ -z "$REF" ]; then
             REF="v$(npm view ubqtest version)"
