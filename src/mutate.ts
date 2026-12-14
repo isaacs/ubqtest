@@ -65,7 +65,7 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
     )
   const { mutants } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
   const root = projectRoot()
-  const known = coveredFiles(db)
+  const known = coveredFiles(db, true)
   // Each entry of the `runs` key, or the one of `--run`. The
   // configuration of a name that is not an entry is an error.
   const { runs } = config()

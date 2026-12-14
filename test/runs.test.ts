@@ -290,4 +290,10 @@ test('an include pattern can name the files of a different package', () => {
   const changed = ubq('--changed')
   assert.equal(changed.status, 0, changed.stdout + changed.stderr)
   assert.match(changed.stdout, /^changed: \.\.\/b\/own\.ts\npass: 1 test/)
+  // ubq mutate changes a file of the other package.
+  writeFileSync(join(b, 'own.ts'), "export const own = () => (1 + 1 === 2 ? 'b' : 'x')\n")
+  assert.equal(ubq().status, 0)
+  const mutate = ubq('mutate', '../b/own.ts')
+  assert.equal(mutate.status, 0, mutate.stdout + mutate.stderr)
+  assert.match(mutate.stdout, /^mutate: 0 of [1-9]\d* changes survived\n$/)
 })

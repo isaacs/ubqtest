@@ -144,10 +144,11 @@ const notMeasured = (text: string): string | undefined =>
 
 /**
  * Files of the project that have coverage rows and are not test
- * files. The coverage of the files of a different package is for
- * `ubq --changed` only.
+ * files. With `others`, also the files of a different package that
+ * an `include` pattern names with `../`. The reports do not list
+ * them.
  */
-export const coveredFiles = (db: DatabaseSync): string[] =>
+export const coveredFiles = (db: DatabaseSync, others = false): string[] =>
   (
     db
       .prepare(
@@ -159,7 +160,7 @@ export const coveredFiles = (db: DatabaseSync): string[] =>
   )
     .map(r => r.file)
     // The store keeps the coverage of a file that is gone.
-    .filter(file => !file.startsWith('../') && existsSync(join(projectRoot(), file)))
+    .filter(file => (others || !file.startsWith('../')) && existsSync(join(projectRoot(), file)))
 
 /** The ranges that `ubq uncovered` lists in `files`. */
 export const uncoveredRanges = (db: DatabaseSync, files: string[]): UncoveredRange[] =>

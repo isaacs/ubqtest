@@ -1505,7 +1505,7 @@ Most projects need none. The keys of the `ubq` key of
 
 | Key | Value |
 | --- | --- |
-| `include`, `exclude` | Lists of glob patterns for test files. A pattern can start with `../` for the test files of a different package. `ubq --changed` sees a change in the files of that package. |
+| `include`, `exclude` | Lists of glob patterns for test files. A pattern can start with `../` for the test files of a different package. `ubq --changed` sees a change in the files of that package, and `ubq mutate` can change them. |
 | `helpers` | Glob patterns for test helpers: see below. |
 | `build` | Glob patterns for build output and build tools: see below. |
 | `timeout` | The time limit of a test, in milliseconds. |
