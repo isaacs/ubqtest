@@ -39,7 +39,9 @@ for (const [cmd, args] of runtimes) {
 }
 
 test('a closed stdout does not hang the process', () => {
-  const r = spawnSync('sh', ['-c', 'node fail.ts | head -2'], { cwd: dir, encoding: 'utf8', timeout: 10000 })
-  assert.equal(r.status, 0)
+  // The start of the two processes takes more than 10 s on a
+  // Windows machine of CI with much load.
+  const r = spawnSync('sh', ['-c', 'node fail.ts | head -2'], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+  assert.equal(r.status, 0, `signal ${r.signal}, error ${r.error?.message}, stderr:\n${r.stderr}`)
   assert.equal(r.stdout.split('\n').length, 3)
 })

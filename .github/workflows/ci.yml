@@ -16,7 +16,8 @@ jobs:
   test:
     name: ${{ matrix.runtime }} on ${{ matrix.os }}, node ${{ matrix.node }}, ${{ matrix.shell }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The suite takes 10 to 15 minutes on Windows with Node 22.18.0.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
