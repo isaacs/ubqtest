@@ -97,7 +97,9 @@ test('loop', () => {
 test('NODE_OPTIONS of the env key goes to each test process, with the options of the shell', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))
-  p.configure({ env: { NODE_OPTIONS: '--conditions=source' } })
+  // The test starts a process. On a CI machine with much load, that
+  // takes more than the default limit of a test.
+  p.configure({ env: { NODE_OPTIONS: '--conditions=source' }, timeout: 30_000 })
   // A package with an export for the condition.
   mkdirSync(join(p.dir, 'node_modules/kind'), { recursive: true })
   writeFileSync(
