@@ -198,6 +198,9 @@ test('node', () => {
 })
 `,
   )
+  // The first start of Deno on a CI machine with much load takes
+  // more than the default limit of a test.
+  p.configure({ timeout: 30_000 })
   const first = p.ubq()
   assert.equal(first.last, 'pass: 2 tests', first.out)
   const r = spawnSync('deno', ['run', '-A', cli], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, CI: '' } })
