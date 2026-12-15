@@ -588,7 +588,7 @@ ubq check --diff=<commit> the same, with the lines that differ from that commit 
   (`ubq --failed`);
 - code changed after the last run of the tests that ran it, or a
   test file never ran (`ubq --changed`);
-- the last run had type errors;
+- the last run had type errors (not with `"typecheck": "warn"`);
 - code in the lines that differ from the last git commit ran in no
   test, or a changed file with code is loaded by no test. ubq
   checks the lines only when the other checks pass, and only in a
@@ -749,9 +749,14 @@ ones.
 
 Each run also runs the type checker, if the project has
 `tsconfig.json` and the `typescript` package. Each type error is a
-`TYPE` block, and the run fails. The tests run in any case.
-`"skipTypecheck": true` in the `ubq` key turns the check off: the
-project then runs its type checker as a separate step.
+`TYPE` block, and the run fails. The tests run in any case. The
+`typecheck` key sets what a type error does:
+
+| `typecheck` | |
+| --- | --- |
+| `true` (the default) | A type error fails the run. |
+| `"warn"` | The run prints the `TYPE` blocks on stderr, and does not fail for them. The summary has their count. For a project with many old type errors in its tests. |
+| `false` | No check. The project runs its type checker as a separate step. |
 
 - A folder with its own `tsconfig.json` is checked too, if a test
   file of the run is in it.
@@ -778,8 +783,8 @@ project then runs its type checker as a separate step.
   files that their tests ran. It does not fail for the others.
   The summary has their count: `12 type errors in other files`.
   `ubq failures` prints them.
-- If the type checker stops with no result, the run fails with a
-  `TYPE` block that says so. Run again.
+- If the type checker stops with no result, a `TYPE` block says
+  so, and the run fails as for a type error. Run again.
 
 ## Questions about stored runs
 
@@ -911,7 +916,8 @@ If `GITHUB_STEP_SUMMARY` is set, as it is in GitHub Actions, a run
 also adds a section to the summary of the step: the result line, a
 table of the failures, errors, and type errors (20 rows at most),
 with the place and the command that runs each again, and the notes
-of the run. The summary is on the page of the run, above the logs.
+of the run. Type errors that are warnings are only in the count of
+the result line. The summary is on the page of the run, above the logs.
 
 For a CI tool that reads test results as JUnit XML,
 `ubq show --junit > results.xml` writes the last run in that form,
@@ -1522,7 +1528,7 @@ Most projects need none. The keys of the `ubq` key of
 | `workers` | `ubq guide workers`. |
 | `define` | Global values that the source reads, as the `define` of vite gives them: `"define": { "__DEBUG__": true }`. |
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |
-| `skipTypecheck` | `true` turns off the type check of each run. |
+| `typecheck` | `"warn"`: a type error does not fail the run. `false`: no type check. See `ubq guide types`. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |

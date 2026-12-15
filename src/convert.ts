@@ -5754,6 +5754,9 @@ const IGNORE = /\/[*/]\s*(c8|istanbul|v8)\s+ignore\b(?!\s+stop)/
 /** A file of types. */
 const TYPES = /\.d\.[cm]?ts$/
 
+/** With more type errors than this after a conversion, type errors are warnings. */
+const TYPE_ERRORS = 5
+
 /** A pattern of an ignore file that already leaves out `.ubq`. */
 const UBQ_IGNORED = /^\/?(\*\*\/)?\.ubq(\/(\*\*)?)?$/
 
@@ -6287,11 +6290,29 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   // The old tool typed as `any` what ubq types. A cast is at each
   // such form with a type error, before the formatter runs.
   const typed = dry ? [] : converted.filter(path => /\.[cm]?tsx?$/.test(path))
-  const casts = typed.length ? await addCasts(typed, parse, children) : undefined
+  const { casts = 0, left = 0 } = (typed.length && (await addCasts(typed, parse, children))) || {}
   if (casts)
     out(
       counted`note: the type check found errors at ${casts} place|places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // ${CAST_TODO}`,
     )
+  // Many old type errors: the project can run its tests now, and
+  // correct the types later.
+  if (left > TYPE_ERRORS && config().typecheck === undefined && config().skipTypecheck === undefined) {
+    const pkgPath = join(root, 'package.json')
+    let wrote = false
+    try {
+      const text = readFileSync(pkgPath, 'utf8')
+      const pkg = JSON.parse(text) as { ubq?: Record<string, unknown> }
+      pkg.ubq = { ...pkg.ubq, typecheck: 'warn' }
+      writeFileSync(pkgPath, JSON.stringify(pkg, null, /^\{\n(\s+)/.exec(text)?.[1] ?? 2) + '\n')
+      wrote = true
+    } catch {
+      // No package.json. The text below has the key.
+    }
+    out(
+      `${wrote ? 'wrote "ubq.typecheck" to package.json' : 'add to "ubq" in package.json'}: "typecheck": "warn". The type check found ${left} errors. With the key, a run prints them on stderr and does not fail for them. Remove the key when the types are correct.`,
+    )
+  }
   // The changes keep the code correct, not its format.
   const formatted = written.length && !dry ? formatFiles(root, written) : undefined
   if (formatted) out(`note: ${formatted}`)

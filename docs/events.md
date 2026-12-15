@@ -96,7 +96,7 @@ writes. `RunEvent` is the set that the runner role writes.
 | `file-end` | test process | `file`, `unselected`, `ids?`, `updated?` |
 | `exit` | runner role | `file`, `code`, `signal` |
 | `hang` | runner role | `id`, `opened` (each: `type`, `at`) |
-| `type-error` | runner role | `code`, `message`, `at?`, `other?` |
+| `type-error` | runner role | `code`, `message`, `at?`, `other?`, `warn?` (`true` with `"typecheck": "warn"`: the error does not change `code` of `run-end`) |
 | `run-end` | runner role | `ms`, `pass`, `fail`, `errors`, `skip`, `unselected`, `types?`, `otherTypes?`, `uncovered?`, `full?`, `ranges?`, `code` |
 
 A `?` marks a field that can be absent.

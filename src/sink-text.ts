@@ -60,9 +60,10 @@ export const sinceLine = (s: Since, id: TestId): string => {
 
 /**
  * A sink that writes compact text with `write`. With `all`, it
- * writes each failure block, also outside CI.
+ * writes each failure block, also outside CI. `warn` writes the
+ * type errors that do not fail the run.
  */
-export const textSink = (write: (text: string) => void, all = false): Sink => {
+export const textSink = (write: (text: string) => void, all = false, warn = write): Sink => {
   // A run in GitHub Actions puts its failures in the view of the
   // changes. Not a second print of stored failures.
   const annotate = inActions() && !all
@@ -101,6 +102,8 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
   let shard: string | undefined
 
   let typeErrors = 0
+  /** True if the type errors do not fail the run. */
+  let warned = false
   let failures = 0
   /** False if the failure gets no block, because of the limit. */
   const shown = (): boolean => ++failures <= FAILURES || ci || all
@@ -140,10 +143,12 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
     if (failure.since && id !== undefined) lines.push(`  ${sinceLine(failure.since, id)}`)
     const at = id === undefined ? undefined : starts.get(id)
     if (at) lines.push(`  rerun: ${ubq()} ${shellArg(`${at.file}:${at.line}`)}`)
+    // The type errors come after each other failure.
+    const put = warned ? warn : write
     if (annotate)
-      write(
+      put(
         annotation(
-          'error',
+          warned ? 'warning' : 'error',
           failure.at,
           head,
           [failure.message, failure.diff, at && `rerun: ${ubq()} ${shellArg(`${at.file}:${at.line}`)}`]
@@ -151,7 +156,7 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
             .join('\n'),
         ),
       )
-    write(lines.join('\n') + '\n\n')
+    put(lines.join('\n') + '\n\n')
   }
 
   return event => {
@@ -231,10 +236,13 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
         // An error of a file that the run did not use is only in
         // the count of the last line.
         if (event.other && !all) break
-        row('TYPE', event.at?.file ?? '(no file)', {
-          message: `${event.code}: ${event.message}`,
-          ...(event.at && { at: event.at }),
-        })
+        warned = !!event.warn
+        // The table of the summary is of failures.
+        if (!warned)
+          row('TYPE', event.at?.file ?? '(no file)', {
+            message: `${event.code}: ${event.message}`,
+            ...(event.at && { at: event.at }),
+          })
         if (++typeErrors <= TYPE_ERRORS || all)
           block(`TYPE ${event.at?.file ?? '(no file)'}`, {
             kind: 'error',
@@ -244,7 +252,15 @@ export const textSink = (write: (text: string) => void, all = false): Sink => {
         break
       case 'run-end': {
         if (failures > FAILURES && !ci && !all) write(counted`and ${failures - FAILURES} more failure|failures.\n`)
-        if (typeErrors > TYPE_ERRORS && !all) write(counted`and ${typeErrors - TYPE_ERRORS} more type error|errors.\n`)
+        if (typeErrors > TYPE_ERRORS && !all)
+          (warned ? warn : write)(
+            // The last line of a pass does not name the command.
+            counted`and ${typeErrors - TYPE_ERRORS} more type error|errors.${warned && run !== undefined ? ` See them: ubq failures ${run}` : ''}\n`,
+          )
+        if (typeErrors && !warned)
+          write(
+            'set "ubq": { "typecheck": "warn" } in package.json to make type errors a warning instead of a failure.\n',
+          )
         if (skips.length) write(skips.join('\n') + '\n')
         if (hidden.length && !all)
           write(

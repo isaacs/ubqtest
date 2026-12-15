@@ -192,9 +192,14 @@ const formsOf = (
 /**
  * Adds a cast at each form of the files (absolute paths of
  * TypeScript files) that has a type error. Returns the count of
- * casts, or undefined if the project has no type checker.
+ * casts, and of the type errors that are left, or undefined if the
+ * project has no type checker.
  */
-export const addCasts = async (files: string[], parse: Parse, children: Children): Promise<number | undefined> => {
+export const addCasts = async (
+  files: string[],
+  parse: Parse,
+  children: Children,
+): Promise<{ casts: number; left: number } | undefined> => {
   const check = typeCheck(false, files.map(rel))
   if (!check) return undefined
   const errors = await check.errors
@@ -240,5 +245,6 @@ export const addCasts = async (files: string[], parse: Parse, children: Children
     writeFileSync(path, code)
     count += cast.size
   }
-  return count
+  const after = count ? await typeCheck(false, files.map(rel))!.errors : errors
+  return { casts: count, left: after.length }
 }

@@ -1103,6 +1103,39 @@ describe('forms', () => {
   const after = p.ubq('old.test.ts')
   assert.match(after.out, /^TYPE old\.test\.ts\n.*TS2322.*'string' is not assignable to type 'number'/m)
   assert.equal(after.last, 'fail: 0 failed, 2 passed, 1 type error, 1 type error in other files', after.out)
+  assert(!/ubq\.typecheck/.test(r.out))
+
+  // More than 5 errors that are left: they become warnings.
+  const many = (n: number) =>
+    writeFileSync(
+      join(p.dir, 'clean.test.ts'),
+      `import { expect, it } from 'vitest'\n${Array.from({ length: n }, (_, i) => `const n${i}: number = 'one'\n`).join('')}it('a', () => expect(n0).toBe(n0))\n`,
+    )
+  const key = () => (JSON.parse(readFileSync(join(p.dir, 'package.json'), 'utf8')) as { ubq?: unknown }).ubq
+  // With the one of old.test.ts: 5, then 6.
+  many(4)
+  p.ubq('convert', 'clean.test.ts')
+  assert.equal(key(), undefined)
+  many(5)
+  // The dry run writes nothing.
+  p.ubq('convert', '--dry', 'clean.test.ts')
+  assert.equal(key(), undefined)
+  const warned = p.ubq('convert', 'clean.test.ts')
+  assert.match(
+    warned.out,
+    /^wrote "ubq\.typecheck" to package\.json: "typecheck": "warn"\. The type check found 6 errors\./m,
+  )
+  assert.deepEqual(key(), { typecheck: 'warn' })
+  assert.equal(p.ubq('clean.test.ts').code, 0)
+  // A project that has the key keeps it.
+  p.configure({ typecheck: true })
+  many(5)
+  assert(!/ubq\.typecheck/.test(p.ubq('convert', 'clean.test.ts').out))
+  assert.deepEqual(key(), { typecheck: true })
+  // No package.json: the output has the key to add.
+  rmSync(join(p.dir, 'package.json'))
+  many(5)
+  assert.match(p.ubq('convert', 'clean.test.ts').out, /^add to "ubq" in package\.json: "typecheck": "warn"\./m)
 })
 
 test('vitest: other names of matchers, the nth call, exactly one call, typeof, and the hints', () => {

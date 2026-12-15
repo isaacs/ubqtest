@@ -369,7 +369,7 @@ knows.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | no selected test failed (a skip is not a failure) |
-| 1 | a failure, a file error, a type error, or uncovered code with `"coverage": "full"` |
+| 1 | a failure, a file error, a type error (not with `"typecheck": "warn"`), or uncovered code with `"coverage": "full"` |
 | 2 | no test file or no test matched |
 | 4 | an error in the command or the configuration |
 
@@ -403,7 +403,10 @@ root. A type error fails the run. The cost in wall time is small
 because the checker runs next to the tests and keeps its data in
 `.ubq/types/`. A run of a selection fails only for the type
 errors of the files that it used, and counts the others in its
-summary. The `skipTypecheck` key turns the check off.
+summary. The `typecheck` key makes type errors warnings
+(`"warn"`), or turns the check off (`false`). There is no list of
+known type errors: in `.ubq/` it would be different on each
+machine.
 
 ### Runtimes
 

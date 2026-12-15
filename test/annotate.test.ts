@@ -1,7 +1,7 @@
 // Annotations for GitHub Actions: failures, type errors, and code that
 // no test ran, in the view of the changes of a pull request.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assert, cleanup, env, test } from 'ubqtest'
@@ -198,4 +198,16 @@ test('the summary of a step has type errors, and the count of those in files tha
   const md = readFileSync(file, 'utf8')
   assert.match(md, /^\| TYPE \| a\.test\.ts \| TS2322: .* \| a\.test\.ts:2:7 \|  \|$/m)
   assert.match(md, /^- 1 type error in files that this run did not use\.$/m)
+
+  // Type errors that are warnings: no row in the table of failures,
+  // and the annotation is a warning.
+  p.configure({ typecheck: 'warn' })
+  rmSync(file)
+  const r = spawnSync(process.execPath, [cli, 'a.test.ts'], {
+    cwd: p.dir,
+    encoding: 'utf8',
+    env: { ...process.env, CI: '', GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: file },
+  })
+  assert.match(r.stderr, /^::warning file=a\.test\.ts,line=2,col=7,title=TYPE a\.test\.ts::TS2322/m)
+  assert(!/\| TYPE/.test(readFileSync(file, 'utf8')))
 })

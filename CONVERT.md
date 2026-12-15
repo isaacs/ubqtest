@@ -282,10 +282,13 @@ it can to the `ubq` key of `package.json`.
 
 - The old tool did not check the types of the tests, and ubq
   does in each run. A large conversion can have hundreds of type
-  errors. They are real, but you can do the tests first: set
-  `"skipTypecheck": true` in the `ubq` key, make the tests pass,
-  then remove the key and correct the types. Tell the user if
-  the key stays.
+  errors. They are real, but you can do the tests first. If the
+  type checker finds more than 5 errors after the conversion,
+  `ubq convert` writes `"typecheck": "warn"` in the `ubq` key: a
+  run prints the type errors on stderr, and does not fail for
+  them. It does not change a `typecheck` key that is there. Make
+  the tests pass, then correct the types and remove the key. Tell
+  the user if the key stays.
 - The old tool gave the type `any` in places where ubq gives a
   type. The arguments of a spy call are `unknown[]`, a spy has
   the type of its function, and `stub` takes a value of the full
@@ -1646,7 +1649,7 @@ Find the kind of the failure before you change a line.
 | the test process ended before the file loaded ubqtest | The file still imports the old tool, or it is not a test file, such as a snapshot file of tap. | Convert it, or put it in `"exclude"`. |
 | the test file did not load | A syntax error, an import that names no file, or syntax that Node cannot run. | Read the line in the report. See "Imports of the source" and "Source that Node cannot run". |
 | the file registered no tests | The file is a helper, not a test file. | Put it in `"exclude"`. |
-| a `TYPE` block | The type checker runs with each run. | Correct the type. A mock must have the types of the real export. |
+| a `TYPE` block | The type checker runs with each run. | Correct the type. A mock must have the types of the real export. For many old type errors, see "The type check". |
 | a `TYPE` block at a converted assertion, such as "Argument of type 'string \| undefined' is not assignable to parameter of type 'string'" | `expect()` took a value of each type. `assert` is strict: the actual value cannot be `undefined` where a method is called on it, and the expected value must have the type of the actual value (the parameter is `NoInfer<T>`). | Add `!` or `?.` to the actual value, or narrow it first with `assert(value)`. If the two types differ on purpose, write `assert.deepEqual<unknown>(a, b)`. |
 
 A test that fails in ubq for one of the first six causes was not

@@ -56,17 +56,17 @@ export const startPlain = (): void => {
   // The runner sets it for a run of all tests with "coverage": "full".
   const fullCheck = process.env.UBQ_FULL === '1'
   // A sync write: text must not be lost if the process exits.
-  let closed = false
-  const write = (text: string): void => {
-    if (closed) return
+  const closed = new Set<number>()
+  const write = (text: string, fd = 1): void => {
+    if (closed.has(fd)) return
     try {
-      writeSync(1, text)
+      writeSync(fd, text)
     } catch {
-      // The reader of stdout went away. More writes cannot work.
-      closed = true
+      // The reader of the output went away. More writes cannot work.
+      closed.add(fd)
     }
   }
-  const sinks: Sink[] = [textSink(write)]
+  const sinks: Sink[] = [textSink(write, false, text => write(text, 2))]
   const send: Sink = event => {
     if (store && run !== undefined) event = withSince(store.db, run, event)
     for (const sink of sinks) sink(event)
@@ -149,7 +149,8 @@ export const startPlain = (): void => {
         const split = all && checking?.partial ? ownTypeErrors(all, used) : undefined
         if (split) types = split.own
         for (const error of [...(types ?? []), ...(split?.others ?? [])]) send(error)
-        if (types?.length) process.exitCode = 1
+        const wrong = !!types?.some(error => !error.warn)
+        if (wrong) process.exitCode = 1
         // The store has the coverage of the run before the count.
         stored?.flush()
         const ranges = stored
@@ -174,7 +175,7 @@ export const startPlain = (): void => {
           ...(uncovered && { uncovered }),
           ...(full && { full }),
           ...(full && uncovered < 5 && { ranges }),
-          code: types?.length || full ? 1 : code,
+          code: wrong || full ? 1 : code,
         })
         store?.close()
       }

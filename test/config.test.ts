@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { assert, cleanup, mockImport, test } from 'ubqtest'
 
 const load = () => import('../src/config.ts')
-const { checkConfig, entryConfig } = await mockImport(load, [[load, {}]])
+const { checkConfig, entryConfig, typecheckMode } = await mockImport(load, [[load, {}]])
 
 test('each key takes its correct forms', () => {
   const good: Record<string, unknown[]> = {
@@ -29,6 +29,7 @@ test('each key takes its correct forms', () => {
     define: [{ __DEBUG_BUILD__: true }],
     transform: ['typescript', 'swc'],
     env: [{ MODE: 'dev' }],
+    typecheck: [true, false, 'warn'],
     skipTypecheck: [true],
     coverage: ['full'],
     dom: [{ package: 'jsdom' }, { package: 'happy-dom', include: ['x/**'], url: 'http://localhost/' }],
@@ -83,6 +84,7 @@ test('a value that is not correct is an error that names the key', () => {
     define: [null, [], { 'a.b': 1 }],
     transform: ['babel'],
     env: [null, [], { MODE: 1 }],
+    typecheck: ['error', 1],
     skipTypecheck: ['no'],
     coverage: ['some'],
     dom: [
@@ -124,6 +126,14 @@ test('"ubq" must be an object with known keys', () => {
     () => checkConfig({ other: 1 }),
     /^unknown key "other" in "ubq" in package\.json\. The keys are: include, /,
   )
+})
+
+test('typecheckMode: true with no key, and the typecheck key is before the old skipTypecheck key', () => {
+  assert.equal(typecheckMode({}), true)
+  assert.equal(typecheckMode({ typecheck: false }), false)
+  assert.equal(typecheckMode({ typecheck: 'warn' }), 'warn')
+  assert.equal(typecheckMode({ skipTypecheck: true }), false)
+  assert.equal(typecheckMode({ typecheck: 'warn', skipTypecheck: true }), 'warn')
 })
 
 test('an entry of runs replaces the top-level keys, and adds to env', () => {

@@ -34,7 +34,9 @@ export interface Config {
   transform?: 'typescript' | 'swc'
   /** Values of the environment for each test process, as `test.env` of vitest gives them. */
   env?: Record<string, string>
-  /** True if a run does not check the types. */
+  /** False: a run does not check the types. "warn": a type error does not fail the run. */
+  typecheck?: boolean | 'warn'
+  /** The old form of `"typecheck": false`. */
   skipTypecheck?: boolean
   /** "full": a run of all tests fails if code ran in no test. */
   coverage?: 'full'
@@ -159,6 +161,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   ],
   transform: [v => v === 'typescript' || v === 'swc', '"typescript" or "swc"'],
   env: [textValues, 'an object of names and text values, such as { "MODE": "dev" }'],
+  typecheck: [v => typeof v === 'boolean' || v === 'warn', 'true, false, or "warn"'],
   skipTypecheck: [v => typeof v === 'boolean', 'true or false'],
   coverage: [v => v === 'full', '"full"'],
   dom: [
@@ -238,6 +241,10 @@ export const config = (): Config => {
   }
   return (cached = entryConfig(checkConfig(pkg.ubq ?? {}), runName()))
 }
+
+/** The `typecheck` key, or its value from the old `skipTypecheck` key. */
+export const typecheckMode = ({ typecheck, skipTypecheck }: Config = config()): boolean | 'warn' =>
+  typecheck ?? !skipTypecheck
 
 let roots: { of: Config; dirs: string[] } | undefined
 

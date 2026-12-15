@@ -1,5 +1,14 @@
 # Change Log
 
+## 1.10
+
+- The `typecheck` key sets what a type error does. `true` (the
+  default) fails the run. `"warn"` prints the type errors on
+  stderr, and the run can pass. `false` does not check the types,
+  as `"skipTypecheck": true` does. `ubq convert` writes `"warn"`
+  if more than 5 type errors are left. See "Type checks" in
+  GUIDE.md.
+
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its

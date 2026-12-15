@@ -82,7 +82,7 @@ const problems = (commit: string | undefined): { report: string[]; summary: stri
       summary.push(counted`${again.length} test file|files to run again`)
     }
 
-    const types = typeErrors(db, run).length
+    const types = typeErrors(db, run).filter(error => !error.warn).length
     if (types) {
       report.push(counted`${types} type error|errors. To see them: ubq failures ${run}`)
       summary.push(counted`${types} type error|errors`)

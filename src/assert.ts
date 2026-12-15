@@ -342,8 +342,8 @@ export interface Assert {
   /**
    * The type check of the run fails if the type `Actual` is not
    * exactly `Expected`. When it runs, it is one assertion, and it
-   * does nothing. A project with `skipTypecheck` checks it in its own
-   * type check step.
+   * does nothing. A project with `"typecheck": false` checks it in
+   * its own type check step.
    *
    * ```ts
    * const shape = parse('c')

@@ -151,8 +151,9 @@ with 0.
   same time, if the project has `tsconfig.json` and the
   `typescript` package. A type error
   fails the run. A run of a selection fails only for the type
-  errors of the files that it used. The `skipTypecheck` key of
-  the configuration turns the check off.
+  errors of the files that it used. The `typecheck` key of the
+  configuration makes type errors warnings (`"warn"`), or turns
+  the check off (`false`).
 - A test that goes over its time limit fails, and the report
   names what it left open. On Node and Deno, a rerun also names
   the line that opened it.

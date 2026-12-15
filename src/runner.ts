@@ -20,7 +20,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { conditionsEnv, config, domOf, nodeOptions, runName, takeRun, UsageError } from './config.ts'
+import { conditionsEnv, config, domOf, nodeOptions, runName, takeRun, typecheckMode, UsageError } from './config.ts'
 import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
 import { coveredFiles, uncoveredRanges } from './query.ts'
@@ -1237,12 +1237,15 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   }
   if (!lone && !existsSync(join(projectRoot(), '.ubq', 'counters')))
     prepareAll(files.map(f => join(projectRoot(), f.file)))
-  const checking = config().skipTypecheck
-    ? undefined
-    : typeCheck(
+  const mode = typecheckMode()
+  const checking = mode
+    ? typeCheck(
         lone,
         files.map(f => f.file),
       )
+    : undefined
+  if (checking && mode === 'warn')
+    checking.errors = checking.errors.then(list => list.map(error => ({ ...error, warn: true as const })))
   // The user named what to run. The type errors of files that the
   // run does not use are counted, and do not fail it.
   if (checking) checking.partial = rest.length > 0 || flags.length > 0
@@ -1336,7 +1339,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     started?.clear()
     process.stdout.write(text)
   }
-  const text = textSink(write)
+  const text = textSink(write, false, warning => {
+    started?.clear()
+    process.stderr.write(warning)
+  })
   const sinks: Sink[] = [
     !baseline
       ? text
@@ -1463,7 +1469,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   const fail = count('fail')
   const full = fullCheck && !!uncovered
   // A run with no test file or no selected test ended above, with 2.
-  const code = fail || errors || typeErrors.length || full ? 1 : 0
+  const code = fail || errors || typeErrors.some(error => !error.warn) || full ? 1 : 0
   send({
     type: 'run-end',
     ms: performance.now() - t0,

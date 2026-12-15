@@ -89,7 +89,7 @@ test('passes at run time', () => {
     all.out
       .replace(/ \(run \d+[^)]*\)\n$/, '')
       .split('\n')
-      .slice(-12),
+      .slice(-13),
     [
       'TYPE typed.test.ts',
       "  TS2322: Type 'string' is not assignable to type 'number'.",
@@ -102,6 +102,7 @@ test('passes at run time', () => {
       '  at typed.test.ts:4:10',
       '  > assert.ok(count)',
       '',
+      'set "ubq": { "typecheck": "warn" } in package.json to make type errors a warning instead of a failure.',
       'fail: 1 failed, 0 passed, 2 type errors',
     ],
   )
@@ -472,7 +473,7 @@ test('a referenced project that is not built has a hint', () => {
   )
 })
 
-test('with the skipTypecheck key, a run does not check the types', () => {
+test('the typecheck key: no check, or type errors that are warnings', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))
   for (const name of ['typescript', '@typescript', '@types'])
@@ -495,10 +496,43 @@ test('with the skipTypecheck key, a run does not check the types', () => {
     join(p.dir, 'wrong.test.ts'),
     "import { assert, test } from 'ubqtest'\nconst n: number = 'x' as never as string\ntest('runs', () => assert(n))\n",
   )
-  assert.equal(p.ubq('wrong.test.ts').last, 'fail: 0 failed, 1 passed, 1 type error')
-  p.configure({ skipTypecheck: true })
-  assert.equal(p.ubq('wrong.test.ts').last, 'pass: 1 test')
-  assert.equal(p.ubq('wrong.test.ts', 'pass.ts').last, 'pass: 6 tests, 1 skipped')
+  const hint =
+    'set "ubq": { "typecheck": "warn" } in package.json to make type errors a warning instead of a failure.\n'
+  const strict = p.ubq('wrong.test.ts')
+  assert.equal(strict.last, 'fail: 0 failed, 1 passed, 1 type error')
+  assert(strict.out.includes(hint), strict.out)
+  for (const key of [{ typecheck: false }, { skipTypecheck: true }]) {
+    p.configure(key)
+    assert.equal(p.ubq('wrong.test.ts').last, 'pass: 1 test')
+    assert.equal(p.ubq('wrong.test.ts', 'pass.ts').last, 'pass: 6 tests, 1 skipped')
+  }
+
+  p.configure({ typecheck: 'warn' })
+  // One file runs in the process of the command. Two do not.
+  for (const [files, last] of [
+    [['wrong.test.ts'], 'pass: 1 test, 1 type error'],
+    [['wrong.test.ts', 'pass.ts'], 'pass: 6 tests, 1 skipped, 1 type error'],
+  ] as const) {
+    const r = p.ubq(...files)
+    assert.deepEqual([r.code, r.last, r.out.includes('TYPE'), r.out.includes(hint)], [0, last, false, false])
+    assert.match(r.err, /^TYPE wrong\.test\.ts\n  TS2322: /m)
+  }
+  // The command that shows the failures of a run has them on stdout.
+  const stored = p.ubq('failures')
+  assert.deepEqual([stored.code, stored.err], [0, ''])
+  assert.match(stored.out, /^TYPE wrong\.test\.ts$/m)
+  assert(!/type error/.test(p.ubq('check').out))
+
+  // More than 20: the last line of a pass does not name the
+  // command, so the count does.
+  const consts = Array.from({ length: 22 }, (_, i) => `const n${i}: number = 'x'`).join('\n')
+  writeFileSync(
+    join(p.dir, 'wrong.test.ts'),
+    `import { assert, test } from 'ubqtest'\n${consts}\ntest('runs', () => assert(true))\n`,
+  )
+  const many = p.ubq('wrong.test.ts')
+  assert.deepEqual([many.code, many.last], [0, 'pass: 1 test, 22 type errors'])
+  assert.match(many.err, /^and 2 more type errors\. See them: ubq failures \d+$/m)
 })
 
 test('a type error in a folder that is a different project is not an error of this project', () => {
