@@ -1,13 +1,16 @@
 #!/bin/sh
-# A commit that an agent wrote names the person who drove the
-# session. It records which person worked with the agent.
+# A commit that an agent worked on names a person: as its author, or
+# in a Co-Authored-By line if the author is the agent.
 agents='Claude|Codex|Copilot|Cursor|Gemini|noreply@anthropic\.com'
 total=$(grep -ciE '^Co-Authored-By: ' "$1")
 agent=$(grep -ciE "^Co-Authored-By: .*($agents)" "$1")
-if [ "$agent" -gt 0 ] && [ "$total" -le "$agent" ]; then
-  echo 'commit-msg: add a Co-Authored-By line for the person who drives' >&2
-  echo 'this agent session, with their name and email address. For the' >&2
-  echo 'owner of the repository: Co-Authored-By: isaacs <i@izs.me>' >&2
-  echo 'If you do not know the person, ask.' >&2
+# A person is in a Co-Authored-By line.
+[ "$total" -gt "$agent" ] && exit 0
+# git gives the author of this commit, also with --author.
+if git var GIT_AUTHOR_IDENT | grep -qiE "($agents)"; then
+  echo 'commit-msg: the author of this commit is a coding agent. Add a' >&2
+  echo 'Co-Authored-By line for the person who drives the session, with' >&2
+  echo 'their name and email address. If you do not know the person, ask.' >&2
+  echo 'If the person is the author, only the agent needs such a line.' >&2
   exit 1
 fi
