@@ -58,9 +58,9 @@ the order of the alphabet.
   - [`EventuallyOptions`](#eventuallyoptions)
     - [`EventuallyOptions.timeout`](#eventuallyoptions-timeout)
   - [`FakeClock`](#fakeclock-1)
-    - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.runPending`](#fakeclock-runpending), [`FakeClock.runPendingSync`](#fakeclock-runpendingsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
+    - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.next`](#fakeclock-next), [`FakeClock.nextSync`](#fakeclock-nextsync), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.runPending`](#fakeclock-runpending), [`FakeClock.runPendingSync`](#fakeclock-runpendingsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
   - [`FakeClockOptions`](#fakeclockoptions)
-    - [`FakeClockOptions.now`](#fakeclockoptions-now)
+    - [`FakeClockOptions.now`](#fakeclockoptions-now), [`FakeClockOptions.runZeroSync`](#fakeclockoptions-runzerosync)
   - [`Files`](#files)
   - [`HookOptions`](#hookoptions)
     - [`HookOptions.timeout`](#hookoptions-timeout)
@@ -1098,6 +1098,25 @@ The same as `restore()`, for `using clock = fakeClock()`.
 [Symbol.dispose](): void;
 ```
 
+#### `FakeClock.next`
+
+Moves the clock to the time of the next timer, and runs each
+timer that is due at that time. Promise callbacks run after each
+timer. Returns the count of timers that ran: 0 if no timer
+waits, and then the clock does not move.
+
+```ts
+next(): Promise<number>;
+```
+
+#### `FakeClock.nextSync`
+
+As `next`, with no wait: no promise callback runs before the call returns.
+
+```ts
+nextSync(): number;
+```
+
 #### `FakeClock.now`
 
 The time of the clock, in milliseconds since 1970.
@@ -1164,7 +1183,8 @@ set(time: number | Date): void;
 
 Moves the clock forward by `ms`. Each timer that is due runs, in
 the order of its time. Promise callbacks run after each timer.
-`tick(0)` runs only the `setImmediate` callbacks.
+`tick(0)` runs only the `setImmediate` callbacks, and with
+`runZeroSync` the timers of 0 ms.
 
 ```ts
 tick(ms: number): Promise<void>;
@@ -1198,6 +1218,18 @@ The time at the start. The default is the real time.
 
 ```ts
 now?: number | Date;
+```
+
+#### `FakeClockOptions.runZeroSync`
+
+`true`: a `setTimeout` of 0 ms is due at the current time of the
+clock, as in vitest, jest, and sinon, so `tick(0)` runs it. One
+that starts while the clock moves waits 1 ms, as in those tools:
+a timer that starts itself again has an end. The default is the
+behavior of Node: a time of 0 is 1 ms.
+
+```ts
+runZeroSync?: boolean;
 ```
 
 ### `Files`

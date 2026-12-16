@@ -270,9 +270,14 @@ env({ NAME: 'value', OTHER: undefined })             // set or delete, until the
 stub(globalThis, 'navigator', value)                 // set a property, until the test ends. undefined fits each key
 cleanup(() => server.close())                        // runs when the test ends
 onTestFailed(() => console.error(child.output))      // runs when the test ends, if the test has a failure
-const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), clock.tickSync(ms), clock.set(time)
+const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), await clock.next(), clock.tickSync(ms), clock.set(time)
 ```
 
+- `await clock.next()` moves the clock to the next timer, runs each
+  timer that is due at that time, and returns their count: 0 if no
+  timer waits. A `setTimeout(fn, 0)` is due after 1 ms, as in
+  Node. With `fakeClock({ runZeroSync: true })` it is due at
+  the current time, as in vitest, jest, and sinon.
 - `expected` of `throws` and `rejects` is a `RegExp` for the
   message, an error class, or a partial object. An Error instance
   is not permitted: use `{ message: error.message }`.

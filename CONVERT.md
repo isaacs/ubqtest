@@ -1206,6 +1206,8 @@ Things to check by hand:
   | `vi.getTimerCount()` | `clock.timers` |
   | `vi.advanceTimersByTime(ms)` | `clock.tickSync(ms)` |
   | `vi.advanceTimersByTimeAsync(ms)` | `await clock.tick(ms)` |
+  | `vi.advanceTimersToNextTimer()` | `clock.nextSync()` |
+  | `vi.advanceTimersToNextTimerAsync()` | `await clock.next()` |
   | `vi.runAllTimers()` | `clock.runAllSync()` |
   | `vi.runAllTimersAsync()` | `await clock.runAll()` |
   | `vi.runOnlyPendingTimers()` | `clock.runPendingSync()` |
@@ -1219,8 +1221,11 @@ Things to check by hand:
   `beforeAll` hook lasts for the tests of its group. A TODO stays
   for each other place, for a file that has the name `clock`, and
   for a call that does not do the same work: a time of 0, text
-  as the time of `vi.setSystemTime`, and
-  `advanceTimersToNextTimer`.
+  as the time of `vi.setSystemTime`, `advanceTimersToNextTimer`
+  with a count of steps (call `clock.next()` one time for each
+  step), and `advanceTimersToNextTimer` of Bun, which runs one
+  timer. `clock.next()` runs each timer that is due at the time of
+  the next one, as vitest and jest do, and returns their count.
 
   `vi.useRealTimers()` becomes `clock.restore()` at each place
   where the name `clock` is a clock. With no clock there, the
@@ -1232,8 +1237,13 @@ Things to check by hand:
 
   A timer of 0 ms runs after 1 ms, as in Node. So
   `clock.tick(0)` does not run a `setTimeout(fn, 0)`, and
-  `vi.advanceTimersByTime(0)` did: use `clock.runPendingSync()`,
-  which runs each timer that waits, or a tick of 1.
+  `vi.advanceTimersByTime(0)` did. For the behavior of vitest and
+  jest, make the clock with `fakeClock({ runZeroSync: true })`: a
+  `setTimeout(fn, 0)` is then due at the current time, and code
+  that reads `Date.now()` in it gets the time that the old test
+  expects. Or use `clock.runPendingSync()`, which runs each timer
+  that waits, or a tick of 1. A `setInterval` of 0 is 1 ms with
+  each clock.
 
   `clock.tickSync` and `clock.runAllSync` run no promise callback,
   as the sync functions of vitest. If a timer of the test starts

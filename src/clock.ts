@@ -18,7 +18,8 @@ export interface FakeClock {
   /**
    * Moves the clock forward by `ms`. Each timer that is due runs, in
    * the order of its time. Promise callbacks run after each timer.
-   * `tick(0)` runs only the `setImmediate` callbacks.
+   * `tick(0)` runs only the `setImmediate` callbacks, and with
+   * `runZeroSync` the timers of 0 ms.
    */
   tick(ms: number): Promise<void>
   /**
@@ -27,6 +28,15 @@ export interface FakeClock {
    * run in this call.
    */
   tickSync(ms: number): void
+  /**
+   * Moves the clock to the time of the next timer, and runs each
+   * timer that is due at that time. Promise callbacks run after each
+   * timer. Returns the count of timers that ran: 0 if no timer
+   * waits, and then the clock does not move.
+   */
+  next(): Promise<number>
+  /** As `next`, with no wait: no promise callback runs before the call returns. */
+  nextSync(): number
   /**
    * Sets the time of `Date`, forward or back, and runs no timer.
    * `performance.now()`, `process.hrtime()`, and the timers do not
@@ -59,6 +69,14 @@ export interface FakeClock {
 export interface FakeClockOptions {
   /** The time at the start. The default is the real time. */
   now?: number | Date
+  /**
+   * `true`: a `setTimeout` of 0 ms is due at the current time of the
+   * clock, as in vitest, jest, and sinon, so `tick(0)` runs it. One
+   * that starts while the clock moves waits 1 ms, as in those tools:
+   * a timer that starts itself again has an end. The default is the
+   * behavior of Node: a time of 0 is 1 ms.
+   */
+  runZeroSync?: boolean
 }
 
 interface Timer {
@@ -127,6 +145,10 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   // finite number, is 1 ms.
   const time = (ms: unknown): number =>
     Number.isFinite(ms) && (ms as number) >= 1 && (ms as number) <= 2 ** 31 - 1 ? (ms as number) : 1
+  /** The count of calls that move the clock now. */
+  let moving = 0
+  /** The time of a `setTimeout`. */
+  const timeout = (ms: unknown): number => (options.runZeroSync && !moving && !((ms as number) >= 1) ? 0 : time(ms))
   let restored = false
   const add = (fn: unknown, delay: number, args: unknown[], every?: number): Any => {
     if (typeof fn !== 'function') throw new TypeError('The "callback" argument must be of type function')
@@ -168,7 +190,7 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     }
 
   const fakes = {
-    setTimeout: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, time(ms), args),
+    setTimeout: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, timeout(ms), args),
     setInterval: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, time(ms), args, time(ms)),
     setImmediate: (fn: unknown, ...args: unknown[]) => add(fn, 0, args),
     clearTimeout: clear(realClearTimeout),
@@ -192,7 +214,7 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       )
     })
   const promiseFakes = {
-    setTimeout: (ms?: number, value?: unknown, options?: { signal?: AbortSignal }) => wait(time(ms), value, options),
+    setTimeout: (ms?: number, value?: unknown, options?: { signal?: AbortSignal }) => wait(timeout(ms), value, options),
     setImmediate: (value?: unknown, options?: { signal?: AbortSignal }) => wait(0, value, options),
     async *setInterval(ms?: number, value?: unknown, options?: { signal?: AbortSignal }) {
       for (;;) yield await wait(time(ms), value, options)
@@ -294,6 +316,38 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     timer.fn(...timer.args)
   }
 
+  /** Moves the clock to `target`. Returns the count of timers that ran. */
+  const moveTo = async (target: number): Promise<number> => {
+    let count = 0
+    moving++
+    try {
+      for (let timer = next(target); timer; timer = next(target)) {
+        run(timer)
+        count++
+        await settle()
+      }
+    } finally {
+      moving--
+    }
+    now = target
+    return count
+  }
+  /** As `moveTo`, with no wait. */
+  const moveToSync = (target: number): number => {
+    let count = 0
+    moving++
+    try {
+      for (let timer = next(target); timer; timer = next(target)) {
+        run(timer)
+        count++
+      }
+    } finally {
+      moving--
+    }
+    now = target
+    return count
+  }
+
   /** The time after a tick of `ms`. */
   const after = (ms: number): number => {
     if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')
@@ -324,16 +378,21 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     async tick(ms) {
       const target = after(ms)
       await settle()
-      for (let timer = next(target); timer; timer = next(target)) {
-        run(timer)
-        await settle()
-      }
-      now = target
+      await moveTo(target)
     },
     tickSync(ms) {
-      const target = after(ms)
-      for (let timer = next(target); timer; timer = next(target)) run(timer)
-      now = target
+      moveToSync(after(ms))
+    },
+    async next() {
+      after(0)
+      await settle()
+      const timer = next(Infinity)
+      return timer ? moveTo(Math.max(now, timer.at)) : 0
+    },
+    nextSync() {
+      after(0)
+      const timer = next(Infinity)
+      return timer ? moveToSync(Math.max(now, timer.at)) : 0
     },
     set(time) {
       if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')
@@ -343,13 +402,23 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     },
     async runAll() {
       await settle()
-      for (const timer of all()) {
-        run(timer)
-        await settle()
+      moving++
+      try {
+        for (const timer of all()) {
+          run(timer)
+          await settle()
+        }
+      } finally {
+        moving--
       }
     },
     runAllSync() {
-      for (const timer of all()) run(timer)
+      moving++
+      try {
+        for (const timer of all()) run(timer)
+      } finally {
+        moving--
+      }
     },
     runPending() {
       return clock.tick(last())

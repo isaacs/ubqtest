@@ -295,6 +295,16 @@ for a place that cannot await. `clock.set(time)` changes `Date` and
 runs no timer. `runAll` fails after 10000 timers: an interval never
 ends. The time limit of the test uses the real clock.
 
+**`next` returns the count of timers that ran.** With no timer it
+does nothing and returns 0, so a test that expects a timer can check
+that there was one.
+
+**A time of 0 is 1 ms, as in Node.** A test on the fake
+clock then shows what the code does on the real one. `runZeroSync` is
+for tests from vitest, jest, or sinon, where a `setTimeout` of 0 is
+due at the current time. It is not a number: the behavior is that of
+the real timers, or that of those tools.
+
 **A timer that a test leaves on its clock fails the test.** A real
 timer in that place keeps the process alive, which is an error of
 the file, so a fake one must not hide it. `clock.restore()` drops

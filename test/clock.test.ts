@@ -65,6 +65,79 @@ test('runPending moves the clock to the last timer that waits', async () => {
   assert.throws(() => clock.runPendingSync(), /the fake clock was restored/)
 })
 
+test('next runs each timer that is due at the time of the next one, and returns their count', async () => {
+  const clock = fakeClock({ now: 0 })
+  const log: string[] = []
+  assert.deepEqual([await clock.next(), clock.nextSync(), clock.now], [0, 0, 0])
+  setTimeout(() => log.push('b'), 20)
+  setTimeout(() => {
+    log.push('a')
+    void Promise.resolve().then(() => log.push('promise'))
+  }, 10)
+  setTimeout(() => log.push('a2'), 10)
+  assert.deepEqual([await clock.next(), log.join(' '), clock.now], [2, 'a promise a2', 10])
+  assert.deepEqual([clock.nextSync(), log.join(' '), clock.now], [1, 'a promise a2 b', 20])
+  // An interval runs one time in each call.
+  const every = setInterval(() => log.push('i'), 5)
+  assert.deepEqual([clock.nextSync(), await clock.next(), clock.now], [1, 1, 30])
+  clearInterval(every)
+  // A promise callback that waits can start the timer.
+  void Promise.resolve().then(() => setTimeout(() => log.push('late'), 1))
+  assert.equal(await clock.next(), 1)
+  assert.equal(log.at(-1), 'late')
+  clock.restore()
+  await assert.rejects(clock.next(), /the fake clock was restored/)
+  assert.throws(() => clock.nextSync(), /the fake clock was restored/)
+})
+
+test('runZeroSync: a setTimeout of 0 ms is due at the current time', async () => {
+  const clock = fakeClock({ now: 0, runZeroSync: true })
+  const log: string[] = []
+  for (const ms of [undefined, 0, -5, 0.5, NaN, 1, Infinity]) setTimeout(() => log.push(`${ms} at ${Date.now()}`), ms)
+  void timersNow()
+    .sleep(0)
+    .then(() => log.push('promise'))
+  clock.tickSync(0)
+  assert.deepEqual(log, ['undefined at 0', '0 at 0', '-5 at 0', '0.5 at 0', 'NaN at 0'])
+  await clock.tick(1)
+  assert.deepEqual(log.slice(5), ['promise', '1 at 1', 'Infinity at 1'])
+
+  // A timer that starts while the clock moves waits 1 ms. So a timer
+  // that starts itself again has an end.
+  const times: number[] = []
+  const again = (): void => {
+    if (times.push(Date.now()) < 5) setTimeout(again, 0)
+  }
+  setTimeout(again, 0)
+  clock.tickSync(0)
+  assert.deepEqual(times, [1])
+  assert.equal(await clock.next(), 1)
+  assert.deepEqual(times, [1, 2])
+  await clock.tick(1)
+  assert.deepEqual(times, [1, 2, 3])
+  clock.runAllSync()
+  assert.deepEqual(times, [1, 2, 3, 4, 5])
+
+  // An interval of 0 is 1 ms. A callback that throws does not change
+  // what comes after.
+  const fast = spy()
+  const every = setInterval(fast, 0)
+  clock.tickSync(0)
+  assert.wasCalledTimes(fast, 0)
+  clearInterval(every)
+  const bad = (): void => {
+    throw new Error('bad')
+  }
+  setTimeout(bad, 0)
+  assert.throws(() => clock.tickSync(0), /bad/)
+  setTimeout(bad, 0)
+  await assert.rejects(clock.runAll(), /bad/)
+  const done = spy()
+  setTimeout(done, 0)
+  clock.tickSync(0)
+  assert.wasCalledTimes(done, 1)
+})
+
 test('tickSync and runAllSync run the timers with no wait', async () => {
   const clock = fakeClock({ now: 1000 })
   const log: string[] = []

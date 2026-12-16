@@ -20,6 +20,12 @@
   file of the test file. See "toMatchInlineSnapshot" in
   CONVERT.md.
 
+- The fake clock has `next()` and `nextSync()`, which run the next
+  timer and return the count of timers that ran. `ubq convert`
+  writes them for `advanceTimersToNextTimer`. `fakeClock({
+  runZeroSync: true })` runs a `setTimeout` of 0 ms at the current
+  time, as vitest, jest, and sinon do.
+
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its

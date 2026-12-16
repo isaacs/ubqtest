@@ -445,7 +445,7 @@ const TODO = {
   parameterProperty:
     'Node runs TypeScript with the types removed, and it cannot run a parameter property. Declare the field in the class, and assign it in the constructor.',
   tickCallback:
-    'This call is in a callback that is not async. tick(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
+    'This call is in a callback that is not async. tick(), next(), runAll(), and runPending() of the clock return a promise, and a callback with await is async: the code that calls it then gets a promise. If you can, move this call and the code after it out of the callback, into the test, and return from the callback the values that this code needs. If the code must run in the callback, make the callback async only if the code under test awaits its callback.',
   testValue:
     "ubq has no test.skip and no test.only. For a function that skips a test: (name: string, fn: () => void) => test(name, { skip: 'the reason' }, fn).",
   failsValue:
@@ -480,9 +480,13 @@ const packageModule = (file: string): boolean => {
 }
 
 const zero = (call: string): string =>
-  `A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, use ${call}, which runs each timer that waits, or a tick of 1.`
+  `A timer of 0 ms runs after 1 ms, as in Node: for a time of 0, make the clock with fakeClock({ runZeroSync: true }), which runs a setTimeout of 0 ms at the current time, as vitest and jest do. Or use ${call}, which runs each timer that waits, or a tick of 1.`
 const TICK = `Use await clock.tick(ms), with the clock of fakeClock(). ${zero('await clock.runPending()')}`
 const TICK_SYNC = `Use clock.tickSync(ms), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.tick(ms). ${zero('clock.runPendingSync()')}`
+const NEXT =
+  'Use await clock.next(), with the clock of fakeClock(). It runs each timer that is due at the time of the next one, and gives the count of timers that ran. For a count of steps, call it one time for each step.'
+const NEXT_SYNC =
+  'Use clock.nextSync(), with the clock of fakeClock(). It runs each timer that is due at the time of the next one, and gives the count of timers that ran. It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.next(). For a count of steps, call it one time for each step.'
 const RUN_ALL = 'Use await clock.runAll(), with the clock of fakeClock().'
 const RUN_ALL_SYNC =
   'Use clock.runAllSync(), with the clock of fakeClock(). It runs no promise callback: if a timer of the test starts in a promise callback, use await clock.runAll().'
@@ -512,6 +516,8 @@ const LEFT: Record<string, string> = {
 const CLOCK: Record<string, string> = {
   advanceTimersByTime: 'clock.tickSync',
   advanceTimersByTimeAsync: 'clock.tick',
+  advanceTimersToNextTimer: 'clock.nextSync',
+  advanceTimersToNextTimerAsync: 'clock.next',
   runAllTimers: 'clock.runAllSync',
   runAllTimersAsync: 'clock.runAll',
   runOnlyPendingTimers: 'clock.runPendingSync',
@@ -527,10 +533,10 @@ const CLOCK: Record<string, string> = {
  */
 const clockArgs = (method: string, args: Node[]): boolean => {
   const [arg] = args
-  if (!arg || args.length > 1) return !arg && !/^(advance|setSystem)/.test(method)
+  if (!arg || args.length > 1) return !arg && !/^(advanceTimersBy|setSystem)/.test(method)
   if (method === 'setSystemTime')
     return arg.type !== 'TemplateLiteral' && !(arg.type === 'Literal' && typeof arg.value === 'string')
-  return method.startsWith('advance') && !(arg.type === 'Literal' && arg.value === 0)
+  return method.startsWith('advanceTimersBy') && !(arg.type === 'Literal' && arg.value === 0)
 }
 
 /** The TODO text for a function of `vi` or `jest`. */
@@ -544,6 +550,8 @@ const VI: Record<string, string> = {
     'Use clock.set(time), with the clock of fakeClock(). It sets the time of Date and runs no timer. Or give the time when you make the clock: fakeClock({ now: time }).',
   advanceTimersByTime: TICK_SYNC,
   advanceTimersByTimeAsync: TICK,
+  advanceTimersToNextTimer: NEXT_SYNC,
+  advanceTimersToNextTimerAsync: NEXT,
   runAllTimers: RUN_ALL_SYNC,
   runAllTimersAsync: RUN_ALL,
   runOnlyPendingTimers: RUN_PENDING_SYNC,
@@ -3684,7 +3692,13 @@ export const convertSource = (
         used.add('fakeClock')
         changes++
         return []
-      } else if (CLOCK[method] && hasClock(path) && clockArgs(method, args)) {
+      } else if (
+        CLOCK[method] &&
+        hasClock(path) &&
+        clockArgs(method, args) &&
+        // In Bun, it runs one timer, and not each one of that time.
+        !(framework === 'bun:test' && method.startsWith('advanceTimersToNext'))
+      ) {
         replace(callee.start, CLOCK[method].endsWith('(') ? node.end : callee.end, CLOCK[method].replace(/\($/, ''))
         changes++
       } else {
