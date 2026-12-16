@@ -120,6 +120,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
   }
 
   const block = (head: string, failure: Failure, id?: TestId, repeat?: Repeat, kept: string[] = []): void => {
+    const passed = head.startsWith('FLAKY')
     const lines = [head.replace(/^\S+/, paint), indent(failure.message)]
     if (repeat) lines.splice(1, 0, rate(repeat, id === undefined ? 'error' : 'failure'))
     if (failure.at) {
@@ -149,7 +150,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
     if (annotate)
       put(
         annotation(
-          warned ? 'warning' : 'error',
+          warned || passed ? 'warning' : 'error',
           failure.at,
           head,
           [failure.message, failure.diff, at && `rerun: ${ubq()} ${shellArg(`${at.file}:${at.line}`)}`]
@@ -186,12 +187,13 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
         break
       case 'test-end':
         if (event.repeat) repeats.set(event.id, event.repeat)
-        if (event.status === 'fail' && event.failure) {
-          row('FAIL', event.id, event.failure, rerunOf(event.id))
-          if (shown()) block(`FAIL ${event.id}`, event.failure, event.id, event.repeat, event.kept)
+        if (event.failure) {
+          const word = event.status === 'fail' ? 'FAIL' : 'FLAKY'
+          row(word, event.id, event.failure, rerunOf(event.id))
+          if (shown()) block(`${word} ${event.id}`, event.failure, event.id, event.repeat, event.kept)
         } else if (event.status === 'skip') skips.push(`skip ${event.id}: ${event.reason}`)
         // A failure block has all of the output.
-        if (event.status === 'fail') printed.delete(event.id)
+        if (event.status === 'fail' || event.failure) printed.delete(event.id)
         else {
           log(event.id)
           if (quiet.has(event.id)) hidden.push(event.id)
@@ -203,11 +205,12 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
         row('FAIL', event.id, event.failure, rerunOf(event.id))
         if (shown()) block(`FAIL ${event.id}`, event.failure, event.id, repeats.get(event.id))
         break
-      case 'file-error':
-        row('ERROR', event.file, event.failure, `${ubq()} ${shellArg(event.file)}`)
+      case 'file-error': {
+        const word = event.flaky ? 'FLAKY' : 'ERROR'
+        row(word, event.file, event.failure, `${ubq()} ${shellArg(event.file)}`)
         if (shown())
           block(
-            `ERROR ${event.file}`,
+            `${word} ${event.file}`,
             event.failure,
             // A file that calls process.exit says why in its output.
             // For an error that the file threw, the output is the
@@ -217,6 +220,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
           )
         if (event.failure.message.startsWith('process.exit(')) printed.delete(event.file)
         break
+      }
       case 'file-end':
         log(event.file)
         if (event.updated) write(counted`updated ${event.updated} snapshot|snapshots: ${snapshotFile(event.file)}\n`)
@@ -275,6 +279,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
             : []
         if (event.errors) parts.unshift(counted`${event.errors} error|errors`)
         if (event.skip) parts.push(`${event.skip} skipped`)
+        if (event.flaky) parts.push(`${event.flaky} flaky`)
         if (event.unselected) parts.push(`${event.unselected} not selected`)
         if (event.types) parts.push(counted`${event.types} type error|errors`)
         if (event.otherTypes) parts.push(counted`${event.otherTypes} type error|errors in other files`)

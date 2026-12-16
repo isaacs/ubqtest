@@ -92,12 +92,12 @@ writes. `RunEvent` is the set that the runner role writes.
 | `late-failure` | test process | `id`, `failure` |
 | `output` | test process, runner role | `file`, `id?`, `stream` (`stdout` or `stderr`), `text`, `print?` |
 | `coverage` | test process | `tfile` (the test file), `id?`, `files` (each: `file`, `ranges`) |
-| `file-error` | test process, runner role | `file`, `failure`, `repeat?` |
+| `file-error` | test process, runner role | `file`, `failure`, `repeat?`, `flaky?` |
 | `file-end` | test process | `file`, `unselected`, `ids?`, `updated?` |
 | `exit` | runner role | `file`, `code`, `signal` |
 | `hang` | runner role | `id`, `opened` (each: `type`, `at`) |
 | `type-error` | runner role | `code`, `message`, `at?`, `other?`, `warn?` (`true` with `"typecheck": "warn"`: the error does not change `code` of `run-end`) |
-| `run-end` | runner role | `ms`, `pass`, `fail`, `errors`, `skip`, `unselected`, `types?`, `otherTypes?`, `uncovered?`, `full?`, `ranges?`, `code` |
+| `run-end` | runner role | `ms`, `pass`, `fail`, `errors`, `skip`, `unselected`, `flaky?`, `types?`, `otherTypes?`, `uncovered?`, `full?`, `ranges?`, `code` |
 
 A `?` marks a field that can be absent.
 
@@ -172,6 +172,14 @@ not overlap. A count of 0 marks code that did not run.
     the first failure, or of the last repeat if the test did not
     fail. `repeat` has the count of the repeats and the count of
     the failures.
+17. **A run with the `retries` key has one `test-end` for each
+    test also.** The runner sends the events of a file after its
+    last retry. For a test that ran more than one time, `repeat`
+    has the counts. If one of its runs passed, the status is
+    `pass`, and `failure` and the `output` events are those of the
+    first failure. If a file had an error and a retry had none,
+    the `file-error` has `flaky: true`, and the run does not count
+    it as an error.
 
 ## Test IDs
 

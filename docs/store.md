@@ -72,7 +72,7 @@ One row for each test in each run.
 | `reason` | text | The reason of a skip, or null. |
 | `failure` | text | JSON of the failure, or null. See [Failures](#failures). |
 | `code` | text | A digest of the content of each file that the test ran. Two runs with the same digest ran the same code. Null with no coverage. |
-| `repeats`, `fails` | integer | With `--repeat`: how many times the test ran, and how many times it failed. Else null. |
+| `repeats`, `fails` | integer | For a test that ran more than one time, with `--repeat` or with the `retries` key: how many times it ran, and how many times it failed. Else null. A test with the status `pass` and a `failure` is flaky: a retry passed. |
 
 ### `selection`
 

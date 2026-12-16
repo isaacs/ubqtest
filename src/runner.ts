@@ -47,6 +47,7 @@ import { compare, runBaseline, type Baseline } from './baseline.ts'
 import { headCommit, ignoredOf } from './git.ts'
 import { hangReruns } from './hang.ts'
 import { repeater } from './repeat.ts'
+import { runWithRetries } from './retry.ts'
 import { shuffle } from './shuffle.ts'
 import { rootSlots, serveSlots } from './slots.ts'
 import { fileHash, inputs, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
@@ -1213,9 +1214,13 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   // A Workers test file cannot load in this process.
   // This process started with no `NODE_OPTIONS` of the `env` key,
   // and on Bun and Deno with none of its export conditions.
+  // `--repeat` counts each failure.
+  const retries = repeat ? 0 : (config().retries ?? 0)
   const lone =
     files.length === 1 &&
     !repeat &&
+    // A retry is a new process.
+    !retries &&
     !baselineRef &&
     !workersConfig(files[0]!.file) &&
     !nodeOptions() &&
@@ -1380,6 +1385,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   let errors = 0
   const errorFiles = new Set<string>()
   let unselected = 0
+  let flaky = 0
   /** Tests that timed out with something open. */
   const hung: string[] = []
   /** The test files of the run, and the files that their tests ran. */
@@ -1387,8 +1393,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   const send = (event: UbqEvent): void => {
     if (event.type === 'test-end') {
       status.set(event.id, event.status)
-      if (event.failure?.kind === 'timeout' && event.failure.pending) hung.push(event.id)
+      if (event.status === 'pass' && event.failure) flaky++
+      else if (event.failure?.kind === 'timeout' && event.failure.pending) hung.push(event.id)
     } else if (event.type === 'late-failure') status.set(event.id, 'fail')
+    else if (event.type === 'file-error' && event.flaky) flaky++
     else if (event.type === 'file-error') {
       errors++
       errorFiles.add(event.file)
@@ -1425,7 +1433,18 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
           }
           await slots?.take()
           started?.start(next.file)
-          await runFile(next, to, cacheDir, update, {}, limit.signal)
+          const runOnce = (what: Selected, sink: Sink): Promise<void> =>
+            runFile(what, sink, cacheDir, update, {}, limit.signal)
+          if (retries)
+            await runWithRetries(
+              next,
+              retries,
+              runOnce,
+              to,
+              event => started?.(event),
+              () => limit.signal.aborted,
+            )
+          else await runOnce(next, to)
           slots?.give()
         }
       }),
@@ -1478,6 +1497,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     errors,
     skip: count('skip'),
     unselected,
+    ...(flaky && { flaky }),
     ...(checking && { types: typeErrors.length }),
     ...(otherTypes && { otherTypes }),
     ...(uncovered && { uncovered }),

@@ -16,6 +16,7 @@ test('each key takes its correct forms', () => {
     helpers: [[], ['h/**']],
     build: [[], ['build/**']],
     timeout: [5000],
+    retries: [0, 3],
     hangRerun: [true],
     bunInspectorCoverage: [false],
     browser: [
@@ -44,7 +45,14 @@ test('each key takes its correct forms', () => {
       [{ name: 'a' }],
       [{ name: 'firefox', browser: { type: 'firefox' } }],
       [
-        { name: 'bun-1.2', include: ['t/**'], exclude: ['t/x/**'], env: { RUNTIME: 'bun' }, timeout: 10000 },
+        {
+          name: 'bun-1.2',
+          include: ['t/**'],
+          exclude: ['t/x/**'],
+          env: { RUNTIME: 'bun' },
+          timeout: 10000,
+          retries: 2,
+        },
         { name: 'node_2' },
       ],
     ],
@@ -60,6 +68,7 @@ test('a value that is not correct is an error that names the key', () => {
     helpers: [[''], 'h'],
     build: [[''], 'b'],
     timeout: [0, '5'],
+    retries: [-1, 1.5, '2'],
     hangRerun: ['yes'],
     bunInspectorCoverage: [1],
     browser: [
@@ -120,6 +129,7 @@ test('a value that is not correct is an error that names the key', () => {
       [{ name: 'a', exclude: [1] }],
       [{ name: 'a', env: { A: 1 } }],
       [{ name: 'a', timeout: 0 }],
+      [{ name: 'a', retries: -1 }],
       [{ name: 'a', browser: {} }],
       [{ name: 'a', helpers: ['h'] }],
     ],

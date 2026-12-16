@@ -371,7 +371,7 @@ and child processes stop with the test.
 | `test.skip`, `test.todo`, `skipIf` | `{ skip: 'reason' }`, or `skip('reason')` in the test | One form, and a skip always has its reason. |
 | `test.fails`, `test.failing` | `{ fails: 'reason' }` | One form, and a test that must fail always has its reason. |
 | `test.each` | a `for` loop around `test()` | A loop is plain code, and the name is a template string. |
-| `retry` | none. `ubq --repeat <n>` | A retry hides a flaky test. |
+| `retry` of a test | the `retries` key, for a project or an entry of `runs`. The default is 0 | A project can need it. A pass on a retry is a pass, and the run shows the test as flaky, so a retry does not hide it. |
 | Subtests, `t.plan`, `t.end` | `describe`. A test ends when its function ends. | Subtests share state, and one cannot run alone. |
 | `doesNotThrow` | call the function, then assert on its result | A function that throws fails the test in any case. |
 | Assertions for spies (`toHaveBeenCalledWith`) | `assert.wasCalledWith`, `assert.wasCalledTimes` | Calls are plain records in `spy.calls`. The two assertions show the calls when they fail. |

@@ -244,10 +244,14 @@ it can to the `ubq` key of `package.json`.
   configuration: `"ubq": { "env": { "MODE": "dev" } }`. The
   command writes the key from the values that are plain text,
   and prints a note for the others.
+- `test.retry` of a vitest config is the `retries` key. The
+  command writes it if it is a plain number, and prints a note if
+  not, and for the `retries` of a Playwright config. A test and a
+  group have no such option.
 - `test.projects` of a vitest config is the `runs` key: each
   project with a name becomes an entry, with its `include`,
-  `exclude`, `env`, and `testTimeout` (as `timeout`). The paths
-  are from the project root. A project that is not a plain
+  `exclude`, `env`, `testTimeout` (as `timeout`), and `retry` (as
+  `retries`). The paths are from the project root. A project that is not a plain
   object, such as a path or a computed list, gets a note: add it
   by hand. A list of files that the config computes, such as one
   that depends on the runtime version, has no form in the key:

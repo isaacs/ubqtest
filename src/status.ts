@@ -98,7 +98,7 @@ export const statusSink = (
       case 'file-error':
         // As the summary of the run: a file with no tests that could
         // not load has one error.
-        if (event.failure.kind !== 'no-tests') now.errors++
+        if (event.failure.kind !== 'no-tests' && !event.flaky) now.errors++
         break
       // The process of the file closed. After a load error, the file
       // can have no `file-end`.

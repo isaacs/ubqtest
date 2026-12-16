@@ -360,7 +360,7 @@ export interface TestRow {
   asserts: number
   reason: string | null
   failure: Failure | null
-  /** For a run with `--repeat`: how often the test ran, and how often it failed. */
+  /** For a test that ran again, for `--repeat` or for a retry: how often it ran, and how often it failed. */
   repeats: number | null
   fails: number | null
 }
@@ -523,7 +523,7 @@ export interface HistoryRow {
   failure: Failure | null
   /** Runtime and code digest. Null if the code of the run is not known. */
   code: string | null
-  /** For a run with `--repeat`: how often the test ran, and how often it failed. */
+  /** For a test that ran again, for `--repeat` or for a retry: how often it ran, and how often it failed. */
   repeats: number | null
   fails: number | null
   /** The git commit of the run. */
@@ -543,8 +543,8 @@ export const history = (db: DatabaseSync, id: string): HistoryRow[] =>
 export type Flake = { pass: number; fail: number } | { run: number; repeats: number; fails: number }
 
 /**
- * The newest evidence that a test is flaky: a run with `--repeat` in
- * which the test failed some times, or two runs in which the test
+ * The newest evidence that a test is flaky: a run with `--repeat` or
+ * with retries in which the test failed some times, or two runs in which the test
  * ran the same code on the same runtime, and passed in one and
  * failed in the other.
  */

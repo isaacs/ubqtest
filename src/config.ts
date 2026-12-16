@@ -16,6 +16,8 @@ export interface Config {
   build?: string[]
   /** The default time limit of a test, in milliseconds. */
   timeout?: number
+  /** How many times a test that failed runs again, at most. */
+  retries?: number
   /** False turns off the rerun of a test that timed out. */
   hangRerun?: boolean
   /** True adds inspector coverage on Bun, with places from a guess. */
@@ -72,6 +74,7 @@ export interface Run {
   exclude?: string[]
   env?: Record<string, string>
   timeout?: number
+  retries?: number
   browser?: BrowserConfig
 }
 
@@ -113,13 +116,24 @@ const workers = (v: unknown): boolean =>
 const textValues = (v: unknown): boolean =>
   typeof v === 'object' && !!v && !Array.isArray(v) && Object.values(v).every(value => typeof value === 'string')
 
+const retries = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0
+
 const runs = (v: unknown): boolean =>
   Array.isArray(v) &&
   v.length > 0 &&
   new Set(v.map(entry => (entry as Run | undefined)?.name)).size === v.length &&
   v.every(entry => {
     if (typeof entry !== 'object' || !entry || Array.isArray(entry)) return false
-    const { name, include, exclude, env, timeout, browser: page, ...more } = entry as Record<string, unknown>
+    const {
+      name,
+      include,
+      exclude,
+      env,
+      timeout,
+      retries: again,
+      browser: page,
+      ...more
+    } = entry as Record<string, unknown>
     return (
       typeof name === 'string' &&
       /^[\w.-]+$/.test(name) &&
@@ -127,6 +141,7 @@ const runs = (v: unknown): boolean =>
       (exclude === undefined || globs(exclude)) &&
       (env === undefined || textValues(env)) &&
       (timeout === undefined || (typeof timeout === 'number' && timeout > 0)) &&
+      (again === undefined || retries(again)) &&
       (page === undefined || browser(page)) &&
       !Object.keys(more).length
     )
@@ -158,6 +173,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'a list of glob patterns, such as ["build/**", "tools/**"]. An empty list means that each file is source of the program',
   ],
   timeout: [v => typeof v === 'number' && v > 0, 'a number of milliseconds, such as 5000'],
+  retries: [retries, 'a whole number, 0 or more, such as 2'],
   hangRerun: [v => typeof v === 'boolean', 'true or false'],
   bunInspectorCoverage: [v => typeof v === 'boolean', 'true or false'],
   browser: [
@@ -192,7 +208,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   ],
   runs: [
     runs,
-    'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", "timeout", and "browser" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]',
+    'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", "timeout", "retries", and "browser" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]',
   ],
 }
 

@@ -169,7 +169,7 @@ export const since = (db: DatabaseSync, run: number, id: string): Since | undefi
  * last run of the test.
  */
 export const withSince = (db: DatabaseSync, run: number, event: UbqEvent): UbqEvent => {
-  if (event.type !== 'test-end' || !event.failure) return event
+  if (event.type !== 'test-end' || event.status !== 'fail' || !event.failure) return event
   try {
     const s = since(db, run, event.id)
     return s ? { ...event, failure: { ...event.failure, since: s } } : event

@@ -145,15 +145,19 @@ export interface TestEnd {
   ms: number
   /** Count of assertions that ran. */
   asserts: number
-  /** For `fail`. */
+  /**
+   * For `fail`. Also for the `pass` of a flaky test: it failed, and
+   * a retry of the `retries` key passed. Then this is its first
+   * failure.
+   */
   failure?: Failure
   /** For `skip`: the reason from the test options. */
   reason?: string
   /** `testdir` folders that stay because the test failed. */
   kept?: string[]
   /**
-   * For `ubq --repeat`: how often the test ran and how often it
-   * failed. The other fields are from the first failure, or from the
+   * For `ubq --repeat`, and for a test that ran again for the
+   * `retries` key: how often the test ran and how often it failed. The other fields are from the first failure, or from the
    * last time if the test did not fail.
    */
   repeat?: Repeat
@@ -207,8 +211,10 @@ export interface FileError {
   type: 'file-error'
   file: string
   failure: Failure
-  /** For `ubq --repeat`: in how many of the repeats the file had an error. */
+  /** For `ubq --repeat` and for the `retries` key: in how many of its runs the file had an error. */
   repeat?: Repeat
+  /** True if a retry of the file had no error. The run does not count the error. */
+  flaky?: true
 }
 
 /** Last event from a test process. */
@@ -273,6 +279,8 @@ export interface RunEnd {
   errors: number
   skip: number
   unselected: number
+  /** Count of the tests and files that failed, and passed on a retry. Absent if 0. */
+  flaky?: number
   /** Count of `type-error` events. Absent if the run had no type check. */
   types?: number
   /**

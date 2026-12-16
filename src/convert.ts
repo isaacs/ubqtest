@@ -379,7 +379,7 @@ const TODO = {
   step: 'ubq has no steps. Put the code of the step in the test, with the name of the step in a comment. The command does that for a step that is a statement and has no return.',
   use: 'ubq has no test.use. browser(options) takes the options of a context, such as viewport and locale: const page = await browser({ locale: \'fr-FR\' }). The address of the pages is "browser": { "url": ... } in the ubq configuration.',
   configure:
-    'ubq has no test.describe.configure. The tests of a file run one at a time, in their order. A time limit and a skip are options of describe(): describe(name, { timeout: ms }, fn). ubq has no retries.',
+    'ubq has no test.describe.configure. The tests of a file run one at a time, in their order. A time limit and a skip are options of describe(): describe(name, { timeout: ms }, fn). For retries: "retries" in "ubq" in package.json, for each test of the project.',
   skipIn:
     "This call skips the test while it runs. Use the option of test(): test(name, { skip: condition && 'the reason' }, fn).",
   failIn:
@@ -555,6 +555,7 @@ const VI: Record<string, string> = {
   runAllTimersAsync: RUN_ALL,
   runOnlyPendingTimers: RUN_PENDING_SYNC,
   runOnlyPendingTimersAsync: RUN_PENDING,
+  retryTimes: 'Delete this call. For retries: "retries" in "ubq" in package.json, for each test of the project.',
   useRealTimers:
     'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails.',
   stubGlobal: "Use stub(globalThis, 'name', value). It puts the old value back when the test ends.",
@@ -6298,10 +6299,12 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       : domFiles.length
         ? { package: domPackage ?? 'jsdom', include: domFiles.sort() }
         : {},
+    retries: defined?.retries,
     runs: defined?.runs ?? [],
   }
-  for (const key of ['define', 'env', 'dom', 'runs'] as const) {
-    if (config()[key] || !Object.keys(keys[key]).length) continue
+  for (const key of ['define', 'env', 'dom', 'retries', 'runs'] as const) {
+    const value = keys[key]
+    if (config()[key] !== undefined || !(typeof value === 'object' ? Object.keys(value).length : value)) continue
     const pkgPath = join(root, 'package.json')
     let wrote = false
     if (!dry)

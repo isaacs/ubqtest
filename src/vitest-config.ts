@@ -236,6 +236,13 @@ export const globalsTool = (folder: string, root: string): GlobalsTool[] => {
   }
 }
 
+/** True for a count of retries. */
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
+
+/** The note for a count of retries that is not a plain number. */
+const retryNote = (file: string): string =>
+  `${file} has a count of retries that is not a plain number. A test that fails runs again with "retries" in "ubq" in package.json, such as "retries": 2. It can be in an entry of "runs", for a run in CI only.`
+
 /**
  * The `define` values of the vitest and vite configs of the project
  * (in the folder of configFolder), as JSON values for the `define` key of the ubq
@@ -255,6 +262,8 @@ export const viteDefine = (
       notes: string[]
       /** `test.environment`, if it is a DOM. */
       environment?: 'jsdom' | 'happy-dom'
+      /** `test.retry`, for the `retries` key. */
+      retries?: number
       /** The entries of the `runs` key, from `test.projects`. */
       runs?: Run[]
     }
@@ -264,6 +273,7 @@ export const viteDefine = (
   const runs: Run[] = []
   const notes: string[] = []
   let environment: 'jsdom' | 'happy-dom' | undefined
+  let retries: number | undefined
   let found = false
   const dir = configFolder(root)
   for (const name of CONFIGS) {
@@ -326,6 +336,8 @@ export const viteDefine = (
           if (given !== undefined && (typeof given !== 'object' || !given || Array.isArray(given))) throw new NotPlain()
           const timeout = value('testTimeout')
           if (timeout !== undefined && typeof timeout !== 'number') throw new NotPlain()
+          const again = value('retry')
+          if (again !== undefined && !isCount(again)) throw new NotPlain()
           runs.push({
             name,
             ...(include && { include }),
@@ -334,10 +346,11 @@ export const viteDefine = (
               env: Object.fromEntries(Object.entries(given).map(([key, v]) => [key, String(v)])),
             }),
             ...(timeout !== undefined && { timeout }),
+            ...(again !== undefined && { retries: again }),
           })
         } catch {
           notes.push(
-            `a project of test.projects in ${file} is not a plain object with a name, or it has a value that is not plain. Add it to "runs" in "ubq" in package.json by hand: { "name": ..., "include": [...], "exclude": [...], "env": {...}, "timeout": ... }.`,
+            `a project of test.projects in ${file} is not a plain object with a name, or it has a value that is not plain. Add it to "runs" in "ubq" in package.json by hand: { "name": ..., "include": [...], "exclude": [...], "env": {...}, "timeout": ..., "retries": ... }.`,
           )
         }
       }
@@ -380,6 +393,15 @@ export const viteDefine = (
       if (kind?.type === 'Literal' && (kind.value === 'jsdom' || kind.value === 'happy-dom')) environment = kind.value
       const timeout = !project && node.type === 'ObjectExpression' ? get(node, 'testTimeout') : undefined
       if (timeout?.type === 'Literal' && typeof timeout.value === 'number') limit = timeout.value
+      const again = project ? undefined : get(get(node, 'test'), 'retry')
+      if (again)
+        try {
+          const count = plain(again)
+          if (!isCount(count)) throw new NotPlain()
+          if (count) retries = count
+        } catch {
+          notes.push(retryNote(file))
+        }
       const values = node.type === 'ObjectExpression' ? get(node, 'define') : undefined
       if (values?.type === 'ObjectExpression') {
         found = true
@@ -475,8 +497,15 @@ export const viteDefine = (
         `${file} spreads a config from a different file. If that config has define, add its values to "ubq.define" in package.json, such as { "__DEBUG_BUILD__": true }.`,
       )
   }
-  return found || notes.length || Object.keys(env).length || environment || runs.length
-    ? { define, env, notes, ...(environment && { environment }), ...(runs.length && { runs }) }
+  return found || notes.length || Object.keys(env).length || environment || retries || runs.length
+    ? {
+        define,
+        env,
+        notes,
+        ...(retries && { retries }),
+        ...(environment && { environment }),
+        ...(runs.length && { runs }),
+      }
     : undefined
 }
 
@@ -531,6 +560,8 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
     let server: string | undefined
     /** True if the config runs the test files one at a time. */
     let serial = false
+    /** The count of retries, or the note for one that is not a plain number. */
+    let retries: number | string | undefined
     const walk = (node: Node): void => {
       browser.url ??= text(get(node, 'baseURL'))
       // One server, or a list of servers.
@@ -540,6 +571,8 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
       const commands = list.map(one => text(get(one, 'command'))).filter(one => one !== undefined)
       if (commands.length) browser.command ??= commands.length === 1 ? commands[0] : commands
       serial ||= get(node, 'workers')?.value === 1
+      const again = get(node, 'retries')
+      if (again) retries = again.type === 'Literal' && isCount(again.value) ? again.value : retryNote(file)
       for (const child of children(node)) walk(child)
     }
     walk(program)
@@ -549,6 +582,12 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
         ? `ubq does not read ${file}. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": ${JSON.stringify(browser)}`
         : `ubq does not read ${file}. If the tests load pages from a server, add its address to "ubq" in package.json: "browser": { "url": "http://localhost:3000", "command": "npm run dev" }`,
     )
+    if (retries)
+      notes.push(
+        typeof retries === 'string'
+          ? retries
+          : `${file} has retries: ${retries}. To run a test that fails again, add to "ubq" in package.json: "retries": ${retries}`,
+      )
     if (serial)
       notes.push(
         `${file} has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false`,

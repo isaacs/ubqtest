@@ -108,7 +108,8 @@ export const junit = (db: DatabaseSync, run: number): string => {
         line: t.line,
         time: seconds(t.ms),
       })}`
-      const f = t.failure ? (JSON.parse(t.failure) as Failure) : undefined
+      // A flaky test passed, and has the failure before its retry.
+      const f = t.status === 'fail' && t.failure ? (JSON.parse(t.failure) as Failure) : undefined
       const body =
         (f
           ? `<failure${attrs({ message: f.message, type: f.kind })}>${text(details(f))}</failure>`

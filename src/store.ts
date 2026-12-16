@@ -71,9 +71,11 @@ export const runEnv = (env: Record<string, string | undefined>): Record<string, 
 // of a test with the same digest ran the same code. It is null if
 // the run has no coverage for the test.
 //
-// `test.repeats` and `test.fails` are for a run with `--repeat`: how
-// often the test ran in the run, and how often it failed. The other
-// columns are from the first failure.
+// `test.repeats` and `test.fails` are for a test that ran again, for
+// `--repeat` or for the `retries` key: how often the test ran in the
+// run, and how often it failed. The other columns are from the first
+// failure. After a retry that passed, only `failure` and the output
+// are from it.
 const SCHEMA = `
 create table run (
   id integer primary key,
@@ -529,7 +531,7 @@ export const openStore = (): Store => {
             break
           }
           case 'file-error':
-            addError.run(run, event.file, json(event.failure))
+            if (!event.flaky) addError.run(run, event.file, json(event.failure))
             break
           case 'type-error':
             addTypeError.run(run, JSON.stringify(event))

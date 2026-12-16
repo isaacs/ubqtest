@@ -233,15 +233,40 @@ test('the notes for a config of Playwright Test: the address of the pages, and o
   // More than one server, and one worker.
   writeFileSync(
     join(dir, 'playwright.config.ts'),
-    "export default { workers: 1, use: { baseURL: 'http://localhost:2' }, webServer: [{ command: 'node proxy.js', port: 3 }, { command: 'npm start', url: 'http://localhost:2' }] }",
+    "export default { workers: 1, retries: 3, use: { baseURL: 'http://localhost:2' }, webServer: [{ command: 'node proxy.js', port: 3 }, { command: 'npm start', url: 'http://localhost:2' }] }",
   )
   assert.deepEqual(playwrightNotes(dir, parse, children), [
     'ubq does not read playwright.config.ts. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": {"url":"http://localhost:2","command":["node proxy.js","npm start"]}',
+    'playwright.config.ts has retries: 3. To run a test that fails again, add to "ubq" in package.json: "retries": 3',
     'playwright.config.ts has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false',
   ])
+  // The count of retries depends on the environment, or is 0.
+  writeFileSync(join(dir, 'playwright.config.ts'), 'export default { retries: process.env.CI ? 2 : 0 }')
+  assert.match(playwrightNotes(dir, parse, children)[1]!, /^playwright\.config\.ts has a count of retries that is not/)
+  writeFileSync(join(dir, 'playwright.config.ts'), 'export default { retries: 0 }')
+  assert.equal(playwrightNotes(dir, parse, children).length, 1)
   // A file that is not code.
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default {')
   assert.deepEqual(playwrightNotes(dir, parse, children), [])
+})
+
+test('the retries of a vitest config', () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ubq-vite-')))
+  cleanup(() => rmSync(dir, { recursive: true, force: true }))
+  const of = (retry: string) => {
+    writeFileSync(join(dir, 'vitest.config.ts'), `export default { test: { retry: ${retry} } }`)
+    return viteDefine(dir, parse, children)
+  }
+  assert.equal(of('3')?.retries, 3)
+  assert.equal(of('0'), undefined)
+  for (const retry of ['process.env.CI ? 2 : 0', "'2'"])
+    assert.deepEqual(of(retry), {
+      define: {},
+      env: {},
+      notes: [
+        'vitest.config.ts has a count of retries that is not a plain number. A test that fails runs again with "retries" in "ubq" in package.json, such as "retries": 2. It can be in an entry of "runs", for a run in CI only.',
+      ],
+    })
 })
 
 test('the env of a vitest config, and a note for its aliases', () => {

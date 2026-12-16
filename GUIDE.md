@@ -140,6 +140,14 @@ environment, the time, or the order of the tests.
 code changed and the version of ubq changed since that run, the
 line names the two versions.
 
+With the `retries` key (`"ubq": { "retries": 2 }`), a test that
+fails runs again, that many times at most. If it then passes, it is
+a pass, and the run prints its first failure in a `FLAKY` block.
+The last line counts them: `pass: 41 tests, 1 flaky`. The default
+is 0: a test passes the first time, or the run fails. Do not add
+the key to make a failure go away: find the cause. `ubq history
+'<test id>'` has the runs in which the test was flaky.
+
 A run prints 20 failure blocks at most, and 20 type error blocks at
 most. Then one line gives the count of the others: `and 3 more
 failures.` The command of the summary line prints all of them. In CI
@@ -529,7 +537,7 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 | `test.skip`, `test.todo`, `skipIf` | `test(name, { skip: 'reason' }, fn)` |
 | `test.fails`, `test.failing` | `test(name, { fails: 'reason' }, fn)` |
 | `test.each` | a `for` loop around `test()` |
-| `retry` | none. `ubq --repeat <n>` counts the failures of a flaky test. |
+| `retry` | the `retries` key, for each test of the project or of an entry of `runs`. `ubq --repeat <n>` counts the failures of a flaky test. |
 | `vi.mock`, `jest.mock` | `mockImport` |
 | `vi.fn`, `jest.fn` | `spy` |
 | `vi.useFakeTimers` | `fakeClock` |

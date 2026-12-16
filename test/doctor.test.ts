@@ -53,10 +53,10 @@ test('doctor states the fix for each problem of the setup', () => {
   )
   rmSync(join(p.dir, 'helper.test.ts'))
 
-  p.configure({ include: ['*.ts'], retries: 2 })
+  p.configure({ include: ['*.ts'], retry: 2 })
   assert.equal(
     doctor().lines[1],
-    'FIX  unknown key "retries" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
+    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
   )
 
   p.configure({ include: ['*.ts'] })

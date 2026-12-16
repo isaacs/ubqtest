@@ -28,6 +28,12 @@
   option for a test that needs it. A delay that is text is its
   number, as in Node.
 
+- The `retries` key: a test that fails runs again, in a new
+  process. If it then passes, the run passes, and shows the test as
+  flaky. The default is 0. An entry of `runs` can have its own.
+  `ubq convert` writes the key from `retry` of a vitest config. See
+  `retries` in docs/config.md.
+
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its
