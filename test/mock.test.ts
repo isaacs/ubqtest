@@ -412,6 +412,8 @@ test('an empty mock of a CommonJS module whose export is a Set or a function', {
   for (const [file, source] of Object.entries({
     'src/set.cjs': 'module.exports = new Set([4])\n',
     'src/fn.cjs': 'module.exports = () => 5\n',
+    'src/two.cjs': 'exports.a = 1\nexports.b = 2\n',
+    'src/sum.cjs': "const two = require('./two.cjs')\nexports.sum = () => two.a + two.b\n",
     'src/uses.cjs':
       "const set = require('./set.cjs')\nconst fn = require('./fn.cjs')\nconst posix = require('node:path/posix')\nexports.all = () => [...set, fn(), posix.sep]\n",
     'src/uses.mjs': "import set from './set.cjs'\nimport fn from './fn.cjs'\nexport const all = () => [...set, fn()]\n",
@@ -424,6 +426,10 @@ test('require', async () => {
   ])
   assert.deepEqual(all(), [4, 5, '/'])
 })
+test('require of a partial mock', async () => {
+  const { sum } = await mockImport(() => import('./src/sum.cjs'), [[() => import('./src/two.cjs'), { a: 5 }]])
+  assert.equal(sum(), 7)
+})
 test('import', async () => {
   const { all } = await mockImport(() => import('./src/uses.mjs'), mocks)
   assert.deepEqual(all(), [4, 5])
@@ -432,5 +438,5 @@ test('import', async () => {
   }))
     writeFileSync(join(p.dir, file), source)
   const r = p.ubq('cjs.test.ts')
-  assert.equal(r.out, 'pass: 2 tests (run 1)\n', r.out)
+  assert.equal(r.out, 'pass: 3 tests (run 1)\n', r.out)
 })

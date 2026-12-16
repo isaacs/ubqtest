@@ -1289,7 +1289,6 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     const listeners = process.listenerCount('uncaughtException')
     const loaded = () => process.listenerCount('uncaughtException') > listeners
     const early = ((code?: number) => {
-      if (loaded()) return exit.call(process, code)
       throw new Error(`the file called process.exit(${code ?? ''})`)
     }) as typeof process.exit
     process.exit = early
