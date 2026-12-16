@@ -142,13 +142,13 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   const handles = new WeakSet<object>()
 
   // As in Node: a time below 1 ms, above the largest time, or not a
-  // finite number, is 1 ms.
-  const time = (ms: unknown): number =>
-    Number.isFinite(ms) && (ms as number) >= 1 && (ms as number) <= 2 ** 31 - 1 ? (ms as number) : 1
+  // number, is 1 ms. A time that is text, from code with no types, is
+  // its number.
+  const time = (ms?: number): number => (+ms! >= 1 && +ms! <= 2 ** 31 - 1 ? +ms! : 1)
   /** The count of calls that move the clock now. */
   let moving = 0
   /** The time of a `setTimeout`. */
-  const timeout = (ms: unknown): number => (options.runZeroSync && !moving && !((ms as number) >= 1) ? 0 : time(ms))
+  const timeout = (ms?: number): number => (options.runZeroSync && !moving && !(+ms! >= 1) ? 0 : time(ms))
   let restored = false
   const add = (fn: unknown, delay: number, args: unknown[], every?: number): Any => {
     if (typeof fn !== 'function') throw new TypeError('The "callback" argument must be of type function')
@@ -190,8 +190,8 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     }
 
   const fakes = {
-    setTimeout: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, timeout(ms), args),
-    setInterval: (fn: unknown, ms?: unknown, ...args: unknown[]) => add(fn, time(ms), args, time(ms)),
+    setTimeout: (fn: unknown, ms?: number, ...args: unknown[]) => add(fn, timeout(ms), args),
+    setInterval: (fn: unknown, ms?: number, ...args: unknown[]) => add(fn, time(ms), args, time(ms)),
     setImmediate: (fn: unknown, ...args: unknown[]) => add(fn, 0, args),
     clearTimeout: clear(realClearTimeout),
     clearInterval: clear(realClearInterval),

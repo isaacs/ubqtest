@@ -527,16 +527,15 @@ const CLOCK: Record<string, string> = {
   getTimerCount: 'clock.timers(',
 }
 /**
- * True if the clock function takes the arguments as they are. A
- * time of 0 runs a timer of 0 ms in vitest and not with the clock,
- * and the clock takes no text for a date.
+ * True if the clock function takes the arguments as they are. The
+ * clock takes no text for a date.
  */
 const clockArgs = (method: string, args: Node[]): boolean => {
   const [arg] = args
   if (!arg || args.length > 1) return !arg && !/^(advanceTimersBy|setSystem)/.test(method)
   if (method === 'setSystemTime')
     return arg.type !== 'TemplateLiteral' && !(arg.type === 'Literal' && typeof arg.value === 'string')
-  return method.startsWith('advanceTimersBy') && !(arg.type === 'Literal' && arg.value === 0)
+  return method.startsWith('advanceTimersBy')
 }
 
 /** The TODO text for a function of `vi` or `jest`. */
@@ -3688,7 +3687,11 @@ export const convertSource = (
         // ubq does this when each test ends.
         return []
       } else if (clockCalls.has(node)) {
-        replace(node.start, node.end, `${clockCalls.get(node) ? '' : 'const '}clock = fakeClock()`)
+        replace(
+          node.start,
+          node.end,
+          `${clockCalls.get(node) ? '' : 'const '}clock = fakeClock(${zeroClocks.has(node) ? '{ runZeroSync: true }' : ''})`,
+        )
         used.add('fakeClock')
         changes++
         return []
@@ -4671,7 +4674,7 @@ export const convertSource = (
   }
   // --- The clocks of the file ---
   /** A block where the name `clock` is the clock of fakeClock(), after the position `from`. */
-  const clockScopes: { block: Node; from: number }[] = []
+  const clockScopes: { block: Node; from: number; call: Node }[] = []
   /** Each `vi.useFakeTimers()` call that becomes fakeClock(): true if a hook makes the clock. */
   const clockCalls = new Map<Node, boolean>()
   /**
@@ -4703,7 +4706,7 @@ export const convertSource = (
       // The statement of the hook, and the block that it is in.
       const [scope, hook] = path.slice(-7)
       if (role === 'test') {
-        clockScopes.push({ block, from: statement.end })
+        clockScopes.push({ block, from: statement.end, call: node })
         clockCalls.set(node, false)
       } else if (
         role === 'hook' &&
@@ -4711,7 +4714,7 @@ export const convertSource = (
         hook?.type === 'ExpressionStatement' &&
         (scope?.type === 'BlockStatement' || scope?.type === 'Program')
       ) {
-        clockScopes.push({ block: scope, from: hook.start })
+        clockScopes.push({ block: scope, from: hook.start, call: node })
         clockCalls.set(node, true)
         const type = /\.[cm]?tsx?$/.test(file) ? ': FakeClock' : ''
         const indent = /[ \t]*$/.exec(source.slice(0, hook.start))![0]
@@ -4733,6 +4736,29 @@ export const convertSource = (
     const around = clockScopes.filter(({ block }) => path.includes(block))
     return around.length > 0 && around.every(({ from }) => path.at(-1)!.start >= from)
   }
+  /**
+   * The `vi.useFakeTimers()` calls whose clock runs a timer of 0 ms at
+   * the current time, as the old tool does: a test moves that clock
+   * by 0, or starts a timer of 0 ms on it.
+   */
+  const zeroClocks = new Set<Node>()
+  const planZero = (node: Node, path: Node[]): void => {
+    path = [...path, node]
+    if (node.type === 'CallExpression' && hasClock(path)) {
+      const callee = node.callee as Node
+      const [first, second] = node.arguments as Node[]
+      const isZero = (n: Node | undefined): boolean => n?.type === 'Literal' && n.value === 0
+      const moves =
+        callee.type === 'MemberExpression' &&
+        roleOf(callee.object as Node) === 'vi' &&
+        /^advanceTimersByTime(Async)?$/.test(nameOf(callee.property as Node) ?? '') &&
+        isZero(first)
+      const starts = nameOf(callee) === 'setTimeout' && !!first && (!second || isZero(second))
+      if (moves || starts) for (const { block, call } of clockScopes) if (path.includes(block)) zeroClocks.add(call)
+    }
+    for (const child of children(node)) planZero(child, path)
+  }
+  if (clockScopes.length) planZero(program, [])
 
   // --- The module mocks of the file ---
   /**

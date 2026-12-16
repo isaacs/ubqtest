@@ -40,6 +40,16 @@ test('tick runs the timers that are due, in the order of their times', async () 
   assert.deepEqual([log.at(-1), clock.now, clock.timers], ['c', 1030, 0])
 })
 
+test('a time that is text is its number, as in Node', async () => {
+  const clock = fakeClock({ now: 0 })
+  const log: string[] = []
+  setTimeout(() => log.push(`timeout ${clock.now}`), '5' as unknown as number)
+  const every = setInterval(() => log.push(`interval ${clock.now}`), '4' as unknown as number)
+  await clock.tick(8)
+  clearInterval(every)
+  assert.deepEqual(log, ['interval 4', 'timeout 5', 'interval 8'])
+})
+
 test('runPending moves the clock to the last timer that waits', async () => {
   const clock = fakeClock({ now: 0 })
   const log: string[] = []
@@ -190,7 +200,7 @@ test('an interval runs one time for each period, and a timer can start a timer',
   assert.equal(clock.timers, 0)
   // An interval with no time, or with a time that is not a finite
   // number, runs each 1 ms, as in Node.
-  for (const ms of [undefined, NaN, Infinity, -Infinity, '5', null]) {
+  for (const ms of [undefined, NaN, Infinity, -Infinity, 'text', null]) {
     const fast = spy()
     const every = setInterval(fast, ms as number)
     await clock.tick(0)
@@ -319,14 +329,14 @@ test('a timer of the fake clock has the methods of a Node timer', async () => {
 test('a time below 1 ms, or not a finite number, is 1 ms, as in Node', async () => {
   const clock = fakeClock()
   const log: string[] = []
-  for (const ms of [undefined, 0, -5, 0.5, NaN, Infinity, 2 ** 31, '5', null])
+  for (const ms of [undefined, 0, -5, 0.5, NaN, Infinity, 2 ** 31, 'text', null])
     setTimeout(() => log.push(String(ms)), ms as number)
   // setImmediate does not wait for the clock.
   setImmediate(() => log.push('immediate'))
   await clock.tick(0)
   assert.deepEqual(log, ['immediate'])
   await clock.tick(1)
-  assert.deepEqual(log, ['immediate', 'undefined', '0', '-5', '0.5', 'NaN', 'Infinity', '2147483648', '5', 'null'])
+  assert.deepEqual(log, ['immediate', 'undefined', '0', '-5', '0.5', 'NaN', 'Infinity', '2147483648', 'text', 'null'])
   // An interval of 0 waits 1 ms, then each 1 ms.
   const fast = spy()
   const every = setInterval(fast, 0)

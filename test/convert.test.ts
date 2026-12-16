@@ -4449,7 +4449,7 @@ it('no clock', () => {
       "describe('each', () => {",
       '  let clock: FakeClock',
       '  beforeEach(() => {',
-      '    clock = fakeClock()',
+      '    clock = fakeClock({ runZeroSync: true })',
       '  })',
       '  afterEach(() => {',
       '    clock.restore()',
@@ -4465,7 +4465,7 @@ it('no clock', () => {
       '    assert.equal(1, 1)',
       '  })',
       "  test('not the same work', () => {",
-      '    vi.advanceTimersByTime(0)',
+      '    clock.tickSync(0)',
       "    vi.setSystemTime('2020-01-01')",
       '    clock.runPendingSync()',
       '    assert.equal(1, 1)',
@@ -4495,7 +4495,52 @@ it('no clock', () => {
       '})',
     ],
   )
-  assert.equal(r?.todos.length, 5)
+  assert.equal(r?.todos.length, 4)
+  // A timer of 0 ms in the test: only the clock of that test gets the option.
+  const clocks = convert(`import { expect, it, vi } from 'vitest'
+it('a', () => {
+  vi.useFakeTimers()
+  setTimeout(f)
+  vi.advanceTimersToNextTimer()
+  expect(Date.now()).toBe(start)
+})
+it('b', () => {
+  vi.useFakeTimers()
+  setTimeout(f, 0)
+  vi.runAllTimers()
+  expect(1).toBe(1)
+})
+it('c', async () => {
+  vi.useFakeTimers()
+  setTimeout(f, 10)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(1).toBe(1)
+})
+it('d', () => {
+  vi.useFakeTimers()
+  setTimeout(f, 10)
+  vi.advanceTimersByTime(10)
+  expect(1).toBe(1)
+})
+it('e', async () => {
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(1).toBe(1)
+})
+`)
+  assert.deepEqual(clocks?.todos, [])
+  assert.deepEqual(
+    clocks?.code.filter(line => line.includes('clock')),
+    [
+      '  const clock = fakeClock({ runZeroSync: true })',
+      '  clock.nextSync()',
+      '  const clock = fakeClock({ runZeroSync: true })',
+      '  clock.runAllSync()',
+      '  const clock = fakeClock({ runZeroSync: true })',
+      '  await clock.tick(0)',
+      '  const clock = fakeClock()',
+      '  clock.tickSync(10)',
+    ],
+  )
   // A file with the name clock, and a file with no types.
   const own = convert(`import { expect, it, vi } from 'vitest'
 const clock = 1

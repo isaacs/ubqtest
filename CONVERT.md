@@ -1220,11 +1220,10 @@ Things to check by hand:
   before the hook, and the hook assigns the clock. A clock of a
   `beforeAll` hook lasts for the tests of its group. A TODO stays
   for each other place, for a file that has the name `clock`, and
-  for a call that does not do the same work: a time of 0, text
-  as the time of `vi.setSystemTime`, `advanceTimersToNextTimer`
-  with a count of steps (call `clock.next()` one time for each
-  step), and `advanceTimersToNextTimer` of Bun, which runs one
-  timer. `clock.next()` runs each timer that is due at the time of
+  for a call that does not do the same work: text as the time of
+  `vi.setSystemTime`, `advanceTimersToNextTimer` with a count of
+  steps (call `clock.next()` one time for each step), and
+  `advanceTimersToNextTimer` of Bun, which runs one timer. `clock.next()` runs each timer that is due at the time of
   the next one, as vitest and jest do, and returns their count.
 
   `vi.useRealTimers()` becomes `clock.restore()` at each place
@@ -1241,9 +1240,11 @@ Things to check by hand:
   jest, make the clock with `fakeClock({ runZeroSync: true })`: a
   `setTimeout(fn, 0)` is then due at the current time, and code
   that reads `Date.now()` in it gets the time that the old test
-  expects. Or use `clock.runPendingSync()`, which runs each timer
-  that waits, or a tick of 1. A `setInterval` of 0 is 1 ms with
-  each clock.
+  expects. The command writes this option if a test moves the clock
+  by 0, or starts a `setTimeout` of 0 ms on it. It does not see the
+  timers of the code under test: if a time in a converted test is 1
+  ms late, add the option. A `setInterval` of 0 is 1 ms with each
+  clock.
 
   `clock.tickSync` and `clock.runAllSync` run no promise callback,
   as the sync functions of vitest. If a timer of the test starts

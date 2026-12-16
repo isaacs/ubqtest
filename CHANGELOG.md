@@ -24,7 +24,9 @@
   timer and return the count of timers that ran. `ubq convert`
   writes them for `advanceTimersToNextTimer`. `fakeClock({
   runZeroSync: true })` runs a `setTimeout` of 0 ms at the current
-  time, as vitest, jest, and sinon do.
+  time, as vitest, jest, and sinon do. `ubq convert` writes this
+  option for a test that needs it. A delay that is text is its
+  number, as in Node.
 
 ## 1.9
 
