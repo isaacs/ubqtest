@@ -303,10 +303,11 @@ const main = async (args: string[]): Promise<number> => {
       )
     }
     const install = [cli, 'install', ...installArgs()]
-    return (
-      spawnSync(process.execPath, process.versions.deno ? ['run', '-A', ...install] : install, { stdio: 'inherit' })
-        .status ?? 1
-    )
+    // ubq: not measured: the test of this command runs it on Node
+    if (process.versions.deno) install.unshift('run', '-A')
+    const { status } = spawnSync(process.execPath, install, { stdio: 'inherit' })
+    // ubq: not measured: the status is null only after a signal
+    return status ?? 1
   }
   if (command === 'server') return (await import('./server.ts')).serverCommand(rest, out)
   if (command === 'merge') return (await import('./merge.ts')).mergeCommand(rest, out)

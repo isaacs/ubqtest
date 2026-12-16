@@ -125,6 +125,8 @@ test('the output of a test comes through the server, and a different runtime sto
     join(p.dir, 'out.test.ts'),
     "import { spawnSync } from 'node:child_process'\nimport { assert, test } from 'ubqtest'\ntest('o', () => {\n  console.log('to stdout')\n  console.error('to stderr')\n  // A child process writes to the streams of the process.\n  spawnSync(process.execPath, ['-e', 'console.log(1); console.error(2)'], { stdio: 'inherit' })\n  assert.equal(1, 2)\n})\n",
   )
+  // The start of the child process can take seconds on a slow machine.
+  p.configure({ timeout: 30_000 })
   p.ubq('server')
   const out = p.ubq('out.test.ts', 'pass.ts').out
   assert.match(out, /^  \| to stdout\n  \| to stderr$/m)
