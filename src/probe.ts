@@ -114,3 +114,6 @@ export const STOPPED = 'ubq stopped the process. The tests after the stuck test 
  * paused main thread, with the events of the stuck test as JSON.
  */
 export const STUCK = 'ubqtest.stuck'
+
+/** The key of the function that the library calls when it loads, in a run of one file. */
+export const LOADED = 'ubqtest.loaded'

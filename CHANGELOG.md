@@ -34,6 +34,12 @@
   `ubq convert` writes the key from `retry` of a vitest config. See
   `retries` in docs/config.md.
 
+- An empty mock of `mockImport` works for a module whose export is a
+  `Set`, a `Map`, a `Date`, or an object with private fields.
+
+- A `spyOn(process, 'exit')` at the top level of a test file stays
+  until the file ends, also in a run of one file.
+
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its

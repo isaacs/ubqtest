@@ -13,7 +13,7 @@ import { type CleanupFn, fileCleanups, fileState } from './fixtures.ts'
 import { EVENT_VERSION, type Failure, type Location, type UbqEvent } from './events.ts'
 import { trackOpened } from './hang.ts'
 import { type Hint, hint } from './hint.ts'
-import { STUCK } from './probe.ts'
+import { LOADED, STUCK } from './probe.ts'
 import { rel } from './project.ts'
 import { saveSnapshots } from './snapshot.ts'
 import { userFrames } from './stack.ts'
@@ -967,6 +967,7 @@ const stray = (error: unknown): void => {
 }
 process.on('uncaughtException', stray)
 process.on('unhandledRejection', stray)
+;(globalThis as { [key: symbol]: (() => void) | undefined })[Symbol.for(LOADED)]?.()
 
 // The code under test called `process.exit`. Without this, the
 // process would end with no summary, and code 0 would look like a

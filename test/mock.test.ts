@@ -293,6 +293,16 @@ export const run = (): string[] => [d.a(), d.b(), all.a(), all.b()]
   'src/both.ts':
     "import { next } from './own.ts'\nimport { a } from './dep'\nexport const both = (): unknown[] => [next(), a()]\n",
   'src/object.ts': "import s from './state.ts'\nexport const next = (): number => s.bump()\n",
+  'src/set.ts': 'export default new Set([1, 2])\n',
+  'src/map.ts': 'export const named = new Set([3])\nexport default new Map([[1, 2]])\n',
+  'src/date.ts': 'export default new Date(0)\n',
+  'src/private.ts': 'class A {\n  #x = 1\n  x(): number {\n    return this.#x\n  }\n}\nexport default new A()\n',
+  'src/state-uses.ts': `import set from './set.ts'
+import map, { named } from './map.ts'
+import date from './date.ts'
+import a from './private.ts'
+export const all = (): unknown[] => [[...set], [...map], [...named], date.getTime(), a.x()]
+`,
   'partial.test.ts': `import { assert, mockImport, spy, spyOn, stub, test } from 'ubqtest'
 import * as state from './src/state.ts'
 
@@ -348,6 +358,21 @@ test('an empty mock gives a new instance of a module', async () => {
   assert.notEqual(own, await import('./src/own.ts'))
 })
 
+test('an empty mock of a module whose export has internal state', async () => {
+  const { all } = await mockImport(() => import('./src/state-uses.ts'), [
+    [() => import('./src/set.ts'), {}],
+    [() => import('./src/map.ts'), {}],
+    [() => import('./src/date.ts'), {}],
+    [() => import('./src/private.ts'), {}],
+  ])
+  assert.deepEqual(all(), [[1, 2], [[1, 2]], [3], 0, 1])
+  // A mock of a named export does not change the default export.
+  const other = await mockImport(() => import('./src/state-uses.ts'), [
+    [() => import('./src/map.ts'), { named: new Set([5]) }],
+  ])
+  assert.deepEqual(other.all().slice(1, 3), [[[1, 2]], [5]])
+})
+
 test('a list of modules under test is one instance', async () => {
   // own.ts imports no mock. It is the module of the test file, and
   // both.ts, which imports a mock, is new and imports that one.
@@ -367,13 +392,45 @@ test('a partial mock, modules that stay, and a mock that changes in a test, on N
   cleanup(() => remove(p.dir))
   for (const [file, source] of Object.entries(PARTIAL)) writeFileSync(join(p.dir, file), source)
   const r = p.ubq('partial.test.ts')
-  assert.equal(r.out, 'pass: 7 tests (run 1)\n', r.out)
+  assert.equal(r.out, 'pass: 8 tests (run 1)\n', r.out)
   if (bun) {
     const onBun = spawnSync('bun', [cli, 'partial.test.ts'], { cwd: p.dir, encoding: 'utf8' })
-    assert.equal(onBun.stdout, 'pass: 7 tests (run 2)\n', onBun.stdout + onBun.stderr)
+    assert.equal(onBun.stdout, 'pass: 8 tests (run 2)\n', onBun.stdout + onBun.stderr)
   }
   if (deno) {
     const onDeno = spawnSync('deno', ['run', '-A', cli, 'partial.test.ts'], { cwd: p.dir, encoding: 'utf8' })
-    assert.match(onDeno.stdout, /^pass: 7 tests /, onDeno.stdout + onDeno.stderr)
+    assert.match(onDeno.stdout, /^pass: 8 tests /, onDeno.stdout + onDeno.stderr)
   }
+})
+
+/** A runtime that does not give a CommonJS module to an instance. */
+const noCjs = (process.versions.bun || process.versions.deno) && 'mockImport of a CommonJS module is for Node'
+
+test('an empty mock of a CommonJS module whose export is a Set or a function', { skip: noCjs || false }, () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  for (const [file, source] of Object.entries({
+    'src/set.cjs': 'module.exports = new Set([4])\n',
+    'src/fn.cjs': 'module.exports = () => 5\n',
+    'src/uses.cjs':
+      "const set = require('./set.cjs')\nconst fn = require('./fn.cjs')\nconst posix = require('node:path/posix')\nexports.all = () => [...set, fn(), posix.sep]\n",
+    'src/uses.mjs': "import set from './set.cjs'\nimport fn from './fn.cjs'\nexport const all = () => [...set, fn()]\n",
+    'cjs.test.ts': `import { assert, mockImport, test } from 'ubqtest'
+const mocks = [[() => import('./src/set.cjs'), {}], [() => import('./src/fn.cjs'), {}]] as const
+test('require', async () => {
+  const { all } = await mockImport(() => import('./src/uses.cjs'), [
+    ...mocks,
+    [() => import('node:path/posix'), {}],
+  ])
+  assert.deepEqual(all(), [4, 5, '/'])
+})
+test('import', async () => {
+  const { all } = await mockImport(() => import('./src/uses.mjs'), mocks)
+  assert.deepEqual(all(), [4, 5])
+})
+`,
+  }))
+    writeFileSync(join(p.dir, file), source)
+  const r = p.ubq('cjs.test.ts')
+  assert.equal(r.out, 'pass: 2 tests (run 1)\n', r.out)
 })

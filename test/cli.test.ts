@@ -122,6 +122,26 @@ test('later', { skip: 'not now' }, () => assert(true))
   )
 })
 
+test('a spy on process.exit at the top level of a file stays, also in a run of one file', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true, force: true }))
+  writeFileSync(
+    join(p.dir, 'spied.test.ts'),
+    `import { assert, spyOn, test } from 'ubqtest'
+const exit = spyOn(process, 'exit', (() => {}) as () => never)
+test('calls the spy', () => {
+  process.exit(5)
+  assert.wasCalledWith(exit, [5])
+})
+`,
+  )
+  const one = p.ubq('spied.test.ts')
+  assert.equal(one.code, 0, one.out + one.err)
+  // With no spy, the real function ends the process.
+  writeFileSync(join(p.dir, 'real.test.ts'), "import { test } from 'ubqtest'\ntest('ends', () => process.exit(5))\n")
+  assert.contains(p.ubq('real.test.ts').out, 'process.exit(5) was called before the tests ended')
+})
+
 test('a file that ends the process, cut output, and a run of only skipped tests', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true, force: true }))

@@ -302,14 +302,21 @@ const mockSource = (id: string, dep: string, need: string, real: string): string
     ...named.map(k => `  if (k === ${JSON.stringify(k)}) ${k} = __ubq_m.${k}`),
     keys.includes('default')
       ? "  if (k === 'default') __ubq_d = __ubq_m.default"
-      : '  if (__ubq_d !== __ubq_m) __ubq_d[k] = __ubq_m[k]',
+      : realDefault
+        ? '  if (__ubq_d !== __ubq_m && __ubq_d !== __ubq_real.default) __ubq_d[k] = __ubq_m[k]'
+        : '',
     '})',
   ].join('\n')
 }
 
-/** The default export of a partial mock: the real one, with the exports of the mock on top. */
+/**
+ * The default export of a partial mock: the real one, with the
+ * exports of the mock on top. If it has none of them, it is the real
+ * object, and not a copy: a copy of a Set, or of an object with
+ * private fields, does not work.
+ */
 const merge = (real: unknown, mock: object): unknown =>
-  real !== null && typeof real === 'object'
+  real !== null && typeof real === 'object' && Object.keys(mock).some(key => key in real)
     ? Object.assign(Object.create(Object.getPrototypeOf(real) as object | null), real, mock)
     : (real ?? mock)
 
@@ -382,6 +389,8 @@ const mockRequire = (id: string, real: Require, self?: string): Require => {
     const project = isAbsolute(file) && CODE.test(file) && ownCode(url)
     if (!mock) return project && fresh.get(id)!.has(url) ? instance(file) : real(name)
     used.get(id)?.add(url)
+    // An empty mock: the value of the module can be a function or a Set.
+    if (!Object.keys(mock).length) return project ? instance(file) : real(name)
     // An export that the mock does not have is the real one. The
     // real module loads only if the code reads such an export.
     let rest: Record<PropertyKey, unknown> | undefined

@@ -34,7 +34,7 @@ import {
   type UbqEvent,
 } from './events.ts'
 import { serverNote, type TestProcess, warmProcess } from './pool.ts'
-import { debugProcess, GRACE_MS, pausedStack, STOPPED, stuckMessage } from './probe.ts'
+import { debugProcess, GRACE_MS, LOADED, pausedStack, STOPPED, stuckMessage } from './probe.ts'
 import { projectRoot, rel } from './project.ts'
 import { textSink } from './sink-text.ts'
 import { colors, person } from './color.ts'
@@ -1288,10 +1288,17 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     const exit = process.exit
     const listeners = process.listenerCount('uncaughtException')
     const loaded = () => process.listenerCount('uncaughtException') > listeners
-    process.exit = ((code?: number) => {
+    const early = ((code?: number) => {
       if (loaded()) return exit.call(process, code)
       throw new Error(`the file called process.exit(${code ?? ''})`)
     }) as typeof process.exit
+    process.exit = early
+    // The library calls this when it loads, before the code of the
+    // file: a spy of the file is then on the real function.
+    const putBack = (): void => {
+      if (process.exit === early) process.exit = exit
+    }
+    ;(globalThis as Record<symbol, unknown>)[Symbol.for(LOADED)] = putBack
     try {
       await import(pathToFileURL(join(projectRoot(), file)).href)
       // The library sets the exit code when the file ends.
@@ -1302,7 +1309,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
       // gives the report of a file that did not load.
       if (process.emit('uncaughtException', error as Error)) return 0
     } finally {
-      process.exit = exit
+      putBack()
     }
     checking?.wait()
     delete (globalThis as { [TYPES]?: Checking })[TYPES]
