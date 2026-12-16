@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path'
 import { inspect } from 'node:util'
 import type { Diff } from './format.ts'
+import { runName } from './config.ts'
 import { projectRoot } from './project.ts'
 import { notInWorkerd } from './workerd.ts'
 
@@ -16,8 +17,15 @@ export const setUpdate = (on: boolean): void => {
   update = on
 }
 
-/** The snapshot file of a test file. Paths are from the project root. */
-export const snapshotFile = (file: string): string => `ubq-snapshots/${file}.snap`
+/**
+ * The snapshot file of a test file. Paths are from the project
+ * root. Each entry of the `runs` key has its own file, with its
+ * name: a value can be different in each entry.
+ */
+export const snapshotFile = (file: string, run = runName()): string => `ubq-snapshots/${file}${run && `.${run}`}.snap`
+
+/** The command that writes the snapshots of a test. */
+const updateCommand = (id: string): string => `ubq ${runName() && `--run ${runName()} `}--update '${id}'`
 
 /**
  * The text of a value. A string is its own text. Each entry of an
@@ -61,9 +69,12 @@ export const snapshotEntries = (text: string): Map<string, string> =>
 const load = (testFile: string): void => {
   if (file !== undefined) return
   file = testFile
-  const path = join(projectRoot(), snapshotFile(testFile))
-  if (!existsSync(path)) return
-  saved = snapshotEntries(readFileSync(path, 'utf8'))
+  // An entry of the `runs` key with no file of its own reads the
+  // file with no name of an entry.
+  const path = [snapshotFile(testFile), snapshotFile(testFile, '')]
+    .map(name => join(projectRoot(), name))
+    .find(name => existsSync(name))
+  if (path) saved = snapshotEntries(readFileSync(path, 'utf8'))
 }
 
 export interface SnapshotResult {
@@ -100,7 +111,7 @@ export const checkSnapshot = (testFile: string, id: string, value: unknown, mess
   if (expected === undefined)
     return {
       ok: false,
-      message: `no snapshot for this assertion (${key}). To write it: ubq --update '${id}'`,
+      message: `no snapshot for this assertion (${key}). To write it: ${updateCommand(id)}`,
     }
   if (expected === actual) return { ok: true }
   const a = actual.split('\n')
@@ -119,7 +130,7 @@ export const checkSnapshot = (testFile: string, id: string, value: unknown, mess
   }
   return {
     ok: false,
-    message: `expected the value to match its snapshot (${key}). If the new value is correct: ubq --update '${id}'`,
+    message: `expected the value to match its snapshot (${key}). If the new value is correct: ${updateCommand(id)}`,
     diffs,
     more,
   }

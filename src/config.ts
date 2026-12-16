@@ -20,8 +20,8 @@ export interface Config {
   hangRerun?: boolean
   /** True adds inspector coverage on Bun, with places from a guess. */
   bunInspectorCoverage?: boolean
-  /** The server of the pages for `ubqtest/browser`. */
-  browser?: { url: string; command?: string | string[] }
+  /** The browser of `ubqtest/browser`, and the server of its pages. */
+  browser?: BrowserConfig
   /** False runs the test files one at a time. */
   parallel?: boolean
   /** A command that prepares the checkout of `--baseline`, such as a build. */
@@ -54,6 +54,17 @@ export interface Config {
   runs?: Run[]
 }
 
+/** The `browser` key: the address of the pages, the commands of their server, the browser, and the options of its start. */
+export interface BrowserConfig {
+  url?: string
+  command?: string | string[]
+  type?: BrowserName
+  launch?: Record<string, unknown>
+}
+
+/** A browser that Playwright can start. */
+export type BrowserName = 'chromium' | 'firefox' | 'webkit'
+
 /** An entry of the `runs` key. */
 export interface Run {
   name: string
@@ -61,6 +72,7 @@ export interface Run {
   exclude?: string[]
   env?: Record<string, string>
   timeout?: number
+  browser?: BrowserConfig
 }
 
 /** The `dom` key: the package that makes the DOM, the test files that get it, and the address of the page. */
@@ -77,11 +89,13 @@ const globs = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.eve
 
 const browser = (v: unknown): boolean => {
   if (typeof v !== 'object' || !v || Array.isArray(v)) return false
-  const { url, command, ...more } = v as Record<string, unknown>
+  const { url, command, type, launch, ...more } = v as Record<string, unknown>
   return (
-    typeof url === 'string' &&
-    URL.canParse(url) &&
+    (url === undefined ? command === undefined : typeof url === 'string' && URL.canParse(url)) &&
     (command === undefined || (typeof command === 'string' && !!command) || globs(command)) &&
+    (type === undefined || type === 'chromium' || type === 'firefox' || type === 'webkit') &&
+    (launch === undefined || (typeof launch === 'object' && !!launch && !Array.isArray(launch))) &&
+    Object.keys(v).length > 0 &&
     !Object.keys(more).length
   )
 }
@@ -105,7 +119,7 @@ const runs = (v: unknown): boolean =>
   new Set(v.map(entry => (entry as Run | undefined)?.name)).size === v.length &&
   v.every(entry => {
     if (typeof entry !== 'object' || !entry || Array.isArray(entry)) return false
-    const { name, include, exclude, env, timeout, ...more } = entry as Record<string, unknown>
+    const { name, include, exclude, env, timeout, browser: page, ...more } = entry as Record<string, unknown>
     return (
       typeof name === 'string' &&
       /^[\w.-]+$/.test(name) &&
@@ -113,6 +127,7 @@ const runs = (v: unknown): boolean =>
       (exclude === undefined || globs(exclude)) &&
       (env === undefined || textValues(env)) &&
       (timeout === undefined || (typeof timeout === 'number' && timeout > 0)) &&
+      (page === undefined || browser(page)) &&
       !Object.keys(more).length
     )
   })
@@ -147,7 +162,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   bunInspectorCoverage: [v => typeof v === 'boolean', 'true or false'],
   browser: [
     browser,
-    'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), such as { "url": "http://localhost:5173", "command": "npm run dev" }',
+    'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), and "type" ("chromium", "firefox", or "webkit") and "launch" (the launch options of Playwright) for the browser, such as { "url": "http://localhost:5173", "command": "npm run dev" }',
   ],
   parallel: [v => typeof v === 'boolean', 'true or false'],
   baseline: [v => typeof v === 'string' && !!v, 'a command, such as "npm run build"'],
@@ -177,7 +192,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   ],
   runs: [
     runs,
-    'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", and "timeout" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]',
+    'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", "timeout", and "browser" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]',
   ],
 }
 
@@ -281,8 +296,8 @@ export const hasCoverageRoot = (path: string): boolean =>
 
 /**
  * The configuration of the entry `name` of the `runs` key: its keys
- * replace the top-level keys, and its `env` adds to the top-level
- * `env`. With no name, the configuration as it is.
+ * replace the top-level keys, and its `env` and `browser` add to
+ * the top-level ones. With no name, the configuration as it is.
  */
 export const entryConfig = (all: Config, name: string): Config => {
   if (!name) return all
@@ -293,8 +308,13 @@ export const entryConfig = (all: Config, name: string): Config => {
         ? `no entry "${name}" in "ubq.runs" in package.json. The names are: ${all.runs.map(run => run.name).join(', ')}`
         : `no "ubq.runs" key in package.json for the run "${name}"`,
     )
-  const { name: _, env, ...keys } = entry
-  return { ...all, ...keys, ...(env && { env: { ...all.env, ...env } }) }
+  const { name: _, env, browser, ...keys } = entry
+  return {
+    ...all,
+    ...keys,
+    ...(env && { env: { ...all.env, ...env } }),
+    ...(browser && { browser: { ...all.browser, ...browser } }),
+  }
 }
 
 /**

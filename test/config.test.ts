@@ -22,6 +22,9 @@ test('each key takes its correct forms', () => {
       { url: 'http://localhost:5173' },
       { url: 'http://localhost:5173', command: 'npm run dev' },
       { url: 'http://localhost:5173', command: ['a', 'b'] },
+      { type: 'firefox' },
+      { type: 'webkit', url: 'http://localhost:5173' },
+      { type: 'chromium', launch: { channel: 'chromium' } },
     ],
     parallel: [true],
     baseline: ['npm run build'],
@@ -39,6 +42,7 @@ test('each key takes its correct forms', () => {
     service: ['node test/server.ts'],
     runs: [
       [{ name: 'a' }],
+      [{ name: 'firefox', browser: { type: 'firefox' } }],
       [
         { name: 'bun-1.2', include: ['t/**'], exclude: ['t/x/**'], env: { RUNTIME: 'bun' }, timeout: 10000 },
         { name: 'node_2' },
@@ -67,6 +71,10 @@ test('a value that is not correct is an error that names the key', () => {
       { url: 'http://x/', command: '' },
       { url: 'http://x/', command: [] },
       { url: 'http://x/', more: 1 },
+      { command: 'x' },
+      { type: 'safari' },
+      { launch: [] },
+      { launch: null },
     ],
     parallel: ['true'],
     baseline: [''],
@@ -112,6 +120,7 @@ test('a value that is not correct is an error that names the key', () => {
       [{ name: 'a', exclude: [1] }],
       [{ name: 'a', env: { A: 1 } }],
       [{ name: 'a', timeout: 0 }],
+      [{ name: 'a', browser: {} }],
       [{ name: 'a', helpers: ['h'] }],
     ],
   }
@@ -134,6 +143,16 @@ test('typecheckMode: true with no key, and the typecheck key is before the old s
   assert.equal(typecheckMode({ typecheck: 'warn' }), 'warn')
   assert.equal(typecheckMode({ skipTypecheck: true }), false)
   assert.equal(typecheckMode({ typecheck: 'warn', skipTypecheck: true }), 'warn')
+})
+
+test('the browser of an entry of runs adds to the top-level browser', () => {
+  const url = 'http://localhost:5173'
+  const all = checkConfig({
+    browser: { url, type: 'chromium' },
+    runs: [{ name: 'a' }, { name: 'b', browser: { type: 'firefox' } }],
+  })
+  assert.deepEqual(entryConfig(all, 'a').browser, { url, type: 'chromium' })
+  assert.deepEqual(entryConfig(all, 'b').browser, { url, type: 'firefox' })
 })
 
 test('an entry of runs replaces the top-level keys, and adds to env', () => {

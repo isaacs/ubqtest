@@ -216,11 +216,11 @@ test('the notes for a config of Playwright Test: the address of the pages, and o
   assert.deepEqual(playwrightNotes(dir, parse, children), [])
   writeFileSync(
     join(dir, 'playwright.config.ts'),
-    "export default defineConfig({ use: { baseURL: 'http://localhost:4173' }, webServer: { command: `npm run preview`, url: 'http://localhost:4173/health' }, projects: [{ name: 'firefox' }] })",
+    "export default defineConfig({ use: { baseURL: 'http://localhost:4173' }, webServer: { command: `npm run preview`, url: 'http://localhost:4173/health' }, projects: [{ name: 'firefox' }, { name: 'safari' }] })",
   )
   assert.deepEqual(playwrightNotes(dir, parse, children), [
     'ubq does not read playwright.config.ts. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": {"url":"http://localhost:4173","command":"npm run preview"}',
-    'playwright.config.ts names a browser that is not Chromium. ubq runs the tests in Chromium only. Tell the user.',
+    'playwright.config.ts names a browser that is not Chromium. To run the tests in each browser, add to "ubq" in package.json: "runs": [{"name":"chromium"},{"name":"firefox","browser":{"type":"firefox"}},{"name":"webkit","browser":{"type":"webkit"}}]. Then run: npx ubq browser install',
   ])
   // An address that is not text in the file.
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default { use: { baseURL: process.env.URL } }')

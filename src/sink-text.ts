@@ -6,6 +6,7 @@ import type { Failure, Location, Repeat, Since, Sink, TestId } from './events.ts
 import { annotation, inActions } from './annotate.ts'
 import { paint } from './color.ts'
 import { projectRoot } from './project.ts'
+import { snapshotFile } from './snapshot.ts'
 import { counted } from './counted.ts'
 
 /** The command for a rerun: in an entry of the `runs` key, it names the entry. */
@@ -218,8 +219,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
         break
       case 'file-end':
         log(event.file)
-        if (event.updated)
-          write(counted`updated ${event.updated} snapshot|snapshots: ubq-snapshots/${event.file}.snap\n`)
+        if (event.updated) write(counted`updated ${event.updated} snapshot|snapshots: ${snapshotFile(event.file)}\n`)
         break
       case 'hang': {
         const lines = [`HANG ${event.id}`]

@@ -1378,7 +1378,7 @@ to `test(name, { timeout: ms }, fn)`.
 For tests that import from `@playwright/test`, also through a
 local module (see "A file that imports its test tool from a local
 module"). ubq has the page
-of Playwright, with Chromium: `browser()` from
+of Playwright, with Chromium, Firefox, or WebKit: `browser()` from
 `'ubqtest/browser'`. Read `ubq guide browser`
 first. The project needs `playwright-core`, and `npx ubq browser
 install`. After the conversion, remove `@playwright/test`.
@@ -1389,6 +1389,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `async ({ page, context }) =>` | `const page = await browser()`, `const context = page.context()` |
 | `async ({ request }) =>` | `const request = (await browser()).request` (`page.request` in a test with `page`) |
 | `async ({ baseURL }) =>` | `import { baseURL } from 'ubqtest/browser'`: the `browser.url` key |
+| `async ({ browserName }) =>` | `import { browserName } from 'ubqtest/browser'`: the `browser.type` key |
 | `test.describe(name, fn)`, `test.describe.serial`, `test.describe.parallel` | `describe(name, fn)` |
 | `await expect(locator).toHaveText('a')`, `toHaveText(/a/)` | `await assert.eventually(() => locator.textContent(), 'a')` |
 | `await expect(locator).toHaveText(['a', 'b'])` | `await assert.eventually(() => locator.allTextContents(), ['a', 'b'])` |
@@ -1442,8 +1443,7 @@ Things to check by hand:
   of the page. The `request` fixture of Playwright Test did not.
   A test with only `request` opens a page now: if that costs too
   much time, use `fetch`.
-- **Other fixtures.** A test that gets `browser`, `browserName`,
-  or a fixture that the project made with `test.extend` has a
+- **Other fixtures.** A test that gets `browser` or a fixture that the project made with `test.extend` has a
   TODO. For a fixture of the project, call a function in the
   test, with `cleanup()` for its end. For a project with many
   test files that use one `test.extend`, see "Many files with one
@@ -1453,8 +1453,12 @@ Things to check by hand:
   `webServer`: `"ubq": { "browser": { "url": "http://localhost:4173",
   "command": "npm run preview" } }`. Options of a context, such as
   `viewport` and `locale` of `use` or of `test.use`, are the
-  argument of `browser()`. ubq runs the tests in Chromium only: if
-  the config has a project for Firefox or WebKit, tell the user.
+  argument of `browser()`. `launchOptions` and `channel` of `use`
+  are the `"launch"` part of the `"browser"` key, or of one call:
+  `browser({ launch: { channel: 'chromium' } })`. If the config
+  has a project for Firefox or WebKit, the command prints the
+  `"runs"` key with one entry for each browser: see `ubq guide
+  browser`.
   For more than one `webServer`, `"command"` is a list of
   commands. With `workers: 1`, the command prints a second note:
   if the test files share one server and cannot run at the same
@@ -1497,12 +1501,12 @@ Things to check by hand:
 
   ```ts
   import { test, type TestContext } from 'ubqtest'
-  import { browser } from 'ubqtest/browser'
+  import { browser, browserName } from 'ubqtest/browser'
   import type { Page } from 'playwright-core'
 
   interface Fixtures {
     page: Page
-    browserName: 'chromium'
+    browserName: typeof browserName
     testUrl: (path: string) => string
     skip: TestContext['skip']
   }
@@ -1510,7 +1514,7 @@ Things to check by hand:
   export const myTest = (name: string, fn: (fixtures: Fixtures) => Promise<void>) =>
     test(name, { timeout: 30_000 }, async ({ skip }) => {
       const page = await browser()
-      await fn({ page, browserName: 'chromium', testUrl: path => `/pages${path}`, skip })
+      await fn({ page, browserName, testUrl: path => `/pages${path}`, skip })
     })
   ```
 

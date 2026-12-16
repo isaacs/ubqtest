@@ -6458,11 +6458,17 @@ test('e', ({ baseURL }) => {
 test('f', async ({ browserName }) => {
   expect(browserName).toBe('x');
 });
+test('g', async ({ browserName: name, page }) => {
+  expect(name).toBe('x');
+});
+test('h', async ({ account }) => {
+  expect(account).toBe('x');
+});
 `)
   const code = (r?.code ?? []).filter(line => !line.startsWith('//'))
   assert.deepEqual(code, [
     "import { assert, test } from 'ubqtest';",
-    "import { baseURL, browser } from 'ubqtest/browser';",
+    "import { baseURL, browser, browserName } from 'ubqtest/browser';",
     '',
     "test('a', async () => {",
     '  const r = await fetch(`${baseURL}/x`);',
@@ -6489,8 +6495,16 @@ test('f', async ({ browserName }) => {
     "test('e', () => {",
     "  assert.equal(baseURL, 'x');",
     '});',
-    "test('f', async ({ browserName }) => {",
+    "test('f', async () => {",
     "  assert.equal(browserName, 'x');",
+    '});',
+    "test('g', async () => {",
+    '  const page = await browser();',
+    '  const name = browserName;',
+    "  assert.equal(name, 'x');",
+    '});',
+    "test('h', async ({ account }) => {",
+    "  assert.equal(account, 'x');",
     '});',
   ])
   assert.equal(r?.todos.length, 1)
@@ -6550,8 +6564,8 @@ test.describe('g', () => {
     if (baseURL) test.skip(true, 'never');
     expect(1).toBe(1);
   });
-  test('other fixture', async ({ browserName }) => {
-    test.skip(browserName === 'x', 'no x');
+  test('other fixture', async ({ account }) => {
+    test.skip(account === 'x', 'no x');
   });
 });
 
@@ -6613,7 +6627,7 @@ test.skip(process.env.X === 'b');
   ])
   // A test with a fixture that stays, a hook, and a skip with no
   // reason: no change.
-  assert.contains(code, "    test.skip(browserName === 'x', 'no x');")
+  assert.contains(code, "    test.skip(account === 'x', 'no x');")
   assert.contains(code, "  test.skip(process.env.Q === '1', 'hook');")
   // A file with its own name skip.
   const own = convert(`import { test } from '@playwright/test'

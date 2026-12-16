@@ -1,12 +1,12 @@
 // `ubqtest/browser`: a page of a real browser for a test. The
-// driver is Playwright, with Chromium. The project installs the
-// `playwright-core` package, and `ubq browser install` downloads
-// the browser.
+// driver is Playwright, with Chromium, Firefox, or WebKit. The
+// project installs the `playwright-core` package, and `ubq browser
+// install` downloads the browser.
 import { existsSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
-import type { Browser, BrowserContextOptions, BrowserServer, Page } from 'playwright-core'
+import type { Browser, BrowserContextOptions, BrowserServer, BrowserType, Page } from 'playwright-core'
 import { pageCoverage } from './browser-coverage.ts'
-import { config } from './config.ts'
+import { type BrowserName, config } from './config.ts'
 import { COUNTER_NAME } from './counters.ts'
 import { fileCleanups } from './fixtures.ts'
 import { projectRoot } from './project.ts'
@@ -28,12 +28,28 @@ const STATIC = 'http://project.localhost/'
  */
 export const baseURL: string | undefined = config().browser?.url
 
+/**
+ * Import from `'ubqtest/browser'`. The browser of `browser()`: the
+ * `browser.type` key of the configuration, or `'chromium'`. For a
+ * test that is different in one browser:
+ *
+ * ```ts
+ * test('paste', { skip: browserName === 'webkit' && 'no clipboard' }, fn)
+ * ```
+ */
+export const browserName: BrowserName = config().browser?.type ?? 'chromium'
+
+/** The options of the start of a browser, as `launchServer` of Playwright takes them. */
+export type BrowserLaunch = NonNullable<Parameters<BrowserType['launchServer']>[0]>
+
 /** The time limit of an action on a page. `assert.eventually` has the same limit. */
 const ACTION_MS = 2000
 
-let started: Promise<Browser> | undefined
+/** The browsers of the file. The key is the JSON of the `launch` option. */
+const started = new Map<string, Promise<Browser>>()
 
-const start = async (): Promise<Browser> => {
+/** Starts a browser. `own` are the options of the call, which come before those of the configuration. */
+const start = async (own: BrowserLaunch): Promise<Browser> => {
   let playwright: typeof import('playwright-core')
   try {
     playwright = await import('playwright-core')
@@ -45,16 +61,25 @@ const start = async (): Promise<Browser> => {
       "'ubqtest/browser' needs the playwright-core package. Run: npm install --save-dev playwright-core, then: npx ubq browser install",
     )
   }
-  const executablePath = process.env.UBQ_BROWSER
+  // The variable names a Chromium program.
+  const executablePath = browserName === 'chromium' ? process.env.UBQ_BROWSER : undefined
+  const options = { ...config().browser?.launch, ...own, ...(executablePath && { executablePath }) }
   // A separate server process for the browser, so that the end of the
   // file can stop it at once. To close a browser in the normal way
   // can take seconds on Windows, and the test process must not wait.
   let server: BrowserServer
   try {
-    server = await playwright.chromium.launchServer(executablePath ? { executablePath } : {})
+    server = await playwright[browserName].launchServer(options)
   } catch (error) {
     if (!executablePath && /Executable doesn't exist/.test(String(error)))
-      throw new Error('the browser is not installed. Run: npx ubq browser install')
+      throw new Error(
+        `the browser is not installed. Run: npx ${
+          // `ubq browser install` reads only the configuration.
+          own.channel || own.headless === false
+            ? `playwright-core install ${own.channel ?? browserName}`
+            : 'ubq browser install'
+        }`,
+      )
     throw error
   }
   // The process ends at once. Playwright then removes the folder of
@@ -63,13 +88,14 @@ const start = async (): Promise<Browser> => {
   fileCleanups.push(
     Object.assign(
       async () => {
-        server.process().kill()
+        // After this signal, `kill` of WebKit does not end.
+        if (browserName !== 'webkit') server.process().kill()
         await server.kill()
       },
       { limit: 60_000 },
     ),
   )
-  const browser = await playwright.chromium.connect(server.wsEndpoint())
+  const browser = await playwright[browserName].connect(server.wsEndpoint())
   return browser
 }
 
@@ -100,14 +126,23 @@ export interface BrowserOptions extends BrowserContextOptions {
    * the test.
    */
   pageErrors?: 'allow'
+  /**
+   * Options for the start of the browser, such as `{ channel:
+   * 'chromium' }` or `{ args: [...] }`. They add to the
+   * `browser.launch` key of the configuration. The calls of a file
+   * with the same `launch` share one browser, and a different
+   * `launch` starts one more.
+   */
+  launch?: BrowserLaunch
 }
 
 /**
  * Import from `'ubqtest/browser'`. The project needs the
  * `playwright-core` package, and `ubq browser install`.
  *
- * A new page of a browser (Chromium), as a `Page` of Playwright. Use
- * the API of Playwright for all work with the page. The page closes
+ * A new page of a browser, as a `Page` of Playwright. The browser is
+ * Chromium, or the one of the `browser.type` key. Use the API of
+ * Playwright for all work with the page. The page closes
  * when the test ends. An error that the page does not catch fails
  * the test. With `pageErrors: 'allow'` it does not: for a page that
  * makes such an error on purpose.
@@ -117,18 +152,23 @@ export interface BrowserOptions extends BrowserContextOptions {
  * from that URL.
  *
  * `options` are the options of `browser.newContext` of Playwright,
- * such as `viewport` or `locale`, and `pageErrors`.
+ * such as `viewport` or `locale`, and `pageErrors` and `launch`.
+ *
+ * The code that a page runs is coverage of the test in Chromium
+ * only: Firefox and WebKit do not record it.
  */
-export const browser = async ({ pageErrors, ...options }: BrowserOptions = {}): Promise<Page> => {
+export const browser = async ({ pageErrors, launch = {}, ...options }: BrowserOptions = {}): Promise<Page> => {
   const state = current.getStore()
   if (!state || state.ended) throw new Error('browser() must run in a test, before the test ends. Await the call.')
   if (pageErrors !== undefined && pageErrors !== 'allow')
     throw new TypeError("the pageErrors option of browser() is 'allow', or absent")
   // The cleanup functions of the file close the browser. A test that
   // starts after that gets a new one.
-  if (!started || !(await started).isConnected()) started = start()
+  const key = JSON.stringify(launch)
+  let running = started.get(key)
+  if (!running || !(await running).isConnected()) started.set(key, (running = start(launch)))
   const url = config().browser?.url
-  const context = await (await started).newContext({ baseURL: url ?? STATIC, ...options })
+  const context = await (await running).newContext({ baseURL: url ?? STATIC, ...options })
   state.cleanups.push(() => context.close())
   // A wait for an element that never comes ends before the test does,
   // with a message that names the element. The limit is for each
@@ -151,10 +191,13 @@ export const browser = async ({ pageErrors, ...options }: BrowserOptions = {}): 
   const page = await context.newPage()
   // The code of the project that the page runs is coverage of the
   // test. This cleanup runs before the one that closes the context.
-  await page.coverage.startJSCoverage({ resetOnNavigation: false })
-  state.cleanups.push(async () => {
-    if (!page.isClosed()) moreCoverage.push(...pageCoverage(await page.coverage.stopJSCoverage(), url ?? STATIC))
-  })
+  // Only Chromium records coverage.
+  if (browserName === 'chromium') {
+    await page.coverage.startJSCoverage({ resetOnNavigation: false })
+    state.cleanups.push(async () => {
+      if (!page.isClosed()) moreCoverage.push(...pageCoverage(await page.coverage.stopJSCoverage(), url ?? STATIC))
+    })
+  }
   if (!pageErrors)
     page.on('pageerror', error => {
       if (!state.ended) state.fail({ kind: 'error', message: `an error in the page: ${error.message}` })

@@ -326,7 +326,9 @@ ends. That last form shares a costly resource with no `afterAll`.
 ## Snapshots
 
 `assert.snapshot(value)` compares the text of a value with saved
-text. Each test file has one snapshot file in `ubq-snapshots/`.
+text. Each test file has one snapshot file in `ubq-snapshots/`, or
+one for each entry of the `runs` key: a value can be different in
+each entry, such as in each browser.
 
 - **A value with no saved text fails, and a plain run never writes
   the file.** Only `ubq --update` writes. A run that writes new

@@ -44,8 +44,10 @@ the order of the alphabet.
 - [`ubqtest/browser`](#ubqtest-browser)
   - [`baseURL`](#baseurl)
   - [`browser`](#browser)
+  - [`BrowserLaunch`](#browserlaunch)
+  - [`browserName`](#browsername)
   - [`BrowserOptions`](#browseroptions)
-    - [`BrowserOptions.pageErrors`](#browseroptions-pageerrors)
+    - [`BrowserOptions.launch`](#browseroptions-launch), [`BrowserOptions.pageErrors`](#browseroptions-pageerrors)
   - [`prepareContext`](#preparecontext)
 - [`ubqtest/workers`](#ubqtest-workers)
   - [`executionContext`](#executioncontext)
@@ -76,8 +78,10 @@ the order of the alphabet.
 - [Types of the signatures](#types-of-the-signatures)
   - [`AnyFn`](#anyfn)
   - [`Arr`](#arr)
+  - [`BrowserLaunch`](#browserlaunch-1)
+  - [`BrowserName`](#browsername-1)
   - [`BrowserOptions`](#browseroptions-1)
-    - [`BrowserOptions.pageErrors`](#browseroptions-pageerrors-1)
+    - [`BrowserOptions.launch`](#browseroptions-launch-1), [`BrowserOptions.pageErrors`](#browseroptions-pageerrors-1)
   - [`Checked`](#checked)
   - [`CheckedError`](#checkederror)
   - [`CleanupFn`](#cleanupfn)
@@ -451,7 +455,8 @@ assert.rejects<const P extends ErrorMatch>(promise: PromiseLike<unknown> | (() =
 
 Passes if the text of `value` is the text in the snapshot file
 of the test file. `ubq --update <test>` writes the file. The
-files are in `ubq-snapshots/`: commit them. The key of the entry
+files are in `ubq-snapshots/`: commit them. Each entry of the
+`runs` key has its own file. The key of the entry
 has the message: `parse > circle > radius 1`.
 
 ```ts
@@ -932,8 +937,9 @@ const baseURL: string | undefined;
 Import from `'ubqtest/browser'`. The project needs the
 `playwright-core` package, and `ubq browser install`.
 
-A new page of a browser (Chromium), as a `Page` of Playwright. Use
-the API of Playwright for all work with the page. The page closes
+A new page of a browser, as a `Page` of Playwright. The browser is
+Chromium, or the one of the `browser.type` key. Use the API of
+Playwright for all work with the page. The page closes
 when the test ends. An error that the page does not catch fails
 the test. With `pageErrors: 'allow'` it does not: for a page that
 makes such an error on purpose.
@@ -943,15 +949,52 @@ project root. If the configuration has `browser.url`, the path is
 from that URL.
 
 `options` are the options of `browser.newContext` of Playwright,
-such as `viewport` or `locale`, and `pageErrors`.
+such as `viewport` or `locale`, and `pageErrors` and `launch`.
+
+The code that a page runs is coverage of the test in Chromium
+only: Firefox and WebKit do not record it.
 
 ```ts
-const browser: ({ pageErrors, ...options }?: BrowserOptions) => Promise<Page>;
+const browser: ({ pageErrors, launch, ...options }?: BrowserOptions) => Promise<Page>;
+```
+
+### `BrowserLaunch`
+
+The options of the start of a browser, as `launchServer` of Playwright takes them.
+
+```ts
+type BrowserLaunch = NonNullable<Parameters<BrowserType['launchServer']>[0]>;
+```
+
+### `browserName`
+
+Import from `'ubqtest/browser'`. The browser of `browser()`: the
+`browser.type` key of the configuration, or `'chromium'`. For a
+test that is different in one browser:
+
+```ts
+test('paste', { skip: browserName === 'webkit' && 'no clipboard' }, fn)
+```
+
+```ts
+const browserName: BrowserName;
 ```
 
 ### `BrowserOptions`
 
 The options of `browser()`.
+
+#### `BrowserOptions.launch`
+
+Options for the start of the browser, such as `{ channel:
+'chromium' }` or `{ args: [...] }`. They add to the
+`browser.launch` key of the configuration. The calls of a file
+with the same `launch` share one browser, and a different
+`launch` starts one more.
+
+```ts
+launch?: BrowserLaunch;
+```
 
 #### `BrowserOptions.pageErrors`
 
@@ -1363,9 +1406,37 @@ type Arr<A> = A extends readonly unknown[] ? number extends A['length'] ? Patter
 } : never;
 ```
 
+### `BrowserLaunch`
+
+The options of the start of a browser, as `launchServer` of Playwright takes them.
+
+```ts
+type BrowserLaunch = NonNullable<Parameters<BrowserType['launchServer']>[0]>;
+```
+
+### `BrowserName`
+
+A browser that Playwright can start.
+
+```ts
+type BrowserName = 'chromium' | 'firefox' | 'webkit';
+```
+
 ### `BrowserOptions`
 
 The options of `browser()`.
+
+#### `BrowserOptions.launch`
+
+Options for the start of the browser, such as `{ channel:
+'chromium' }` or `{ args: [...] }`. They add to the
+`browser.launch` key of the configuration. The calls of a file
+with the same `launch` share one browser, and a different
+`launch` starts one more.
+
+```ts
+launch?: BrowserLaunch;
+```
 
 #### `BrowserOptions.pageErrors`
 

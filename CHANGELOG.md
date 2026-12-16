@@ -9,6 +9,12 @@
   if more than 5 type errors are left. See "Type checks" in
   GUIDE.md.
 
+- Tests in Firefox and WebKit: the `type` and `launch` parts of
+  the `browser` key, also in an entry of `runs`, `browser({ launch
+  })` for one test, and the `browserName` export. Each entry of
+  `runs` has its own snapshot files. See "Tests in a browser" in
+  GUIDE.md.
+
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its

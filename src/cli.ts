@@ -44,7 +44,8 @@ import {
 import { annotation, inActions } from './annotate.ts'
 import { paint } from './color.ts'
 import { sinceLine, textSink } from './sink-text.ts'
-import { isBuild, isHelper, runName, setRun } from './config.ts'
+import { isBuild, isHelper, runName, setRun, takeRun } from './config.ts'
+import { installArgs } from './browser-server.ts'
 import { run, UsageError } from './runner.ts'
 import { openStore, ubqVersion } from './store.ts'
 import { counted } from './counted.ts'
@@ -88,7 +89,7 @@ const USAGE = `usage:
   ubq convert <files or folders>  changes the test files of tap, tape, ava, node:test, vitest, jest, bun:test, mocha, or Playwright Test to ubq, and writes a TODO(ubq) comment for each change that it cannot make
   ubq convert --undefined-keys [run]  adds each key with the value undefined that a failure of the run names to the expected value in the source (default: the last run)
   ubq convert --transform=<name>  sets up a compiler (typescript or swc) for source that Node cannot run with only its types removed
-  ubq browser install        downloads the browser for tests that use 'ubqtest/browser', if it is not there. Needs the playwright-core package
+  ubq browser install        downloads the browsers of the configuration (default: Chromium) for tests that use 'ubqtest/browser', if they are not there. Needs the playwright-core package
   ubq doctor                 checks the setup of the project, and states the fix for each problem
   ubq check                  checks that the last result of each test is a pass, that it is the result of the code as it is now, and that each line that differs from the last git commit ran in a test (--diff=<commit>: from that commit). On a pass, it lists the changes to the tests to look at: put its output at the end of your last message. --hook: as the stop hook of a coding agent
   ubq review                 the changes to the tests that a person must look at: removed and skipped tests, fewer or changed assertions (and if the test runs changed code), changed snapshots, new "ubq: not measured:" comments, and changes to the configuration. From the last git commit (--diff=<commit>: from where the branch left that commit)
@@ -285,7 +286,9 @@ const main = async (args: string[]): Promise<number> => {
     return 0
   }
   if (command === 'browser') {
-    if (rest.length !== 1 || rest[0] !== 'install') throw new UsageError('the command is: ubq browser install')
+    const words = takeRun(rest)
+    if (words.length !== 1 || words[0] !== 'install')
+      throw new UsageError('the command is: ubq browser install [--run <name>]')
     // The package of the project, so that the browser has the
     // version that the package needs.
     let cli: string
@@ -299,8 +302,7 @@ const main = async (args: string[]): Promise<number> => {
         'the project does not have the playwright-core package. Run: npm install --save-dev playwright-core',
       )
     }
-    // ubq: not measured: CI runs this as a step, outside the tests
-    const install = [cli, 'install', 'chromium', '--only-shell']
+    const install = [cli, 'install', ...installArgs()]
     return (
       spawnSync(process.execPath, process.versions.deno ? ['run', '-A', ...install] : install, { stdio: 'inherit' })
         .status ?? 1

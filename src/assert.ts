@@ -327,7 +327,8 @@ export interface Assert {
   /**
    * Passes if the text of `value` is the text in the snapshot file
    * of the test file. `ubq --update <test>` writes the file. The
-   * files are in `ubq-snapshots/`: commit them. The key of the entry
+   * files are in `ubq-snapshots/`: commit them. Each entry of the
+   * `runs` key has its own file. The key of the entry
    * has the message: `parse > circle > radius 1`.
    */
   snapshot(value: unknown, message?: string): void

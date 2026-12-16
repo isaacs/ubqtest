@@ -503,6 +503,14 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   array or an object is on its own line in the text. The key of a
   snapshot has the test name, the message of the assertion if it
   has one, and a number: `basic tests > a*b 1`.
+- With the `runs` key, each entry has its own snapshot file, with
+  its name: `ubq-snapshots/test/a.test.ts.firefox.snap`. `ubq
+  --update` writes the files of all entries, and `ubq --run
+  firefox --update` those of one. An entry with no file reads
+  `test/a.test.ts.snap`, if the project has it from a time with
+  no `runs` key. Remove that file when each entry has its own.
+  A plain `node test/a.test.ts` has no entry. To give it one, set
+  `UBQ_RUN=firefox`.
 
 ## Names that do not exist
 
@@ -1082,11 +1090,11 @@ test('a click adds one', () => {
 ## Tests in a browser
 
 For code that runs in a browser. The driver is Playwright, with
-Chromium. Set up one time:
+Chromium, or with Firefox or WebKit (see below). Set up one time:
 
 ```
 npm install --save-dev playwright-core
-npx ubq browser install     downloads the browser, if it is not there
+npx ubq browser install     downloads the browsers of the configuration, if they are not there
 ```
 
 ```ts
@@ -1122,14 +1130,49 @@ test('the button counts', async () => {
   limit, `{ timeout: 30_000 }`.
 - `browser(options)` takes the options of `browser.newContext`
   of Playwright, such as `viewport` and `locale`, and
-  `pageErrors`.
+  `pageErrors` and `launch`.
 - A test can start a browser itself, with the Playwright of the
   project: for a server of its own, or for headers that
   `browser()` does not give. Such a page gives no coverage of the
   code that it runs.
 
-Coverage: the code of the project that a page runs is coverage of
-the test, as the code that the test process runs. So `ubq
+Firefox and WebKit: `"browser": { "type": "firefox" }` in the `ubq`
+key. The types are `chromium` (the default), `firefox`, and
+`webkit`. A run has one browser. For more than one, use the `runs`
+key. The `browser` of an entry adds to the top-level `browser`:
+
+```json
+"browser": { "url": "http://localhost:5173", "command": "npm run dev" },
+"runs": [
+  { "name": "chromium" },
+  { "name": "firefox", "browser": { "type": "firefox" } },
+  { "name": "webkit", "browser": { "type": "webkit" } }
+]
+```
+
+- `ubq` runs each entry. A job of a CI matrix runs one: `npx ubq
+  browser install --run firefox`, then `npx ubq --run firefox`.
+- A test reads the type: `import { browserName } from
+  'ubqtest/browser'`, then `test(name, { skip: browserName ===
+  'webkit' && 'the reason' }, fn)`.
+- Each entry has its own snapshot files.
+- An entry with no `include` runs all test files. To run only the
+  browser tests in Firefox, give the entry an `include`.
+
+Launch options: the `launch` part of the `browser` key has the
+options of `launchServer` of Playwright for each browser of the
+run: `"launch": { "args": ["--lang=de"] }`. For one test:
+`browser({ launch: { channel: 'chromium' } })`. The options of the
+call add to those of the key. Such a call starts one more browser.
+The calls of a file with the same `launch` share it. `ubq browser
+install` reads only the key: for a `channel` or `headless: false`
+in a call, run `npx playwright-core install chromium`.
+
+Coverage: only Chromium records it. A test in Firefox or WebKit
+gives no coverage of the code that its page runs. So `ubq
+--changed` does not select that test for a change to that code,
+and a line that only Firefox runs shows as not run. In Chromium,
+the code of the project that a page runs is coverage of the test, as the code that the test process runs. So `ubq
 --changed`, `ubq uncovered`, and `ubq covers` work for it. This
 needs a script whose URL path is the path of a project file. The
 script is the file as it is, or a server made it from that one
@@ -1165,7 +1208,8 @@ A different browser version, or a shared download:
   download, for `ubq browser install` and for the tests. Use it
   for a cache that many CI jobs share.
 - `UBQ_BROWSER=<path of a Chromium or Chrome program>` makes the
-  tests use that program. No download is necessary then.
+  tests use that program. No download is necessary then. It has
+  no effect on Firefox and WebKit.
 
 ## Code for more than one runtime or system
 
@@ -1532,7 +1576,7 @@ Most projects need none. The keys of the `ubq` key of
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
-| `runs` | Runs of the tests, each with its own files, `env`, and `timeout`. See below. |
+| `runs` | Runs of the tests, each with its own files, `env`, `timeout`, and `browser`. See below. |
 
 `env`: a value of the key is before a value of the shell.
 `NODE_OPTIONS` is different: ubq adds the value of the key to the
@@ -1543,9 +1587,9 @@ file that runs as a plain program (`node test/a.test.ts`) started
 before ubq read the key: give it the option on the command line.
 
 `runs`: a list of runs of the tests, as the `projects` of vitest.
-Each entry has a `name`, and `include`, `exclude`, `env`, and
-`timeout` that replace the top-level keys. Its `env` adds to the
-top-level `env`:
+Each entry has a `name`, and `include`, `exclude`, `env`,
+`timeout`, and `browser` that replace the top-level keys. Its
+`env` and `browser` add to the top-level ones:
 
 ```json
 "runs": [
@@ -1557,7 +1601,7 @@ top-level `env`:
 `ubq` runs each entry, one after the other, with the same
 arguments: `ubq --failed` runs the failed tests of each entry.
 `ubq --run bun` runs one entry, and a rerun line names it. Each
-entry has its own results, and `"coverage": "full"` checks the
+entry has its own results and snapshot files, and `"coverage": "full"` checks the
 coverage of all entries. With no run number, `ubq failures` shows
 the last run of each entry. `ubq show` and `ubq history` name the
 entry of each result, and `ubq diff` compares a run with the run

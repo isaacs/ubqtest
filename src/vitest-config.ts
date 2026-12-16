@@ -553,8 +553,13 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
       notes.push(
         `${file} has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false`,
       )
-    if (/firefox|webkit|safari/i.test(source))
-      notes.push(`${file} names a browser that is not Chromium. ubq runs the tests in Chromium only. Tell the user.`)
+    const others = [/firefox/i.test(source) && 'firefox', /webkit|safari/i.test(source) && 'webkit'].filter(
+      name => name !== false,
+    )
+    if (others.length)
+      notes.push(
+        `${file} names a browser that is not Chromium. To run the tests in each browser, add to "ubq" in package.json: "runs": ${JSON.stringify([{ name: 'chromium' }, ...others.map(name => ({ name, browser: { type: name } }))])}. Then run: npx ubq browser install`,
+      )
   }
   return notes
 }

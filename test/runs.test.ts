@@ -329,3 +329,35 @@ test('an include pattern can name the files of a different package', () => {
     inside.stderr,
   )
 })
+
+test('each entry has its own snapshots, and reads the file with no name if it has none', () => {
+  const p = twoRuns()
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('snap', () => assert.snapshot(process.env.SAME ?? process.env.MODE))\n",
+  )
+  const snap = (name: string) => join(p.dir, `ubq-snapshots/a.test.ts${name}.snap`)
+  const none = p.ubq('--run', 'two', 'a.test.ts')
+  assert.match(
+    none.out,
+    /no snapshot for this assertion \(snap 1\)\. To write it: ubq --run two --update 'a\.test\.ts > snap'/,
+  )
+  const update = p.ubq('--update', 'a.test.ts')
+  assert.equal(update.code, 0, update.out + update.err)
+  assert.match(update.out, /^updated 1 snapshot: ubq-snapshots\/a\.test\.ts\.two\.snap$/m)
+  assert.match(readFileSync(snap('.one'), 'utf8'), /`\none\n`/)
+  assert.match(readFileSync(snap('.two'), 'utf8'), /`\ntwo\n`/)
+  assert.equal(existsSync(snap('')), false)
+  assert.equal(p.ubq('a.test.ts').code, 0)
+
+  // The file of a project that had no runs key: entry one reads it.
+  // An update writes a file only for the entry with a different value.
+  writeFileSync(snap(''), readFileSync(snap('.one')))
+  rmSync(snap('.one'))
+  rmSync(snap('.two'))
+  assert.equal(p.ubq('--run', 'one', 'a.test.ts').code, 0)
+  assert.match(p.ubq('--run', 'two', 'a.test.ts').out, /If the new value is correct: ubq --run two --update/)
+  assert.equal(p.ubq('--update', 'a.test.ts').code, 0)
+  assert.deepEqual([existsSync(snap('.one')), existsSync(snap('.two'))], [false, true])
+  assert.equal(p.ubq('a.test.ts').code, 0)
+})

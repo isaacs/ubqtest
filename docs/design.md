@@ -238,7 +238,8 @@ end. The test process adds them to its `coverage` event.
 **Browser.** A page from `browser()` of `'ubqtest/browser'`
 records coverage in Chromium. The ranges of a script go to the
 file that the script came from, through a source map if a server
-made the script from the file.
+made the script from the file. Playwright has no coverage for
+Firefox and WebKit, so a test there gives none for its page.
 
 **Built files.** If a loaded file has a source map that names
 source files of the project, its counts go to those source files.
@@ -428,7 +429,9 @@ project with the key pays for it.
 A test file that the `workers` key selects runs in workerd with
 the bindings of a wrangler config, because a test of a Worker is
 worth most in the real runtime. Front-end tests use the `Page` of
-Playwright with Chromium, started from the test process. Component
+Playwright with Chromium, Firefox, or WebKit, started from the test
+process. A run has one browser, and the `runs` key gives a run for
+each browser: the results need no second form. Component
 tests get the DOM of jsdom or happy-dom from the `dom` key, before
 the test file loads.
 

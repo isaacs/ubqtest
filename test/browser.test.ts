@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright-core'
+import { chromium, firefox, webkit } from 'playwright-core'
 import { assert, cleanup, test } from 'ubqtest'
 import { browser } from 'ubqtest/browser'
 import { project, remove } from './setup.ts'
@@ -12,6 +12,9 @@ import { project, remove } from './setup.ts'
 // `ubq browser install` downloads the browser. CI runs it.
 const installed = existsSync(chromium.executablePath().replace(/chromium-(\d+).*/, 'chromium_headless_shell-$1'))
 const skip = installed ? {} : { skip: 'the browser is not installed: node src/cli.ts browser install' }
+
+/** The other browsers that are here. One CI job has them. */
+const others = [firefox, webkit].filter(type => existsSync(type.executablePath())).map(type => type.name())
 
 // The first test of a file starts the browser. On a slow machine
 // that takes seconds, so the tests that use it have a long limit.
@@ -359,6 +362,95 @@ test('title', { timeout: 30_000 }, async () => {
   ])
 })
 
+test('the launch options of the configuration and of a call', { ...skip, timeout: 60_000 }, () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  p.configure({ timeout: 30_000, browser: { launch: { args: ['--user-agent=from-config'] } } })
+  writeFileSync(
+    join(p.dir, 'launch.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { browser, browserName } from 'ubqtest/browser'
+const agent = () => navigator.userAgent
+test('launch', async () => {
+  assert.equal(browserName, 'chromium')
+  const page = await browser()
+  assert.equal(await page.evaluate(agent), 'from-config')
+  const launch = { args: ['--user-agent=from-call'] }
+  const own = await browser({ launch })
+  assert.equal(await own.evaluate(agent), 'from-call')
+  // One browser for each set of options.
+  const running = (p: typeof page) => p.context().browser()
+  assert.equal(running(await browser({ launch })), running(own))
+  assert.equal(running(await browser()), running(page))
+  assert.notEqual(running(own), running(page))
+})
+`,
+  )
+  const r = p.ubq('launch.test.ts')
+  assert.equal(r.last, 'pass: 1 test', r.out + r.err)
+})
+
+test(
+  'each entry of the runs key has its browser, and its snapshots',
+  { skip: !others.length && 'Firefox and WebKit are not installed', timeout: 120_000 },
+  () => {
+    const p = project()
+    cleanup(() => remove(p.dir))
+    p.configure({ timeout: 60_000, runs: others.map(name => ({ name, browser: { type: name } })) })
+    writeFileSync(join(p.dir, 'src/app.js'), APP)
+    writeFileSync(join(p.dir, 'page.html'), '<script type="module" src="/src/app.js"></script>')
+    writeFileSync(
+      join(p.dir, 'type.test.ts'),
+      `import { assert, test } from 'ubqtest'
+import { browser, browserName } from 'ubqtest/browser'
+test('type', async () => {
+  const page = await browser()
+  await page.goto('/page.html')
+  await assert.eventually(() => page.title(), '3plus')
+  assert.equal(page.context().browser()?.browserType().name(), browserName)
+  assert.snapshot(browserName)
+})
+`,
+    )
+    const r = p.ubq('--update', 'type.test.ts')
+    assert.equal(r.code, 0, r.out + r.err)
+    for (const name of others)
+      assert(readFileSync(join(p.dir, `ubq-snapshots/type.test.ts.${name}.snap`), 'utf8').includes(`\n${name}\n`))
+    assert.equal(p.ubq('type.test.ts').code, 0)
+    // Only Chromium records coverage.
+    assert(!p.ubq('covers', 'src/app.js:1').out.includes('type.test.ts'))
+  },
+)
+
+test('ubq browser install: the browsers of each entry of the runs key', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // A package that prints the arguments of its command.
+  const folder = join(p.dir, 'node_modules/playwright-core')
+  mkdirSync(folder)
+  writeFileSync(join(folder, 'package.json'), '{}')
+  writeFileSync(join(folder, 'cli.js'), "console.log(process.argv.slice(2).join(' '))\n")
+  const install = (ubq?: object, ...args: string[]) => {
+    p.configure(ubq)
+    const r = p.ubq('browser', 'install', ...args)
+    return r.out + r.err
+  }
+  const entry = (name: string, launch?: object) => ({ name, browser: { type: name, ...(launch && { launch }) } })
+  assert.equal(install(), 'install chromium --only-shell\n')
+  assert.equal(install({ browser: { type: 'firefox' } }), 'install firefox\n')
+  assert.equal(install({ browser: { launch: { channel: 'msedge' } } }), 'install msedge\n')
+  const all = { runs: [{ name: 'a' }, entry('firefox'), entry('webkit')] }
+  assert.equal(install(all), 'install chromium firefox webkit --only-shell\n')
+  assert.equal(install(all, '--run', 'webkit'), 'install webkit\n')
+  // The complete Chromium has its headless program too.
+  assert.equal(
+    install({ runs: [{ name: 'a' }, entry('chromium', { headless: false }), entry('webkit')] }),
+    'install chromium webkit\n',
+  )
+  const bad = p.ubq('browser', 'remove')
+  assert.deepEqual([bad.code, bad.err], [4, 'ubq: the command is: ubq browser install [--run <name>]\n'])
+})
+
 test('a browser that is not there: in UBQ_BROWSER, or not installed', () => {
   const p = project()
   cleanup(() => remove(p.dir))
@@ -375,8 +467,30 @@ test('a browser that is not there: in UBQ_BROWSER, or not installed', () => {
   const path = run({ UBQ_BROWSER: join(p.dir, 'no-such-browser') })
   assert.deepEqual([path.status, path.stdout.split('\n')[0]], [1, 'FAIL page.test.ts > page'])
   assert.match(path.stdout, /no-such-browser/)
-  const none = run({ PLAYWRIGHT_BROWSERS_PATH: join(p.dir, 'no-browsers') })
+  const missing = { PLAYWRIGHT_BROWSERS_PATH: join(p.dir, 'no-browsers') }
+  const none = run(missing)
   assert.match(none.stdout, /^  Error: the browser is not installed\. Run: npx ubq browser install$/m)
+  // The variable names a Chromium program: it is not for Firefox.
+  p.configure({ browser: { type: 'firefox' } })
+  assert.match(
+    run({ ...missing, UBQ_BROWSER: join(p.dir, 'no-such-browser') }).stdout,
+    /^  Error: the browser is not installed\. Run: npx ubq browser install$/m,
+  )
+  // The install command does not read the options of a call.
+  p.configure()
+  for (const [launch, name] of [
+    ["{ channel: 'chromium' }", 'chromium'],
+    ['{ headless: false }', 'chromium'],
+  ]) {
+    writeFileSync(
+      join(p.dir, 'page.test.ts'),
+      `import { test } from 'ubqtest'\nimport { browser } from 'ubqtest/browser'\ntest('page', async () => {\n  await browser({ launch: ${launch} })\n})\n`,
+    )
+    assert.match(
+      run(missing).stdout,
+      new RegExp(`^  Error: the browser is not installed\\. Run: npx playwright-core install ${name}$`, 'm'),
+    )
+  }
 })
 
 test(

@@ -130,7 +130,7 @@ A test file is also a plain program: `node test/parse.test.ts`,
 | `ubq convert <folder>` | Changes the tests of tap, tape, ava, `node:test`, vitest, jest, `bun:test`, mocha, or Playwright Test to ubq. |
 | `ubq convert --undefined-keys [run]` | Adds each key with the value `undefined` that a failure of the run names to the expected value in the source. A converted `toEqual` call can need them. |
 | `ubq convert --transform=<name>` | Sets up a compiler (`typescript` or `swc`) for source that Node cannot run with only its types removed. |
-| `ubq browser install` | Downloads the browser for tests that use `'ubqtest/browser'`. |
+| `ubq browser install` | Downloads the browsers of the configuration for tests that use `'ubqtest/browser'`. |
 | `ubq doctor` | Checks the setup of the project. |
 | `ubq guide`, `ubq guide <topic>`, `ubq guide convert` | The guides, for the installed version: the core and its list of topics, one topic (`all` for the whole guide), and the steps to move a project to ubq. |
 | `ubq server` | Optional. Keeps test processes ready, which makes runs faster. |
@@ -235,8 +235,8 @@ person or an agent must decide (subtests, module mocks), it writes a
   gets the coverage of that process, on Node, Bun, or Deno. For a
   Deno child, the test process must be Node.
 - Tests of front-end code run in a real browser, with Playwright
-  and Chromium: `import { browser } from 'ubqtest/browser'`. The
-  project installs `playwright-core`. For tests of a server, the
+  and Chromium, Firefox, or WebKit: `import { browser } from
+  'ubqtest/browser'`. The project installs `playwright-core`. For tests of a server, the
   `browser` key names its address and the commands that start
   it, and a test reads the address as `baseURL`.
 - Component tests run with the DOM of jsdom or of happy-dom: the

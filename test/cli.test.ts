@@ -38,7 +38,7 @@ test('help, and the error of each command with a wrong or absent argument', () =
     4,
     'ubq: no topic "nope" in the guide. The topics are: mock, types, stored, ci, agents, dom, browser, runtimes, processes, service, workers, server, editors, config, requirements, all, convert',
   ])
-  assert.deepEqual(error('browser'), [4, 'ubq: the command is: ubq browser install'])
+  assert.deepEqual(error('browser'), [4, 'ubq: the command is: ubq browser install [--run <name>]'])
   assert.deepEqual(error('browser', 'install'), [
     4,
     'ubq: the project does not have the playwright-core package. Run: npm install --save-dev playwright-core',

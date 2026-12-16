@@ -774,7 +774,7 @@ export const convertSource = (
   const libraryValues: string[] = []
   /** True if a test of the file gets its page from `browser()`. */
   let usesBrowser = false
-  let usesBaseURL = false
+  const browserValues = new Set<'baseURL' | 'browserName'>()
   /** The names of the browsers of the Playwright library in the file: `chromium`. */
   const launchers = new Set<string>()
   /** The imports of `cloudflare:test`, and what becomes of their names. */
@@ -2619,7 +2619,8 @@ export const convertSource = (
   /**
    * Playwright: test(name, async ({ page }) => {}). The page is a
    * call of `browser()` now, at the start of the test. The context
-   * and the request come from the page. `baseURL` is an import.
+   * and the request come from the page. `baseURL` and
+   * `browserName` are imports.
    */
   const pageFixtures = (call: Node, fn: Node, path: Node[]): void => {
     const body = fn.body as Node
@@ -2634,10 +2635,10 @@ export const convertSource = (
     if (
       !names ||
       body.type !== 'BlockStatement' ||
-      names.some(([key, value]) => !value || !/^(page|context|request|baseURL)$/.test(key!)) ||
+      names.some(([key, value]) => !value || !/^(page|context|request|baseURL|browserName)$/.test(key!)) ||
       // A name of the file hides the import.
-      (names.some(([key]) => key !== 'baseURL') && hidesBrowser()) ||
-      (local('baseURL') && declares('baseURL'))
+      (names.some(([key]) => key !== 'baseURL' && key !== 'browserName') && hidesBrowser()) ||
+      (['baseURL', 'browserName'] as const).some(key => local(key) && declares(key))
     )
       return todo(path, TODO.fixture)
     const lines: string[] = []
@@ -2647,9 +2648,10 @@ export const convertSource = (
     const page = local('page') ?? '(await browser())'
     if (local('context')) lines.push(`const ${local('context')} = ${page}.context()`)
     if (local('request')) lines.push(`const ${local('request')} = ${local('page') ?? local('context') ?? page}.request`)
-    if (local('baseURL')) {
-      usesBaseURL = true
-      if (local('baseURL') !== 'baseURL') lines.push(`const ${local('baseURL')} = baseURL`)
+    for (const key of ['baseURL', 'browserName'] as const) {
+      if (!local(key)) continue
+      browserValues.add(key)
+      if (local(key) !== key) lines.push(`const ${local(key)} = ${key}`)
     }
     const opens = lines.some(line => line.includes('browser()'))
     const inner = body.body as Node[]
@@ -5398,10 +5400,10 @@ export const convertSource = (
   // The page of a test, and the names of the Playwright library
   // that the file had from `@playwright/test`.
   const more = [
-    (usesBrowser || usesBaseURL) &&
+    (usesBrowser || browserValues.size > 0) &&
       (commonJs ? "const { NAMES } = require('ubqtest/browser')" : "import { NAMES } from 'ubqtest/browser'").replace(
         'NAMES',
-        [usesBaseURL && 'baseURL', usesBrowser && 'browser'].filter(Boolean).join(', '),
+        [...browserValues, ...(usesBrowser ? ['browser'] : [])].sort().join(', '),
       ),
     libraryTypes.length && `import type { ${libraryTypes.join(', ')} } from 'playwright-core'`,
     libraryValues.length && `import { ${libraryValues.join(', ')} } from 'playwright-core'`,

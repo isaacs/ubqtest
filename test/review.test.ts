@@ -90,6 +90,29 @@ test('ubq review: removed, skipped, and weaker tests, changed snapshots, and new
   )
 })
 
+test('ubq review: a changed snapshot of an entry of the runs key has the name of the entry', () => {
+  const p = setup()
+  p.configure({ runs: [{ name: 'one' }, { name: 'two' }] })
+  const snap = (name: string) => p.file(`ubq-snapshots/test/math.test.ts${name}.snap`)
+  const text = readFileSync(snap(''), 'utf8')
+  writeFileSync(snap('.two'), text)
+  // Not an entry: the name stays as it is.
+  writeFileSync(snap('.old'), text)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'runs')
+  for (const name of ['.two', '.old']) writeFileSync(snap(name), text.replace('a: 2', 'a: 3'))
+  assert.deepEqual(
+    p
+      .review()
+      .out.match(/^snapshot changed: .*(?=\. To see)/gm)
+      ?.sort(),
+    [
+      'snapshot changed: test/math.test.ts > math > snap 1 (run two)',
+      'snapshot changed: test/math.test.ts.old > math > snap 1',
+    ],
+  )
+})
+
 test('ubq review: changed assertions, conditional skips, a moved file, and names that review cannot know', () => {
   const p = setup()
   p.git('mv', 'test/math.test.ts', 'test/m.test.ts')

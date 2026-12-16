@@ -7,7 +7,7 @@
 import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, posix } from 'node:path'
-import { isBuild, isHelper, UsageError } from './config.ts'
+import { config, isBuild, isHelper, UsageError } from './config.ts'
 import { convertSource } from './convert.ts'
 import { patternImports, restorePlan } from './convert-restore.ts'
 import { changedLines, diffOption } from './git.ts'
@@ -549,8 +549,14 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     if (snap) {
       const was = snapshotEntries(textBefore ?? '')
       const is = snapshotEntries(textNow ?? '')
+      // The file of an entry of the `runs` key has its name at the end.
+      const testOf = (run: string): string => snap[1]!.slice(0, -run.length - 1)
+      const run = config().runs?.find(
+        ({ name }) => snap[1]!.endsWith(`.${name}`) && existsSync(join(projectRoot(), testOf(name))),
+      )?.name
+      const test = run ? testOf(run) : snap[1]!
       for (const [key, value] of was) {
-        const id = `${snap[1]} > ${key}`
+        const id = `${test} > ${key}${run ? ` (run ${run})` : ''}`
         if (!is.has(key)) items.push([`snapshot removed: ${id}`])
         else if (is.get(key) !== value)
           items.push([`snapshot changed: ${id}. To see it: git diff ${base.slice(0, 7)} -- ${name}`])

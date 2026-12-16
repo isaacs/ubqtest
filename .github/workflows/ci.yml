@@ -89,6 +89,10 @@ jobs:
           restore-keys: browser-${{ runner.os }}-
       - name: Browser for the front-end tests
         run: node src/cli.ts browser install
+      # One job has the other browsers. Their tests skip with none.
+      - name: Firefox and WebKit
+        if: matrix.os == 'ubuntu-latest' && matrix.runtime == 'node' && matrix.node == 26
+        run: npx playwright-core install --with-deps firefox webkit
       - name: Test on Node
         if: matrix.runtime == 'node'
         run: node src/cli.ts

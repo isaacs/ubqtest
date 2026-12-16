@@ -5,10 +5,27 @@
 import { spawn } from 'node:child_process'
 import { closeSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { config, UsageError } from './config.ts'
+import { config, eachEntry, UsageError } from './config.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
 
 const START_MS = 30_000
+
+/**
+ * The arguments of `install` of Playwright for the browsers of the
+ * configuration, in each entry of the `runs` key. With its default
+ * options, Chromium needs only its headless program, which is a
+ * smaller download.
+ */
+export const installArgs = (): string[] => {
+  const names = eachEntry(() => {
+    const { type = 'chromium', launch } = config().browser ?? {}
+    if (type !== 'chromium') return type
+    return typeof launch?.channel === 'string' ? launch.channel : launch?.headless === false ? type : ''
+  })
+  const full = [...new Set(names)].filter(Boolean)
+  // The option is for Chromium only, and it leaves out the complete one.
+  return !names.includes('') || full.includes('chromium') ? full : ['chromium', ...full, '--only-shell']
+}
 
 const answers = async (url: string): Promise<boolean> => {
   try {
