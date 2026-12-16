@@ -4752,7 +4752,7 @@ export const convertSource = (
       const moves =
         callee.type === 'MemberExpression' &&
         roleOf(callee.object as Node) === 'vi' &&
-        /^advanceTimersByTime(Async)?$/.test(nameOf(callee.property as Node) ?? '') &&
+        /^advanceTimersByTime(Async)?$/.test(String(nameOf(callee.property as Node))) &&
         isZero(first)
       const starts = nameOf(callee) === 'setTimeout' && !!first && (!second || isZero(second))
       if (moves || starts) for (const { block, call } of clockScopes) if (path.includes(block)) zeroClocks.add(call)
