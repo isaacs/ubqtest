@@ -528,7 +528,7 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 | `vi.mock`, `jest.mock` | `mockImport` |
 | `vi.fn`, `jest.fn` | `spy` |
 | `vi.useFakeTimers` | `fakeClock` |
-| `toMatchSnapshot` | `assert.snapshot(value)` |
+| `toMatchSnapshot`, `toMatchInlineSnapshot` | `assert.snapshot(value)` |
 | `expectTypeOf(x).toEqualTypeOf<T>()` | `assert.type<typeof x, T>()` |
 | `assert.doesNotThrow` | call the function, then assert on its result |
 | a subtest in a test, `t.plan`, `t.end` | `describe`. A test ends when its function ends. |

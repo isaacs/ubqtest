@@ -21,6 +21,7 @@ import {
   resolveImport,
   restorePlan,
 } from './convert-restore.ts'
+import { addEntries, inlineEntries, inlineText, type SnapshotCall, staticText } from './convert-snapshots.ts'
 import type { Node } from './instrument.ts'
 import { OLD_TOOL } from './doctor.ts'
 import { gitIgnored } from './git.ts'
@@ -77,6 +78,11 @@ export interface Converted {
    * and the index of the argument.
    */
   passed?: { module: string; name: string; local: string; index: number }[]
+  /**
+   * The inline snapshots of the file: the entries for its snapshot
+   * file, and the count of those with no entry.
+   */
+  inline?: { entries: Map<string, string>; left: number }
 }
 
 /**
@@ -193,6 +199,7 @@ const MATCHERS: Record<string, Rule> = {
   toHaveBeenCalledTimes: 'assert.wasCalledTimes($0, $1)',
   toHaveBeenCalledOnce: 'assert.wasCalledTimes($0, 1)',
   toMatchSnapshot: { 1: 'assert.snapshot($0)' },
+  toMatchInlineSnapshot: { 1: 'assert.snapshot($0)' },
   // The precision is the same number: a count of digits, 2 if absent.
   toBeCloseTo: { 2: 'assert.close($0, $1)', 3: 'assert.close($0, $1, $2)' },
   // The same as `key in object`. The arguments keep their order.
@@ -426,7 +433,7 @@ const TODO = {
   notThrow:
     'Call the function, then assert on its result. For a function with no result, assert on what it changed, or on the calls of a spy.',
   inline:
-    'ubq has no inline snapshot. For a string, compare it with the text: assert.equal(value, `text`). For another value: assert.snapshot(value), then ubq --update <file>, and check that the new snapshot has the old text.',
+    'assert.snapshot takes no property matchers. Replace each part of the value that changes between runs with a fixed value, then: assert.snapshot(value), and ubq --update <file>.',
   path: "toHaveProperty('a.b') passes for one key with the name 'a.b', and for the key b of the object at the key a. Look at the value to see which one it has. For one key with a dot in its name: assert('a.b' in x). For a path of keys: assert('b' in x.a). Use assert(!(...)) for not.",
   only: 'ubq has no .only. Run one test with: ubq <file>:<line>.',
   resolves: 'A test needs an assertion. Await the promise and assert on its value.',
@@ -1045,6 +1052,8 @@ export const convertSource = (
    * from `start` to `end` moves by `by` spaces.
    */
   const shifts: { start: number; end: number; by: number }[] = []
+  /** The calls that became `assert.snapshot`. */
+  const snapshots: SnapshotCall[] = []
   /** The statement that has a node in it, from the path to the node. */
   const statementOf = (path: Node[]): Node => {
     for (let i = path.length - 1; i > 0; i--) {
@@ -1119,6 +1128,11 @@ export const convertSource = (
    * goes on in them.
    */
   const rewrite = (node: Node, rule: string, args: Node[]): Node[] => {
+    if (rule.includes('assert.snapshot(')) {
+      const inline = nameOf((node.callee as Node).property as Node) === 'toMatchInlineSnapshot'
+      const text = inline ? staticText((node.arguments as Node[])[0]) : undefined
+      snapshots.push({ start: node.start, inline, text: text === undefined ? undefined : inlineText(text) })
+    }
     // A name for the parameter of a callback that the arguments do not use.
     // In TypeScript it has a type: the list can have the type any.
     if (rule.includes('ITEM'))
@@ -4218,6 +4232,7 @@ export const convertSource = (
       changes++
       return []
     }
+    if (method === 'toMatchInlineSnapshot' && args[0] && staticText(args[0]) === undefined) return fail()
     if (method === 'toHaveProperty' && !/^(['"])[\w$-]+\1$/.test(args[0] ? text(args[0]) : '')) return fail()
     let rule = pick((not ? NOT_MATCHERS[method] : undefined) ?? MATCHERS[method] ?? '$9', all.length)
     if (!rule || rule === '$9') return fail()
@@ -5587,6 +5602,7 @@ export const convertSource = (
       `the command made text that is not code (${message.replace(/ \(\d+:\d+\)$/, '')}) from the statement that became: ${line?.trim()}. The file did not change. Convert this file by hand.`,
     )
   }
+  const inline = snapshots.some(call => call.inline) ? inlineEntries(after, children, snapshots) : undefined
   // --- Names of the old tool that the new text still uses ---
   // The rules above know many forms of the old tool, and not each
   // one. A statement that still uses a name of the old tool, and
@@ -5694,6 +5710,7 @@ export const convertSource = (
     ...(guess && { guess }),
     ...(freed.size && { helpers: freed }),
     ...(passed.length && { passed }),
+    ...(inline && { inline }),
   }
 }
 
@@ -5938,6 +5955,11 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   /** The files with a matcher outside an `expect()` call that became a pattern, and the count of such matchers. */
   const free: string[] = []
   let matchers = 0
+  /** The count of inline snapshots whose text is in a snapshot file now. */
+  let inlined = 0
+  /** The files with inline snapshots that have no entry, and the count of such snapshots. */
+  const unsaved: string[] = []
+  let textless = 0
   /** Files that use no test tool that this command knows. */
   const unknown: string[] = []
   /** The text of each hint of the report, in the order of its first place. */
@@ -6078,6 +6100,13 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     if (result.matchers) free.push(file)
     written.push(file)
     if (!dry) writeFileSync(path, result.code)
+    if (result.inline) {
+      const { entries } = result.inline
+      if (entries.size && !dry) addEntries(root, file, entries)
+      inlined += entries.size
+      textless += result.inline.left
+      if (result.inline.left) unsaved.push(file)
+    }
     // A file with no tests is a helper. Its name is not a problem.
     if (
       !TEST_NAME.test(file) &&
@@ -6326,6 +6355,14 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   if (matchers)
     out(
       counted`note: ${matchers} matcher|matchers of expect outside an expect() call got the form of a pattern, in ${free.slice(0, 5).join(', ')}${free.length > 5 ? `, and ${free.length - 5} more` : ''}. A pattern is correct in assert.match and in assert.matchOnly: the code that gets the value must compare with one of them. assert.deepEqual fails for a pattern, with a hint. For a typed parameter that gets the value, use the type Pattern<T> of ubqtest.`,
+    )
+  if (inlined)
+    out(
+      counted`${dry ? 'to write' : 'wrote'} the text of ${inlined} inline snapshot|snapshots to ubq-snapshots/. Commit that folder.`,
+    )
+  if (textless)
+    out(
+      counted`note: ${textless} inline snapshot|snapshots became assert.snapshot with no saved text, in ${unsaved.slice(0, 5).join(', ')}${unsaved.length > 5 ? `, and ${unsaved.length - 5} more` : ''}. The value is not a string, or the name of its test or its number in the test is not certain. First run ubq: it checks the snapshots that have text. Then run ubq --update <file>, and compare each new entry with the old text in git diff.`,
     )
   // A TODO can look easy. The reader must know why it is there.
   if (todos)

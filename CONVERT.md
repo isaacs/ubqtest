@@ -691,6 +691,7 @@ gets a TODO too.
 | `toBeCalled`, `toBeCalledTimes`, `toBeCalledWith`, `lastCalledWith`, `nthCalledWith` | as `toHaveBeenCalled` and the others |
 | `toBeTypeOf('string')` | `assert.equal(typeof a, 'string')` |
 | `toMatchSnapshot()` | `assert.snapshot(a)` |
+| `toMatchInlineSnapshot(text)` | `assert.snapshot(a)`, with the text in the snapshot file |
 | `expectTypeOf(a).toEqualTypeOf<T>()` | `assert.type<typeof a, T>()` (other matchers of `expectTypeOf` get a TODO, and so does an expression that is not a name: put it in a `const` first) |
 | `vi.fn(impl)`, `jest.fn(impl)` | `spy(impl)` |
 | `vi.spyOn(object, key)` | `spyOn(object, key)` |
@@ -991,10 +992,19 @@ Things to check by hand:
   `toHaveProperty('k', value)` becomes
   `assert.deepEqual(Object(x)['k'], value)`, and with `not`,
   `assert(!isDeepEqual(Object(x)['k'], value))`.
-- **`toMatchInlineSnapshot(text)`.** ubq has no inline snapshot.
-  For a string, `assert.equal(value, text)`. For another value,
-  `assert.snapshot(value)`, then `ubq --update <file>`: check that
-  the new snapshot has the old text.
+- **`toMatchInlineSnapshot(text)`** becomes
+  `assert.snapshot(value)`. `ubq convert` writes the old text to
+  `ubq-snapshots/<test file>.snap`, so the first run compares the
+  value with it. Commit that folder. If you change the name of the
+  test file, change the name of its snapshot file too. The report
+  counts the snapshots with no saved text. These are the text of
+  an object or an array (ubq writes it in a different form), a
+  string with `\"` or `\\` that some versions of the old tools
+  escape and others do not, a call in a loop or a callback, and a
+  test whose name is not plain text. For them, first run `ubq`: it
+  checks the snapshots that have text. Then run `ubq --update
+  <file>`, and compare each new entry with the old text in `git
+  diff`. A call with property matchers gets a TODO.
 - **`.only`.** The command removes it, with a TODO. ubq runs one
   test from the command line.
 - **`vi.mock(path)`, `jest.mock(path)`.** `ubq convert` changes a

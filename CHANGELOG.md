@@ -15,6 +15,11 @@
   `runs` has its own snapshot files. See "Tests in a browser" in
   GUIDE.md.
 
+- `ubq convert` changes `toMatchInlineSnapshot(text)` to
+  `assert.snapshot(value)`, and writes the text to the snapshot
+  file of the test file. See "toMatchInlineSnapshot" in
+  CONVERT.md.
+
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its

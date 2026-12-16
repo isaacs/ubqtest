@@ -1200,11 +1200,7 @@ describe.runIf(a)('c', () => {})
     "  assert.equal(typeof x, 'string')",
     "  assert.notEqual(typeof x, 'number')",
     '  f()',
-    ...todo(
-      'ubq has no inline snapshot. For a string, compare it with the text: assert.equal(value, `text`). For another value: assert.snapshot(value), then ubq --update <file>, and check that the new snapshot has the old text.',
-      '  ',
-    ),
-    "  expect(x).toMatchInlineSnapshot('1')",
+    '  assert.snapshot(x)',
     ...todo(
       'Delete this call. A test with no assertion fails in ubq. If an assertion is in a callback, make the test wait for the callback: await a promise, then assert on the values that the callback got.',
       '  ',

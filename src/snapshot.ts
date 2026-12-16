@@ -66,6 +66,14 @@ const counts = new Map<string, number>()
 export const snapshotEntries = (text: string): Map<string, string> =>
   new Map([...text.replaceAll('\r\n', '\n').matchAll(ENTRY)].map(m => [unescape(m[1]!), unescape(m[2]!)]))
 
+/** The text of a snapshot file with these entries. */
+export const snapshotFileText = (entries: Map<string, string>): string =>
+  HEADER +
+  [...entries.keys()]
+    .sort((x, y) => x.localeCompare(y, 'en', { numeric: true }))
+    .map(k => `\nexports[\`${escape(k)}\`] = \`\n${escape(entries.get(k)!)}\n\`\n`)
+    .join('')
+
 const load = (testFile: string): void => {
   if (file !== undefined) return
   file = testFile
@@ -165,12 +173,8 @@ export const saveSnapshots = (testFile: string, ran: Set<string>, all: Set<strin
   const path = join(projectRoot(), snapshotFile(testFile))
   if (!entries.size) rmSync(path, { force: true })
   else {
-    const keys = [...entries.keys()].sort((x, y) => x.localeCompare(y, 'en', { numeric: true }))
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(
-      path,
-      HEADER + keys.map(k => `\nexports[\`${escape(k)}\`] = \`\n${escape(entries.get(k)!)}\n\`\n`).join(''),
-    )
+    writeFileSync(path, snapshotFileText(entries))
   }
   saved = entries
   return changed
