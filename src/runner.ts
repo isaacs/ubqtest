@@ -15,7 +15,6 @@ import {
   writeFileSync,
 } from 'node:fs'
 import * as nodeModule from 'node:module'
-import { availableParallelism } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
@@ -49,7 +48,7 @@ import { hangReruns } from './hang.ts'
 import { repeater } from './repeat.ts'
 import { runWithRetries } from './retry.ts'
 import { shuffle } from './shuffle.ts'
-import { rootSlots, serveSlots } from './slots.ts'
+import { fileLimit, rootSlots, serveSlots } from './slots.ts'
 import { fileHash, inputs, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
 import { statusSink } from './status.ts'
 import { lineDiff, withSince } from './since.ts'
@@ -909,7 +908,7 @@ export const workspaces = (): string[] => {
  * has not ended prints as it runs, and the others wait in memory.
  */
 const runWorkspaces = async (folders: string[], args: string[]): Promise<number> => {
-  const slots = await serveSlots(availableParallelism() + 1)
+  const slots = await serveSlots(fileLimit())
   /** The output of each workspace that does not print yet. */
   const waiting = folders.map(() => [] as [NodeJS.WriteStream, Buffer][])
   const codes: (number | null | undefined)[] = folders.map(() => undefined)
@@ -936,8 +935,15 @@ const runWorkspaces = async (folders: string[], args: string[]): Promise<number>
               cwd: join(projectRoot(), folder),
               stdio: ['ignore', 'pipe', 'pipe'],
               // The output goes through a pipe: it keeps the colors
-              // of a terminal.
-              env: { ...process.env, UBQ_SLOTS: String(slots.port), ...(colors() && { UBQ_COLOR: '1' }) },
+              // of a terminal. UBQ_PARALLEL is the count of the
+              // slots. With it, a workspace would not use its own
+              // `parallel` key, such as false for a shared server.
+              env: {
+                ...process.env,
+                UBQ_PARALLEL: undefined,
+                UBQ_SLOTS: String(slots.port),
+                ...(colors() && { UBQ_COLOR: '1' }),
+              },
             },
           )
           child.stdout.on('data', (data: Buffer) => show(at, process.stdout, data))
@@ -1105,6 +1111,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   const check = process.env.UBQ_COVERAGE_CHECK
   if (check && check !== '0' && check !== '1')
     throw new UsageError(`UBQ_COVERAGE_CHECK must be 0 or 1, not ${JSON.stringify(check)}`)
+  const atOnce = fileLimit()
   // A run of a selection does not run all code. The one-file path
   // has the same check (UBQ_FULL). With the `runs` key, the check is
   // after the last entry.
@@ -1423,9 +1430,9 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     const queue = [...ordered]
     // One more than the CPUs: a test that waits for a timer or for a
     // child process uses no CPU while it waits.
-    // With `"parallel": false`, the test files share something, such
-    // as one server, and run one at a time.
-    const jobs = config().parallel === false ? 1 : Math.min(availableParallelism() + 1, queue.length)
+    // The `parallel` key sets a different count: the test files share
+    // something, such as one server, or start heavy processes.
+    const jobs = Math.min(atOnce, queue.length)
     await Promise.all(
       Array.from({ length: jobs }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {

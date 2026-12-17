@@ -4,7 +4,7 @@ import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, w
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assert, cleanup, test } from 'ubqtest'
+import { assert, cleanup, env, test } from 'ubqtest'
 import { cli, project } from './setup.ts'
 
 test('a test ID selects one test, and a group ID selects its tests', () => {
@@ -243,6 +243,51 @@ test('t', { timeout: 120_000 }, async () => {
   }
   assert.lessThanOrEqual(most, slots)
   assert(both, 'the files of a and b ran at the same time')
+})
+
+test('the parallel count of the root is for all workspaces, and each workspace keeps its own key', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  const log = join(p.dir, 'log.txt')
+  const root = (parallel?: number) =>
+    writeFileSync(
+      join(p.dir, 'package.json'),
+      JSON.stringify({ type: 'module', workspaces: ['packages/*'], ubq: { parallel } }),
+    )
+  for (const name of ['a', 'b']) {
+    const dir = join(p.dir, 'packages', name)
+    mkdirSync(dir, { recursive: true })
+    const ubq = { parallel: name === 'a' ? false : 3 }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, type: 'module', ubq }))
+    for (const file of ['x', 'y', 'z'])
+      writeFileSync(
+        join(dir, `${file}.test.ts`),
+        `import { appendFileSync } from 'node:fs'
+import { assert, test } from 'ubqtest'
+test('t', async () => {
+  appendFileSync(${JSON.stringify(log)}, '+${name}')
+  await new Promise(resolve => setTimeout(resolve, 200))
+  appendFileSync(${JSON.stringify(log)}, '-${name}')
+  assert.equal(process.env.UBQ_PARALLEL, undefined)
+})
+`,
+      )
+  }
+  /** The most test files of the workspaces that ran at once. */
+  const most = (names: string): number => {
+    writeFileSync(log, '')
+    const r = p.ubq()
+    assert.equal(r.last, 'workspaces: 2 passed', r.out + r.err)
+    let now = 0
+    const events = readFileSync(log, 'utf8').match(/../g)!
+    return Math.max(...events.map(([sign, name]) => (names.includes(name!) ? (now += sign === '+' ? 1 : -1) : 0)))
+  }
+  env({ UBQ_PARALLEL: undefined })
+  root(1)
+  assert.equal(most('ab'), 1)
+  // The variable replaces the key of the root, and not that of a workspace.
+  env({ UBQ_PARALLEL: '6' })
+  assert.equal(most('a'), 1)
 })
 
 test('at the root of a monorepo with no tests, ubq runs each workspace', () => {

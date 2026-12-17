@@ -248,6 +248,11 @@ it can to the `ubq` key of `package.json`.
   command writes it if it is a plain number, and prints a note if
   not, and for the `retries` of a Playwright config. A test and a
   group have no such option.
+- `maxWorkers` of a vitest config is the `parallel` key, and
+  `fileParallelism: false` is `"parallel": false`. The command
+  writes the key if the value is plain. If not, such as
+  `process.env.CI ? 4 : undefined`, it prints a note:
+  `UBQ_PARALLEL=4` in the environment sets the count for one run.
 - `test.projects` of a vitest config is the `runs` key: each
   project with a name becomes an entry, with its `include`,
   `exclude`, `env`, `testTimeout` (as `timeout`), and `retry` (as
@@ -1485,9 +1490,10 @@ Things to check by hand:
   `"runs"` key with one entry for each browser: see `ubq guide
   browser`.
   For more than one `webServer`, `"command"` is a list of
-  commands. With `workers: 1`, the command prints a second note:
-  if the test files share one server and cannot run at the same
-  time, add `"parallel": false`.
+  commands. With `workers`, the command prints a second note, with
+  the `"parallel"` key to add. With `workers: 1`: if the test
+  files share one server and cannot run at the same time, add
+  `"parallel": false`.
 - **Something still open at the end of a file.** Playwright Test
   ends its workers with a connection or a timer still open. ubq
   reports a file error: "the tests ended, but the process did not

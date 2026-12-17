@@ -34,6 +34,12 @@
   `ubq convert` writes the key from `retry` of a vitest config. See
   `retries` in docs/config.md.
 
+- The `parallel` key also takes a count of test files that run at
+  once (`4`), or a percentage of the CPUs (`"50%"`).
+  `UBQ_PARALLEL` in the environment replaces the key for one run.
+  `ubq convert` writes the key from a vitest config. See
+  `parallel` in docs/config.md.
+
 - An empty mock of `mockImport` works for a module whose export is a
   `Set`, a `Map`, a `Date`, or an object with private fields.
 

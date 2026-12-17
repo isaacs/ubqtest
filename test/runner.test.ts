@@ -1,10 +1,12 @@
 // The runner: many files, selection, exit codes, and dead processes.
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assert, cleanup, test } from 'ubqtest'
+import { assert, cleanup, env, test } from 'ubqtest'
+import { config, type Parallel } from '../src/config.ts'
+import { fileLimit } from '../src/slots.ts'
 import { fixtures as cwd, project, remove } from './setup.ts'
 
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
@@ -412,6 +414,77 @@ test('alone', async () => {
   p.configure({ parallel: false })
   const r = p.ubq()
   assert.equal(r.last, 'pass: 3 tests', r.out)
-  p.configure({ parallel: 1 })
-  assert.match(p.ubq().err, /"ubq\.parallel" in package\.json must be true or false/)
+  p.configure({ parallel: 0 })
+  assert.contains(
+    p.ubq().err,
+    '"ubq.parallel" in package.json must be true, false, a count of test files, such as 4, or a percentage of the CPUs, such as "50%"',
+  )
+})
+
+test('UBQ_PARALLEL replaces the parallel key', () => {
+  const before = config().parallel
+  cleanup(() => void (config().parallel = before))
+  const cpus = availableParallelism()
+  const limit = (parallel: Parallel | undefined, text?: string, usual?: number): number => {
+    config().parallel = parallel
+    env({ UBQ_PARALLEL: text })
+    return fileLimit(usual)
+  }
+  assert.equal(limit(undefined), cpus + 1)
+  assert.equal(limit(true), cpus + 1)
+  assert.equal(limit(undefined, undefined, 3), 3)
+  assert.equal(limit(false), 1)
+  assert.equal(limit(4), 4)
+  assert.equal(limit('100%'), cpus)
+  assert.equal(limit('50%'), Math.max(1, Math.floor(cpus / 2)))
+  // At least one.
+  assert.equal(limit('0.1%'), 1)
+  assert.equal(limit(false, '2'), 2)
+  assert.equal(limit(4, '200%'), cpus * 2)
+  assert.equal(limit(4, 'true'), cpus + 1)
+  assert.equal(limit(4, 'false'), 1)
+  assert.equal(limit(4, ''), 4)
+  for (const bad of ['0', 'many', '-1', '1.5'])
+    assert.throws(() => limit(4, bad), {
+      message: `UBQ_PARALLEL must be true, false, a count of test files, such as 4, or a percentage of the CPUs, such as 50%, not "${bad}"`,
+    })
+})
+
+test('a run keeps to the count of the parallel key, and to UBQ_PARALLEL', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  const log = join(p.dir, 'log.txt')
+  for (let i = 0; i < 5; i++)
+    writeFileSync(
+      join(p.dir, `f${i}.test.ts`),
+      `import { appendFileSync, readFileSync } from 'node:fs'
+import { assert, test } from 'ubqtest'
+test('t', { timeout: 60_000 }, async () => {
+  appendFileSync('log.txt', '+')
+  // The first files wait for a second one, so that two run at once.
+  for (let n = 0; process.env.PAIR && n < 300 && readFileSync('log.txt', 'utf8').split('+').length < 3; n++)
+    await new Promise(resolve => setTimeout(resolve, 100))
+  await new Promise(resolve => setTimeout(resolve, 100))
+  appendFileSync('log.txt', '-')
+  assert(true)
+})
+`,
+    )
+  /** The most test files that ran at once. */
+  const most = (): number => {
+    writeFileSync(log, '')
+    const r = p.ubq()
+    assert.equal(r.last, 'pass: 5 tests', r.out + r.err)
+    let now = 0
+    return Math.max(...[...readFileSync(log, 'utf8')].map(sign => (now += sign === '+' ? 1 : -1)))
+  }
+  env({ UBQ_PARALLEL: undefined, PAIR: '1' })
+  p.configure({ parallel: 2 })
+  assert.equal(most(), 2)
+  env({ UBQ_PARALLEL: '1', PAIR: undefined })
+  assert.equal(most(), 1)
+  env({ UBQ_PARALLEL: 'x' })
+  const bad = p.ubq()
+  assert.equal(bad.code, 4)
+  assert.contains(bad.err, 'UBQ_PARALLEL must be')
 })

@@ -24,8 +24,8 @@ export interface Config {
   bunInspectorCoverage?: boolean
   /** The browser of `ubqtest/browser`, and the server of its pages. */
   browser?: BrowserConfig
-  /** False runs the test files one at a time. */
-  parallel?: boolean
+  /** How many test files run at once, at most: a count, or a part of the CPUs. False is 1. */
+  parallel?: Parallel
   /** A command that prepares the checkout of `--baseline`, such as a build. */
   baseline?: string
   /** Test files that run in workerd, each group with its wrangler config. */
@@ -116,6 +116,17 @@ const workers = (v: unknown): boolean =>
 const textValues = (v: unknown): boolean =>
   typeof v === 'object' && !!v && !Array.isArray(v) && Object.values(v).every(value => typeof value === 'string')
 
+export type Parallel = boolean | number | `${string}%`
+
+/** True for a value of the `parallel` key. */
+export const isParallel = (v: unknown): v is Parallel =>
+  typeof v === 'boolean' ||
+  (Number.isInteger(v) && (v as number) > 0) ||
+  (typeof v === 'string' && /^\d+(\.\d+)?%$/.test(v) && parseFloat(v) > 0)
+
+/** The form of a value of the `parallel` key, for an error message. */
+export const PARALLEL_FORM = 'true, false, a count of test files, such as 4, or a percentage of the CPUs, such as "50%"'
+
 const retries = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0
 
 const runs = (v: unknown): boolean =>
@@ -180,7 +191,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     browser,
     'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), and "type" ("chromium", "firefox", or "webkit") and "launch" (the launch options of Playwright) for the browser, such as { "url": "http://localhost:5173", "command": "npm run dev" }',
   ],
-  parallel: [v => typeof v === 'boolean', 'true or false'],
+  parallel: [isParallel, PARALLEL_FORM],
   baseline: [v => typeof v === 'string' && !!v, 'a command, such as "npm run build"'],
   workers: [
     workers,

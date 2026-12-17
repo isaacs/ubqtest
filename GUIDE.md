@@ -380,7 +380,11 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   Test files run in parallel, each in its own process, in a random
   order. A run with a failure prints the seed. `ubq --seed <n>`
   repeats the order. `"parallel": false` in the `ubq` key runs
-  the files one at a time.
+  the files one at a time. `"parallel": 4` runs 4 at once, at
+  most, and `"parallel": "50%"` runs a file for each 2 CPUs: for
+  tests that start heavy processes. `UBQ_PARALLEL=2` in the
+  environment replaces the key for one run, such as on a small CI
+  machine.
 - `fakeClock` replaces the global timers and `Date`. It also
   replaces a name that a file imported from `node:timers` or
   `node:timers/promises`. On Bun and Deno, that is for the files
@@ -865,9 +869,9 @@ What the store is, and what to expect from it:
 
 A run record has the variables of the environment that can change a
 result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,
-`UBQ_COVERAGE_CHECK`, and `UBQ_BROWSER`, and the version of ubq. If
-they differ from the run before, `ubq failures` and `ubq show` print a
-line that names them: `environment: TZ=UTC. In run 7: TZ not set`.
+`UBQ_COVERAGE_CHECK`, `UBQ_BROWSER`, and `UBQ_PARALLEL`, and the
+version of ubq. If they differ from the run before, `ubq failures`
+and `ubq show` print a line that names them: `environment: TZ=UTC. In run 7: TZ not set`.
 
 More run commands:
 
@@ -1579,7 +1583,7 @@ Most projects need none. The keys of the `ubq` key of
 | `bunInspectorCoverage` | `true` records coverage for a plain `bun <test file>`, with places that can be wrong. If the Bun version gives no places, the run says so on stderr. `ubq <test file>` on Bun does not need it. |
 | `dom` | The DOM of jsdom or of happy-dom: `ubq guide dom`. |
 | `browser` | `ubq guide browser`. |
-| `parallel` | `false` runs the test files one at a time: for test files that share one server or one database. |
+| `parallel` | How many test files run at once, at most: a count (`4`), a percentage of the CPUs (`"50%"`), or `false` for one at a time, for test files that share one server or one database. `UBQ_PARALLEL` in the environment replaces it. |
 | `baseline` | A command that `ubq --baseline` runs in its checkout before the tests, such as `"npm run build"`. |
 | `pretest`, `service`, `posttest` | Commands before, while, and after the tests run: `ubq guide service`. |
 | `workers` | `ubq guide workers`. |
@@ -1633,7 +1637,9 @@ A folder with its own `package.json` is a different project: run
 its own, `ubq` runs each workspace: the folders of `workspaces` in
 `package.json`, or of `packages` in `pnpm-workspace.yaml`. The
 workspaces run at the same time, and their test files share the
-processes of one run. The output of each workspace is in the order
+processes of one run. The `parallel` key of the root, or
+`UBQ_PARALLEL`, sets the count for all of them together. Each
+workspace also keeps to its own key. The output of each workspace is in the order
 of the list.
 
 Build output and build tools are not source of the program. `ubq

@@ -3347,6 +3347,7 @@ test('vitest: convert writes the runs key from the projects of the vitest config
   test: {
     env: { TOP: '1' },
     retry: 2,
+    fileParallelism: false,
     projects: [
       { test: { name: 'node', include: ['test/**/*.test.ts'], env: { RUNTIME: 'node', N: 2 } } },
       { test: { name: { label: 'bun' }, root: 'b', exclude: ['x/**'], testTimeout: 9000, retry: 0 } },
@@ -3371,10 +3372,11 @@ test('vitest: convert writes the runs key from the projects of the vitest config
   )
   const out = p.ubq('convert', 'old.ts').out.split('\n')
   assert.deepEqual(
-    out.filter(line => /"runs"|test\.projects|ubq\.(env|retries)/.test(line)),
+    out.filter(line => /"runs"|test\.projects|ubq\.(env|retries|parallel)/.test(line)),
     [
       'wrote "ubq.env" to package.json: "env": {"TOP":"1"}',
       'wrote "ubq.retries" to package.json: "retries": 2',
+      'wrote "ubq.parallel" to package.json: "parallel": false',
       'wrote "ubq.runs" to package.json: "runs": [{"name":"node","include":["test/**/*.test.ts"],"env":{"RUNTIME":"node","N":"2"}},{"name":"bun","exclude":["b/x/**"],"timeout":9000,"retries":0},{"name":"deno","env":{"RUNTIME":"deno"}},{"name":"c","include":["c/*.test.ts"]}]',
       ...Array(7).fill(
         'note: a project of test.projects in vitest.config.ts is not a plain object with a name, or it has a value that is not plain. Add it to "runs" in "ubq" in package.json by hand: { "name": ..., "include": [...], "exclude": [...], "env": {...}, "timeout": ..., "retries": ... }.',

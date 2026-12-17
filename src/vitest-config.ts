@@ -6,7 +6,7 @@
 // The config is code. This reads its text, and does not run it.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, posix, relative, resolve, sep } from 'node:path'
-import type { Config, Run } from './config.ts'
+import { type Config, isParallel, type Parallel, type Run } from './config.ts'
 import type { Node } from './instrument.ts'
 
 type Parse = (source: string, file: string) => Node
@@ -239,6 +239,14 @@ export const globalsTool = (folder: string, root: string): GlobalsTool[] => {
 /** True for a count of retries. */
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
 
+/** The value for the `parallel` key of a count of workers. Undefined if it is not plain. */
+const plainParallel = (node: Node): Parallel | undefined =>
+  node.type === 'Literal' && typeof node.value !== 'boolean' && isParallel(node.value) ? node.value : undefined
+
+/** The note for a count of workers that is not plain, or that is for one project only. */
+const parallelNote = (file: string): string =>
+  `${file} has a count of workers that is not a plain value, or that is for one project. ubq has one count for all test files: "parallel" in "ubq" in package.json, such as "parallel": 4 or "parallel": "50%". For one run, such as in CI, set it in the environment: UBQ_PARALLEL=4`
+
 /** The note for a count of retries that is not a plain number. */
 const retryNote = (file: string): string =>
   `${file} has a count of retries that is not a plain number. A test that fails runs again with "retries" in "ubq" in package.json, such as "retries": 2. It can be in an entry of "runs", for a run in CI only.`
@@ -264,6 +272,8 @@ export const viteDefine = (
       environment?: 'jsdom' | 'happy-dom'
       /** `test.retry`, for the `retries` key. */
       retries?: number
+      /** `test.maxWorkers` or `test.fileParallelism`, for the `parallel` key. */
+      parallel?: Parallel
       /** The entries of the `runs` key, from `test.projects`. */
       runs?: Run[]
     }
@@ -274,6 +284,7 @@ export const viteDefine = (
   const notes: string[] = []
   let environment: 'jsdom' | 'happy-dom' | undefined
   let retries: number | undefined
+  let parallel: Parallel | undefined
   let found = false
   const dir = configFolder(root)
   for (const name of CONFIGS) {
@@ -402,6 +413,14 @@ export const viteDefine = (
         } catch {
           notes.push(retryNote(file))
         }
+      const serial = get(get(node, 'test'), 'fileParallelism')
+      const workers = get(get(node, 'test'), 'maxWorkers')
+      if (serial?.value === false && !project) parallel = false
+      else if (workers) {
+        const count = project ? undefined : plainParallel(workers)
+        if (count === undefined) notes.push(parallelNote(file))
+        else parallel ??= count
+      } else if (serial && serial.value !== true) notes.push(parallelNote(file))
       const values = node.type === 'ObjectExpression' ? get(node, 'define') : undefined
       if (values?.type === 'ObjectExpression') {
         found = true
@@ -497,12 +516,19 @@ export const viteDefine = (
         `${file} spreads a config from a different file. If that config has define, add its values to "ubq.define" in package.json, such as { "__DEBUG_BUILD__": true }.`,
       )
   }
-  return found || notes.length || Object.keys(env).length || environment || retries || runs.length
+  return found ||
+    notes.length ||
+    Object.keys(env).length ||
+    environment ||
+    retries ||
+    parallel !== undefined ||
+    runs.length
     ? {
         define,
         env,
         notes,
         ...(retries && { retries }),
+        ...(parallel !== undefined && { parallel }),
         ...(environment && { environment }),
         ...(runs.length && { runs }),
       }
@@ -558,8 +584,8 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
     }
     /** The address of the server, if the config has no base URL. */
     let server: string | undefined
-    /** True if the config runs the test files one at a time. */
-    let serial = false
+    /** The count of workers. */
+    let workers: Node | undefined
     /** The count of retries, or the note for one that is not a plain number. */
     let retries: number | string | undefined
     const walk = (node: Node): void => {
@@ -570,7 +596,7 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
       server ??= list.map(one => text(get(one, 'url'))).find(Boolean)
       const commands = list.map(one => text(get(one, 'command'))).filter(one => one !== undefined)
       if (commands.length) browser.command ??= commands.length === 1 ? commands[0] : commands
-      serial ||= get(node, 'workers')?.value === 1
+      workers ??= get(node, 'workers')
       const again = get(node, 'retries')
       if (again) retries = again.type === 'Literal' && isCount(again.value) ? again.value : retryNote(file)
       for (const child of children(node)) walk(child)
@@ -588,10 +614,16 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
           ? retries
           : `${file} has retries: ${retries}. To run a test that fails again, add to "ubq" in package.json: "retries": ${retries}`,
       )
-    if (serial)
+    const count = workers && plainParallel(workers)
+    if (count === 1)
       notes.push(
         `${file} has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false`,
       )
+    else if (count !== undefined)
+      notes.push(
+        `${file} has workers: ${JSON.stringify(count)}. To run that many test files at once, add to "ubq" in package.json: "parallel": ${JSON.stringify(count)}`,
+      )
+    else if (workers) notes.push(parallelNote(file))
     const others = [/firefox/i.test(source) && 'firefox', /webkit|safari/i.test(source) && 'webkit'].filter(
       name => name !== false,
     )

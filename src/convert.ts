@@ -6300,11 +6300,13 @@ export const convertCommand = async (args: string[], out: (text: string) => void
         ? { package: domPackage ?? 'jsdom', include: domFiles.sort() }
         : {},
     retries: defined?.retries,
+    parallel: defined?.parallel,
     runs: defined?.runs ?? [],
   }
-  for (const key of ['define', 'env', 'dom', 'retries', 'runs'] as const) {
+  for (const key of ['define', 'env', 'dom', 'retries', 'parallel', 'runs'] as const) {
     const value = keys[key]
-    if (config()[key] !== undefined || !(typeof value === 'object' ? Object.keys(value).length : value)) continue
+    if (config()[key] !== undefined || (typeof value === 'object' ? !Object.keys(value).length : value === undefined))
+      continue
     const pkgPath = join(root, 'package.json')
     let wrote = false
     if (!dry)

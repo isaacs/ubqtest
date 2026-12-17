@@ -141,7 +141,10 @@ time, in a random order. A run with a failure prints the seed of
 that order, and `--seed <n>` gives the same order again. A fixed
 order would hide a file that depends on a different file. The
 `parallel` key with `false` runs the files one at a time, for
-test files that share one server or one database.
+test files that share one server or one database. With a number or
+a percentage of the CPUs, it sets the count, for tests that start
+heavy processes. The count does not change with the load of the
+machine: a run must be possible to repeat.
 
 The runner starts one more test process at the same time than the
 machine has CPUs, because a test that waits for a timer or a

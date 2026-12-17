@@ -15,6 +15,7 @@ import type { Mutant } from './instrument.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
 import { coversAt, coveredFiles, testReach } from './query.ts'
 import { runFile } from './runner.ts'
+import { fileLimit } from './slots.ts'
 import { fileHash } from './store.ts'
 import { counted } from './counted.ts'
 
@@ -198,6 +199,7 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
   /** 4 if `posttest` failed. */
   let code = 0
   const own = runName()
+  const limit = fileLimit(availableParallelism())
   try {
     // The entries run one after the other, as for a run of the
     // tests. A test process gets the `env` and `timeout` of its
@@ -219,7 +221,7 @@ export const mutate = async (db: DatabaseSync, args: string[], out: (text: strin
           process.env.UBQ_SERVICE_OUTPUT = started.output
         }
         await Promise.all(
-          Array.from({ length: Math.min(availableParallelism(), queue.length) }, async () => {
+          Array.from({ length: Math.min(limit, queue.length) }, async () => {
             for (let job = queue.shift(); job; job = queue.shift())
               if (await fails(job, job.entries.get(name)!)) killed.add(job)
           }),

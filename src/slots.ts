@@ -10,6 +10,28 @@
 // with `\n` when the slot is free. A run that ends gives back its
 // slots when its socket closes.
 import { connect, createServer, type Socket } from 'node:net'
+import { availableParallelism } from 'node:os'
+import { config, isParallel, PARALLEL_FORM, type Parallel, UsageError } from './config.ts'
+
+/**
+ * How many test files run at once, at most: from `UBQ_PARALLEL`, or
+ * from the `parallel` key. `usual` is the count with no value, or
+ * with `true`.
+ */
+export const fileLimit = (usual = availableParallelism() + 1): number => {
+  let value: Parallel | undefined = config().parallel
+  const text = process.env.UBQ_PARALLEL
+  if (text) {
+    const given: unknown = /^(true|false|\d+)$/.test(text) ? JSON.parse(text) : text
+    if (!isParallel(given))
+      throw new UsageError(`UBQ_PARALLEL must be ${PARALLEL_FORM.replaceAll('"', '')}, not ${JSON.stringify(text)}`)
+    value = given
+  }
+  if (value === undefined || value === true) return usual
+  if (value === false) return 1
+  if (typeof value === 'number') return value
+  return Math.max(1, Math.floor((availableParallelism() * parseFloat(value)) / 100))
+}
 
 export interface Slots {
   /** Waits for a free slot. */

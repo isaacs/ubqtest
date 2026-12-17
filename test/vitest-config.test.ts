@@ -240,6 +240,15 @@ test('the notes for a config of Playwright Test: the address of the pages, and o
     'playwright.config.ts has retries: 3. To run a test that fails again, add to "ubq" in package.json: "retries": 3',
     'playwright.config.ts has workers: 1. If the test files share a server and cannot run at the same time, add to "ubq" in package.json: "parallel": false',
   ])
+  // More than one worker, and a count that depends on the environment.
+  for (const [workers, note] of [
+    ['3', /has workers: 3\. .* "parallel": 3$/],
+    ["'50%'", /has workers: "50%"\. .* "parallel": "50%"$/],
+    ['process.env.CI ? 1 : undefined', /^playwright\.config\.ts has a count of workers that is not a plain value/],
+  ] as const) {
+    writeFileSync(join(dir, 'playwright.config.ts'), `export default { workers: ${workers} }`)
+    assert.match(playwrightNotes(dir, parse, children)[1]!, note)
+  }
   // The count of retries depends on the environment, or is 0.
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default { retries: process.env.CI ? 2 : 0 }')
   assert.match(playwrightNotes(dir, parse, children)[1]!, /^playwright\.config\.ts has a count of retries that is not/)
@@ -248,6 +257,30 @@ test('the notes for a config of Playwright Test: the address of the pages, and o
   // A file that is not code.
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default {')
   assert.deepEqual(playwrightNotes(dir, parse, children), [])
+})
+
+test('the count of workers of a vitest config', () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ubq-vite-')))
+  cleanup(() => rmSync(dir, { recursive: true, force: true }))
+  const of = (options: string) => {
+    writeFileSync(join(dir, 'vitest.config.ts'), `export default { test: { ${options} } }`)
+    return viteDefine(dir, parse, children)
+  }
+  assert.equal(of('maxWorkers: 4')?.parallel, 4)
+  assert.equal(of("maxWorkers: '50%'")?.parallel, '50%')
+  assert.equal(of('maxWorkers: 4, fileParallelism: false')?.parallel, false)
+  assert.equal(of('fileParallelism: true'), undefined)
+  const note =
+    'vitest.config.ts has a count of workers that is not a plain value, or that is for one project. ubq has one count for all test files: "parallel" in "ubq" in package.json, such as "parallel": 4 or "parallel": "50%". For one run, such as in CI, set it in the environment: UBQ_PARALLEL=4'
+  for (const options of [
+    'maxWorkers: process.env.CI ? 4 : undefined',
+    'fileParallelism: !process.env.CI',
+    "projects: [{ test: { name: 'a', maxWorkers: 2 } }]",
+    "projects: [{ test: { name: 'a', fileParallelism: false } }]",
+  ]) {
+    const found = of(options)
+    assert.deepEqual([found?.parallel, found?.notes], [undefined, [note]])
+  }
 })
 
 test('the retries of a vitest config', () => {

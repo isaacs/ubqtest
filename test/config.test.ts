@@ -27,7 +27,7 @@ test('each key takes its correct forms', () => {
       { type: 'webkit', url: 'http://localhost:5173' },
       { type: 'chromium', launch: { channel: 'chromium' } },
     ],
-    parallel: [true],
+    parallel: [true, false, 1, 40, '50%', '12.5%', '200%'],
     baseline: ['npm run build'],
     workers: [[{ config: 'wrangler.jsonc', include: ['t/**'] }], [{ config: 'w.json', include: ['t/**'], vars: {} }]],
     define: [{ __DEBUG_BUILD__: true }],
@@ -85,7 +85,7 @@ test('a value that is not correct is an error that names the key', () => {
       { launch: [] },
       { launch: null },
     ],
-    parallel: ['true'],
+    parallel: ['true', 0, 1.5, -1, '4', '0%', '%', '-5%', null],
     baseline: [''],
     workers: [
       [],
