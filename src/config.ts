@@ -34,6 +34,8 @@ export interface Config {
   define?: Record<string, unknown>
   /** The compiler for source that Node cannot run with only its types removed. */
   transform?: 'typescript' | 'swc'
+  /** The version of the decorators proposal that swc compiles a decorator of JavaScript to. */
+  decoratorVersion?: '2022-03' | '2023-11'
   /** Values of the environment for each test process, as `test.env` of vitest gives them. */
   env?: Record<string, string>
   /** False: a run does not check the types. "warn": a type error does not fail the run. */
@@ -202,6 +204,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'an object of names and JSON values, such as { "__DEBUG_BUILD__": true }. Each name is a global name: a dot is not permitted',
   ],
   transform: [v => v === 'typescript' || v === 'swc', '"typescript" or "swc"'],
+  decoratorVersion: [v => v === '2022-03' || v === '2023-11', '"2022-03" or "2023-11"'],
   env: [textValues, 'an object of names and text values, such as { "MODE": "dev" }'],
   typecheck: [v => typeof v === 'boolean' || v === 'warn', 'true, false, or "warn"'],
   skipTypecheck: [v => typeof v === 'boolean', 'true or false'],

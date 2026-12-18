@@ -56,7 +56,7 @@ test('doctor states the fix for each problem of the setup', () => {
   p.configure({ include: ['*.ts'], retry: 2 })
   assert.equal(
     doctor().lines[1],
-    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
+    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
   )
 
   p.configure({ include: ['*.ts'] })

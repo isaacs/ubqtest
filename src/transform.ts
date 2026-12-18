@@ -93,9 +93,16 @@ const withRequire = (js: string): string => js.replace(/^\s*(?:(['"])use strict\
 /**
  * The transformer of the project at `root` for the `transform` key
  * of its configuration. Throws if the project does not have the
- * package of the compiler.
+ * package of the compiler. `decoratorVersion` is the key of that
+ * name: the version of the decorators proposal that swc compiles a
+ * decorator of JavaScript to. The default is the version that tsc
+ * implements.
  */
-export const transformer = (root: string, compiler: 'typescript' | 'swc'): Transformer => {
+export const transformer = (
+  root: string,
+  compiler: 'typescript' | 'swc',
+  decoratorVersion: '2022-03' | '2023-11' = '2023-11',
+): Transformer => {
   const require = createRequire(join(root, 'package.json'))
   const name = compiler === 'swc' ? '@swc/core' : 'typescript'
   let version: string
@@ -173,7 +180,11 @@ export const transformer = (root: string, compiler: 'typescript' | 'swc'): Trans
     stamp(path) {
       const folder = dirname(path)
       let stamp = stamps.get(folder)
-      if (!stamp) stamps.set(folder, (stamp = `${name}@${version} ${JSON.stringify(options(folder))}`))
+      if (!stamp)
+        stamps.set(
+          folder,
+          (stamp = `${name}@${version} ${JSON.stringify({ ...options(folder), ...(compiler === 'swc' && { decoratorVersion }) })}`),
+        )
       return stamp
     },
     format,
@@ -197,7 +208,7 @@ export const transformer = (root: string, compiler: 'typescript' | 'swc'): Trans
             transform: {
               legacyDecorator: o.legacy,
               decoratorMetadata: o.metadata,
-              ...(!o.legacy && { decoratorVersion: '2022-03' }),
+              ...(!o.legacy && { decoratorVersion }),
               useDefineForClassFields: o.define,
               verbatimModuleSyntax: o.verbatim,
               ...(JSX.test(path) && {

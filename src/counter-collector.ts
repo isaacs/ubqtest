@@ -71,6 +71,7 @@ export const transformer = (): Transformer | undefined => {
       ? (nodeModule.createRequire(import.meta.url)(TRANSFORM) as typeof import('./transform.ts')).transformer(
           projectRoot(),
           compiler,
+          config().decoratorVersion,
         )
       : undefined
   }

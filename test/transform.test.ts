@@ -342,6 +342,52 @@ test('the code runs', async () => {
   })
 }
 
+test('swc compiles a decorator of JavaScript as tsc does, or to the version of the decoratorVersion key', () => {
+  const p = transformProject('swc', { module: 'nodenext', target: 'es2022' }, 'module')
+  // The two versions differ in the order of the value of a field
+  // and the initializer of its decorator.
+  p.write(
+    'src/order.ts',
+    `export const order: string[] = []
+const noted = (_: undefined, context: ClassFieldDecoratorContext): void => {
+  context.addInitializer(() => order.push('initializer'))
+}
+export class Field {
+  @noted
+  value = order.push('value')
+}
+`,
+  )
+  const spec = (expected: string[]): void =>
+    p.write(
+      'spec/order.spec.ts',
+      `import { assert, test } from 'ubqtest'
+import { Field, order } from '../src/order.ts'
+
+test('the order', () => {
+  new Field()
+  assert.deepEqual(order, ${JSON.stringify(expected)})
+})
+`,
+    )
+  const configure = (ubq: object): void =>
+    p.write(
+      'package.json',
+      JSON.stringify({ type: 'module', ubq: { transform: 'swc', include: ['spec/**/*.spec.ts'], ...ubq } }),
+    )
+  spec(['value', 'initializer'])
+  let run = p.ubq()
+  assert.deepEqual([run.err, run.out], ['', 'pass: 1 test (run 1)\n'])
+  // A change of the key compiles the source file again.
+  configure({ decoratorVersion: '2022-03' })
+  assert.equal(p.ubq().code, 1)
+  spec(['initializer', 'value'])
+  run = p.ubq()
+  assert.deepEqual([run.err, run.code], ['', 0])
+  configure({ decoratorVersion: '2023-12' })
+  assert.equal(p.ubq().err, 'ubq: "ubq.decoratorVersion" in package.json must be "2022-03" or "2023-11"\n')
+})
+
 test('the compiler makes the JavaScript of a file that the parser cannot read, and of each mutation', () => {
   const p = transformProject('typescript', { module: 'nodenext', target: 'es2022' }, 'module')
   // The parser does not know a `const` type parameter in an

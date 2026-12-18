@@ -1,5 +1,12 @@
 # Change Log
 
+## 1.11
+
+- With `"transform": "swc"`, a decorator of JavaScript compiles to
+  the `2023-11` version of the proposal, as `tsc` does. The
+  `decoratorVersion` key selects `"2022-03"`, the version of ubq
+  1.10. See `decoratorVersion` in docs/config.md.
+
 ## 1.10
 
 - The `typecheck` key sets what a type error does. `true` (the

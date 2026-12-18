@@ -1592,6 +1592,7 @@ Most projects need none. The keys of the `ubq` key of
 | `typecheck` | `"warn"`: a type error does not fail the run. `false`: no type check. See `ubq guide types`. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
+| `decoratorVersion` | With `"transform": "swc"`, the version of the decorators proposal: `"2023-11"` (the default, as `tsc`) or `"2022-03"`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
 | `runs` | Runs of the tests, each with its own files, `env`, `timeout`, and `browser`. See below. |
 
@@ -1797,7 +1798,10 @@ maintainer.
    sets `"transform": "swc"`. It is about 10 times faster (0.4 ms
    for the same file, and 20 ms to load), and it is a second
    compiler: its JavaScript is not in each case the JavaScript of
-   `tsc`.
+   `tsc`. With no `experimentalDecorators`, it compiles a
+   decorator to the `2023-11` version of the proposal, as `tsc`
+   does. `"decoratorVersion": "2022-03"` in the `ubq` key selects
+   the older draft.
 3. **Bun.** `bun node_modules/ubqtest/cli.js` runs such syntax
    with no key. Coverage on Bun has gaps that coverage on Node
    does not have. On Bun, a class with decorators does not load
