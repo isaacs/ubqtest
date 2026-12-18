@@ -46,9 +46,6 @@
 - A `spyOn(process, 'exit')` at the top level of a test file stays
   until the file ends, also in a run of one file.
 
-- `mockImport` gives a mock to a minified package: an import with
-  no space after the keyword, such as `import{a}from"fs"`.
-
 ## 1.9
 
 - The `runs` key runs the tests more than one time, each with its
