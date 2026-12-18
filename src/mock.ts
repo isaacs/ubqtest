@@ -88,8 +88,9 @@ interface Import {
   at?: [start: number, end: number]
 }
 
-// `import a, { b as c } from 'x'`, `export { a } from 'x'`, `export * from 'x'`
-const STATIC = /\b(?:import|export)\s+(type\s+)?([\w$\s{},*]+?)\s*from\s*(['"])([^'"\n]+)\3/g
+// `import a, { b as c } from 'x'`, `export { a } from 'x'`, `export * from 'x'`.
+// Minified code has no space before `{` or `*`: `import{a}from'x'`.
+const STATIC = /\b(?:import|export)(?:\s+|(?=[{*]))(type\s+)?([\w$\s{},*]+?)\s*from\s*(['"])([^'"\n]+)\3/g
 // `import 'x'`
 const EFFECT = /\bimport\s*(['"])([^'"\n]+)\1/g
 // `import('x')`, `require('x')`

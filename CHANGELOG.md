@@ -1,5 +1,10 @@
 # Change Log
 
+## 1.11
+
+- `mockImport` gives a mock to a minified package: an import with
+  no space after the keyword, such as `import{a}from"fs"`.
+
 ## 1.10
 
 - The `typecheck` key sets what a type error does. `true` (the

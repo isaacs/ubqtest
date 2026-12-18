@@ -136,6 +136,16 @@ test('a mock that no import of the instance gets, and the form for a dependency 
     join(p.dir, 'node_modules/reader/index.js'),
     "import { existsSync } from 'node:fs'\nexport const has = path => existsSync(path)\n",
   )
+  // A minified package: no space after the keyword.
+  mkdirSync(join(p.dir, 'node_modules/mini'))
+  writeFileSync(
+    join(p.dir, 'node_modules/mini/package.json'),
+    '{ "name": "mini", "type": "module", "main": "index.js" }',
+  )
+  writeFileSync(
+    join(p.dir, 'node_modules/mini/index.js'),
+    'import{existsSync as a}from"node:fs";const b=p=>a(p);export{b as has};',
+  )
   writeFileSync(
     join(p.dir, 'src/find.ts'),
     "import { has } from 'reader'\nexport const find = (): boolean => has('/no/such/file')\n",
@@ -164,6 +174,10 @@ test('an instance of the package with the mock, as the mock of the package', asy
   const { find } = await mockImport(() => import('./src/find.ts'), [[() => import('reader'), reader]])
   assert.equal(find(), true)
 })
+test('an instance of a minified package', async () => {
+  const { has } = await mockImport(() => import('mini'), [[() => import('node:fs'), fs as never]])
+  assert.equal(has('/no/such/file'), true)
+})
 `,
   )
   const hint =
@@ -179,7 +193,7 @@ test('an instance of the package with the mock, as the mock of the package', asy
         'FAIL unused.ts > two mocks of project files that the instance does not import',
         '  a cleanup function failed: Error: the mock of pass.ts, fix.ts replaced no import. No project module of the new instance imports them. A mock does not go into a package of node_modules: if a package imports the module, make an instance of the package with the mock, and give that instance as the mock of the package. See "A dependency of a dependency" in ubq guide mock.',
       ],
-      ['fail: 3 failed, 1 passed (run 1: ubq failures 1)', ''],
+      ['fail: 3 failed, 2 passed (run 1: ubq failures 1)', ''],
     ],
   )
   assert(blocks[1]!.includes(`\n  hint: ${hint}\n`), blocks[1])
@@ -215,6 +229,23 @@ const x = 1; export const y = x
       ['./effect.ts', ''],
       ['./five.ts', '*'],
       ['./six.cjs', '*'],
+    ],
+  )
+})
+
+test('scanImports reads minified code, which has no space after the keyword', () => {
+  const found = scanImports(
+    'import{a as b,c}from"./one.js";import*as d from"./two.js";import e,{f}from"./three.js";import"./effect.js";export{g}from"./four.js";export*from"./five.js";const importer={a};exports={from:"./none.js"}',
+  )
+  assert.deepEqual(
+    found.map(i => [i.specifier, i.names === '*' ? '*' : [...i.names].sort().join(',')]),
+    [
+      ['./one.js', 'a,c'],
+      ['./two.js', '*'],
+      ['./three.js', 'default,f'],
+      ['./four.js', 'g'],
+      ['./five.js', '*'],
+      ['./effect.js', ''],
     ],
   )
 })
