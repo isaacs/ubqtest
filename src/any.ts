@@ -85,7 +85,7 @@ export const any = {
    * assert.matchOnly(call.args, [any.objectWith({ type: 'event' }), { id: any.string }])
    * ```
    */
-  objectWith: (pattern: Record<string, unknown>): Predicate => {
+  objectWith: (pattern: object): Predicate => {
     const test: Predicate = named(
       `any.objectWith(${show(pattern)})`,
       value => !diffDeep(value, test, true).diffs.length,

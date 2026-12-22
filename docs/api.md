@@ -202,7 +202,7 @@ const any: {
      * assert.matchOnly(call.args, [any.objectWith({ type: 'event' }), { id: any.string }])
      * ```
      */
-    objectWith: (pattern: Record<string, unknown>) => Predicate;
+    objectWith: (pattern: object) => Predicate;
     /**
      * A value that is deeply equal to `value`, by the rules of
      * `assert.deepEqual`. A function or a RegExp in `value` is a value

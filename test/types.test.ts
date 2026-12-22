@@ -169,6 +169,15 @@ test('the type check of a wasCalledWith pattern for a large union of tuples is f
   assert.wasCalledWith(send, [[{ id: 'a' }, [[{ type: 'note' }, { level: 'info' }]]]])
 })
 
+test('any.objectWith takes a value of an interface type', () => {
+  interface Options {
+    org?: string
+    disable?: boolean
+  }
+  const options: Options = { org: 'a' }
+  assert.matchOnly({ org: 'a', more: 1 }, any.objectWith(options))
+})
+
 test('rejects takes a PromiseLike, and gives a value that is not an Error', async () => {
   const later: PromiseLike<number> = {
     // oxlint-disable-next-line unicorn/no-thenable
