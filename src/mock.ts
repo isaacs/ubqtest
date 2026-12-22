@@ -667,7 +667,10 @@ const register = (): void => {
       if (url.startsWith(STUB)) return { format: 'module', source: '', shortCircuit: true }
       if (!url.startsWith(MOCK)) {
         const result = (builtin(url, context) as ReturnType<typeof next> | undefined) ?? next(url, context)
-        if (result.format !== 'commonjs' || !ownCode(url)) return result
+        // For a `require` of a `.js` file in a package with no
+        // `"type"`, Node gives no format: it finds it after this hook.
+        const unknown = !!loading && (result.format ?? undefined) === undefined
+        if ((result.format !== 'commonjs' && !unknown) || !ownCode(url)) return result
         const subject = /\?mock=(\d+)$/.exec(url)?.[1]
         if (subject) {
           // Node has one CommonJS module for each file, with no
@@ -680,7 +683,8 @@ const register = (): void => {
         }
         if (!loading || typeof result.source !== 'string') return result
         // After the directive, if the code has one: it must stay first.
-        const own = `require = globalThis[Symbol.for('ubq.mockRequire')](${JSON.stringify(loading)}, require);`
+        // A file with no format can be an ES module, which has no `require`.
+        const own = `${unknown ? "if (typeof require === 'function') " : ''}require = globalThis[Symbol.for('ubq.mockRequire')](${JSON.stringify(loading)}, require);`
         return { ...result, source: result.source.replace(/^\s*(?:(['"])use strict\1;?)?/, start => start + own) }
       }
       const [id, need, dep] = mockParts(url.slice(MOCK.length))

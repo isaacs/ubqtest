@@ -579,7 +579,14 @@ const noCjs = (process.versions.bun || process.versions.deno) && 'mockImport of 
 test('an empty mock of a CommonJS module whose export is a Set or a function', { skip: noCjs || false }, () => {
   const p = project()
   cleanup(() => remove(p.dir))
+  mkdirSync(join(p.dir, 'old'))
   for (const [file, source] of Object.entries({
+    // A package with no "type": Node finds the format of a `.js`
+    // file from its syntax.
+    'old/package.json': '{}',
+    'old/has.js': "const fs = require('fs')\nexports.has = () => fs.existsSync('/no/such/file')\n",
+    'old/esm.js': "import { basename } from 'node:path'\nexport const real = basename('a/b')\n",
+    'old/top.js': "const { has } = require('./has.js')\nexports.all = () => [has(), require('./esm.js').real]\n",
     'src/set.cjs': 'module.exports = new Set([4])\n',
     'src/fn.cjs': 'module.exports = () => 5\n',
     'src/two.cjs': 'exports.a = 1\nexports.b = 2\n',
@@ -601,6 +608,13 @@ test('require of a partial mock', async () => {
   const { sum } = await mockImport(() => import('./src/sum.cjs'), [[() => import('./src/two.cjs'), { a: 5 }]])
   assert.equal(sum(), 7)
 })
+test('require in a .js file of a package with no "type"', async () => {
+  const mocks = [[() => import('node:fs'), { existsSync: () => true }]] as const
+  const { has } = await mockImport(() => import('./old/has.js'), mocks)
+  assert.equal(has(), true)
+  const { all } = await mockImport(() => import('./old/top.js'), mocks)
+  assert.deepEqual(all(), [true, 'b'])
+})
 test('require of a name that the runtime cannot resolve', async () => {
   const { all } = await mockImport(() => import('./src/none.cjs'), [
     [() => import('./src/two.cjs'), { a: 5 }],
@@ -617,5 +631,5 @@ test('import', async () => {
   }))
     writeFileSync(join(p.dir, file), source)
   const r = p.ubq('cjs.test.ts')
-  assert.equal(r.out, 'pass: 4 tests (run 1)\n', r.out)
+  assert.equal(r.out, 'pass: 5 tests (run 1)\n', r.out)
 })
