@@ -6864,4 +6864,12 @@ it.each([{ case: 'a', env: 1 }, { case: 'b', env: 2 }])('is $case', ({ env }) =>
     '  assert(env)',
     '})',
   ])
+  // The new name is taken: the call stays, with a TODO.
+  const taken = convert(`import { expect, it } from 'vitest'
+const case_ = 1
+it.each([{ case: 'a', env: 1 }, { case: 'b', env: 2 }])('is $case', ({ env }) => {
+  expect(env).toBe(case_)
+})
+`)
+  assert(taken!.code.some(line => line.startsWith('it.each(')))
 })
