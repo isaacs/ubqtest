@@ -4321,6 +4321,15 @@ export const convertSource = (
           (subject.type === 'MemberExpression' || (subject.type === 'Identifier' && optionalName()))))
     )
       rule = rule.replace('<$0>.', '<$0>?.')
+    // vitest reads the size of a Set and of a Map.
+    const made = constantOf(subject)
+    if (
+      method === 'toHaveLength' &&
+      made.type === 'NewExpression' &&
+      /^(Set|Map)$/.test(nameOf(made.callee as Node) ?? '') &&
+      !declares(nameOf(made.callee as Node)!)
+    )
+      rule = rule.replace('.length', '.size')
     if (method === 'toEqual' && !not) toEqual++
     return rewrite(node, rule, all)
   }

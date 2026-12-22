@@ -197,3 +197,26 @@ test('a mock object that reads an import: the import stays, if its module import
     )!.includes("vi.mock('./dep', () => ({ dep: mockDep }))"),
   )
 })
+
+test('toHaveLength of a Set or a Map reads the size', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it } from 'vitest'",
+      "it('a', () => {",
+      '  const ids = new Map()',
+      '  expect(new Set(list)).toHaveLength(1)',
+      '  expect(ids).toHaveLength(2)',
+      '  expect(list).toHaveLength(3)',
+      '})',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "test('a', () => {",
+      '  const ids = new Map()',
+      '  assert.equal(new Set(list).size, 1)',
+      '  assert.equal(ids.size, 2)',
+      '  assert.equal(list.length, 3)',
+      '})',
+    ],
+  )
+})
