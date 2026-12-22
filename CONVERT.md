@@ -777,8 +777,9 @@ Things to check by hand:
 - **`toThrow()` and `rejects.toThrow()` with no argument** become
   `assert.throws(fn, Error)` and `assert.rejects(p, Error)`. jest
   passes for each thrown value. If the code throws a value that
-  is not an Error, the failure says so. Then use a RegExp, which
-  tests `String(value)`, and assert on the value that the
+  is not an Error, the failure says so. Then use a partial
+  object for an object (`{}` fits each object), or a RegExp,
+  which tests `String(value)`, and assert on the value that the
   assertion returns.
 - **`rejects` with a matcher that is not in the table**
   (`rejects.toBe(error)`, `rejects.toEqual(...)`). The command

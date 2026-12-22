@@ -479,7 +479,7 @@ test('each kind of failed assertion has a report with the two values and the pla
     "  > await assert.rejects(Promise.reject(Symbol('full')), Error)",
     '  actual:   Symbol(full)',
     '  expected: an instance of Error',
-    '  note: the value is not an Error instance. For such a value, use a RegExp: it tests String(value). The assertion returns the value.',
+    '  note: the value is not an Error instance. For an object, use a partial object: {} fits each object. For other values, use a RegExp: it tests String(value). The assertion returns the value.',
   )
   fail(
     'matchOnly: a key that the pattern does not have',

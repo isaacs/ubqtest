@@ -500,7 +500,7 @@ const misfit = (error: unknown, expected: ErrorMatch): { diffs: Diff[]; more: nu
     // jest and vitest pass `toThrow()` for each thrown value.
     if (expected === Error)
       d.diffs[0]!.note =
-        'the value is not an Error instance. For such a value, use a RegExp: it tests String(value). The assertion returns the value.'
+        'the value is not an Error instance. For an object, use a partial object: {} fits each object. For other values, use a RegExp: it tests String(value). The assertion returns the value.'
     return d
   }
   const d = diffDeep(error, expected, true)
