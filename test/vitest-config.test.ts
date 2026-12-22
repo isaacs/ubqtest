@@ -198,7 +198,20 @@ test('the define values of the vite and vitest configs', () => {
     'vitest.config.ts imports shared/more.mjs, which has plugins. ubq has no plugins: it runs the source files as they are. If a plugin changes the code that the tests run (it removes a block, or adds an import), tell the user: that source needs a form with no plugin, such as a condition that the code tests while it runs.',
     'vitest.config.ts spreads a config from a different file. If that config has define, add its values to "ubq.define" in package.json, such as { "__DEBUG_BUILD__": true }.',
   ])
+  // The config that it spreads has define: the values apply, and
+  // there is no note. A config that this one imports counts too.
+  writeFileSync(join(dir, 'vite.config.ts'), "import base from './shared/base'\nexport default { ...base, test: {} }")
+  writeFileSync(
+    join(dir, 'shared/base.ts'),
+    "import './bad'\nimport { defineConfig } from 'vitest/config'\nimport inner from './inner.mjs'\nexport default defineConfig({ ...inner, define: { __DEBUG_BUILD__: true } })",
+  )
+  writeFileSync(join(dir, 'shared/inner.mjs'), 'export default { define: { __NAME__: \'"a"\' } }')
   writeFileSync(join(dir, 'vitest.config.ts'), 'export default {}')
+  assert.deepEqual(viteDefine(dir, parse, children), {
+    define: { __DEBUG_BUILD__: true, __NAME__: 'a' },
+    env: {},
+    notes: [],
+  })
   // The time limit of the old config.
   writeFileSync(join(dir, 'vite.config.ts'), 'export default { test: { testTimeout: 60000 } }')
   assert.deepEqual(viteDefine(dir, parse, children), {

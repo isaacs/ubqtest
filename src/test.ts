@@ -1,5 +1,5 @@
 // `test`, `describe`, and the loop that runs tests one at a time.
-import { clearTimeout, now, setImmediate, setTimeout } from './real.ts'
+import { clearTimeout, isPromise, now, setImmediate, setTimeout } from './real.ts'
 import { closeSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { Worker } from 'node:worker_threads'
@@ -253,7 +253,7 @@ export const describe: Describe = (name: string, a: TestOptions | (() => void), 
   groups.push(makeGroup([...(groups.at(-1)?.path ?? []), name], options))
   try {
     const result: unknown = fn()
-    if (result instanceof Promise)
+    if (isPromise(result))
       throw new TypeError(
         `the function of describe ${JSON.stringify(name)} must not be async. Await at the top level of the file, before describe().`,
       )
@@ -544,7 +544,7 @@ const runCleanups = async <F extends CleanupFn | ((ctx: TestContext) => unknown)
     const limit = (fn as CleanupFn).limit ?? timeout
     try {
       const result = call(fn)
-      if (result instanceof Promise)
+      if (isPromise(result))
         await Promise.race([
           result,
           // This timer keeps the process alive. With no timer, a
@@ -736,7 +736,7 @@ const runOne = async (entry: Entry): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const result = current.run(state, body, ctx)
-    if (result instanceof Promise) {
+    if (isPromise(result)) {
       // Not a reason to stay alive: if nothing else is pending,
       // `beforeExit` reports that the promise can never settle.
       timer = setTimeout(stop, entry.timeout, TIMEOUT).unref()

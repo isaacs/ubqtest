@@ -367,6 +367,34 @@ export const viteDefine = (
       }
     }
     /** The lists of `test.projects`. */
+    /** Adds the values of a `define` object of the config `file`. */
+    const readDefine = (values: Node, file: string): void => {
+      found = true
+      for (const property of values.properties as Node[]) {
+        const key = keyOf(property)
+        if (key === undefined || !/^[A-Za-z_$][\w$]*$/.test(key)) {
+          notes.push(
+            `${key ?? 'a computed key'} of define in ${file} is not a global name. ubq sets only global names. Set it in the test by hand.`,
+          )
+          continue
+        }
+        const value = property.value as Node
+        try {
+          // Vite reads a string as code: 'true', '"text"'.
+          // `JSON.stringify(value)` gives the same code.
+          const callee = value.callee as Node | undefined
+          const stringify =
+            value.type === 'CallExpression' &&
+            callee?.type === 'MemberExpression' &&
+            (callee.object as Node & { name?: string }).name === 'JSON' &&
+            (callee.property as Node & { name?: string }).name === 'stringify'
+          const plainValue = stringify ? plain((value.arguments as Node[])[0]!) : plain(value)
+          define[key] = typeof plainValue === 'string' && !stringify ? JSON.parse(plainValue) : plainValue
+        } catch {
+          notes.push(`the value of ${key} in the define of ${file} is not a plain value. Add it to "define" by hand.`)
+        }
+      }
+    }
     const lists = new Set<Node>()
     const walk = (node: Node, project = false): void => {
       project ||= lists.has(node)
@@ -422,33 +450,7 @@ export const viteDefine = (
         else parallel ??= count
       } else if (serial && serial.value !== true) notes.push(parallelNote(file))
       const values = node.type === 'ObjectExpression' ? get(node, 'define') : undefined
-      if (values?.type === 'ObjectExpression') {
-        found = true
-        for (const property of values.properties as Node[]) {
-          const key = keyOf(property)
-          if (key === undefined || !/^[A-Za-z_$][\w$]*$/.test(key)) {
-            notes.push(
-              `${key ?? 'a computed key'} of define in ${file} is not a global name. ubq sets only global names. Set it in the test by hand.`,
-            )
-            continue
-          }
-          const value = property.value as Node
-          try {
-            // Vite reads a string as code: 'true', '"text"'.
-            // `JSON.stringify(value)` gives the same code.
-            const callee = value.callee as Node | undefined
-            const stringify =
-              value.type === 'CallExpression' &&
-              callee?.type === 'MemberExpression' &&
-              (callee.object as Node & { name?: string }).name === 'JSON' &&
-              (callee.property as Node & { name?: string }).name === 'stringify'
-            const plainValue = stringify ? plain((value.arguments as Node[])[0]!) : plain(value)
-            define[key] = typeof plainValue === 'string' && !stringify ? JSON.parse(plainValue) : plainValue
-          } catch {
-            notes.push(`the value of ${key} in the define of ${file} is not a plain value. Add it to "define" by hand.`)
-          }
-        }
-      }
+      if (values?.type === 'ObjectExpression') readDefine(values, file)
       const many = get(get(node, 'test'), 'projects')
       if (many?.type === 'ArrayExpression') {
         lists.add(many)
@@ -511,6 +513,35 @@ export const viteDefine = (
       notes.push(
         `${file} has setup files (${setup.join(', ')}). ubq has no setup files. Import each file in each test file that needs it: a hook at the top level of the file is then a hook of that test file.`,
       )
+    // The config spreads a config of a different file, such as the
+    // shared config of a monorepo: its define values apply.
+    if (spread && !found) {
+      const visited = new Set([at])
+      const follow = (from: string, program: Node): void => {
+        for (const node of program.body as Node[]) {
+          const name = node.type === 'ImportDeclaration' ? String((node.source as { value?: unknown }).value) : ''
+          if (!name.startsWith('.')) continue
+          const base = resolve(dirname(from), name)
+          const path = ['', '.ts', '.mts', '.js', '.mjs', '.cts', '.cjs'].map(end => base + end).find(isFile)
+          if (!path || visited.has(path)) continue
+          visited.add(path)
+          let next: Node
+          try {
+            next = parse(readFileSync(path, 'utf8'), path)
+          } catch {
+            continue
+          }
+          const read = (n: Node): void => {
+            const values = n.type === 'ObjectExpression' ? get(n, 'define') : undefined
+            if (values?.type === 'ObjectExpression') readDefine(values, relative(root, path).split(sep).join('/'))
+            for (const child of children(n)) read(child)
+          }
+          read(next)
+          follow(path, next)
+        }
+      }
+      follow(at, program)
+    }
     if (spread && !found)
       notes.push(
         `${file} spreads a config from a different file. If that config has define, add its values to "ubq.define" in package.json, such as { "__DEBUG_BUILD__": true }.`,

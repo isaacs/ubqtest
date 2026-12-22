@@ -1,6 +1,6 @@
 // The runner: many files, selection, exit codes, and dead processes.
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -532,4 +532,44 @@ test('never settles', async () => {
       runtime + r.stdout + r.stderr,
     )
   }
+})
+
+test('an async test and an async hook, with a global Promise that a library replaced', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // zone.js replaces the global Promise. An async function still
+  // returns a promise of the runtime.
+  writeFileSync(
+    join(p.dir, 'zone.test.ts'),
+    `import { assert, beforeEach, test } from 'ubqtest'
+const Real = Promise
+globalThis.Promise = class Other<T> extends Real<T> {} as never
+let ready = false
+beforeEach(async () => {
+  await new Real(done => setTimeout(done, 1))
+  ready = true
+})
+test('async', async () => {
+  await new Real(done => setTimeout(done, 1))
+  assert(ready)
+})
+`,
+  )
+  const r = ubqIn(p.dir)(['zone.test.ts'])
+  assert.deepEqual(r.out, ['pass: 1 test'])
+})
+
+test('a test file that a vitest worker loads is an error, and writes no run', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  writeFileSync(
+    join(p.dir, 'old.ts'),
+    `;(globalThis as { __vitest_worker__?: unknown }).__vitest_worker__ = {}
+await import('ubqtest').catch((error: Error) => console.log(error.message))
+`,
+  )
+  const r = spawnSync('node', ['old.ts'], { cwd: p.dir, encoding: 'utf8' })
+  assert.match(r.stdout, /^vitest loaded a test file of ubq\. Run it with ubq/)
+  // No store: the file wrote no run.
+  assert(!readdirSync(p.dir).includes('.ubq'))
 })

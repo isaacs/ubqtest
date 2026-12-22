@@ -13,3 +13,10 @@ const dateNow = Date.now
 export const now = (): number => realNow()
 /** Milliseconds since 1970. */
 export const time = (): number => dateNow()
+/**
+ * True for a promise. Not `instanceof Promise`: a library such as
+ * zone.js replaces the global `Promise`, and an async function still
+ * returns a promise of the runtime.
+ */
+export const isPromise = (value: unknown): value is Promise<unknown> =>
+  typeof (value as { then?: unknown } | null)?.then === 'function'

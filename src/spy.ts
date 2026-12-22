@@ -2,6 +2,7 @@
 import { TEST_CONSOLE } from './capture.ts'
 import { changed, cleanup } from './fixtures.ts'
 import { counted } from './counted.ts'
+import { isPromise } from './real.ts'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 /** A function with any arguments and any result. */
@@ -128,7 +129,7 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
 const results = <R>(...list: (R | Error)[]): Spy<() => R> => {
   // The code under test handles the rejection when it gets the
   // promise, which can be after Node reports it as not handled.
-  for (const one of list) if (one instanceof Promise) one.catch(() => {})
+  for (const one of list) if (isPromise(one)) one.catch(() => {})
   let next = 0
   return make(() => {
     if (next === list.length)

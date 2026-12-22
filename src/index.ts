@@ -50,6 +50,15 @@ export {
  */
 export const testdir = (files?: Files): string => makeTestdir(currentFile(), files)
 
+// A worker of vitest loaded this file: a test file of ubq matches the
+// patterns of a vitest config that the project still has. As a
+// plain program, the file would write a run to the store on each
+// load, and vitest would find no tests in it.
+if ((globalThis as { __vitest_worker__?: unknown }).__vitest_worker__ && !process.env.UBQ_CHILD)
+  throw new Error(
+    'vitest loaded a test file of ubq. Run it with ubq, and take it out of the files of vitest: the "exclude" list of the vitest config.',
+  )
+
 // For a plain program. A test process of the runner did this in its
 // preload, before the source loaded.
 setDefines()
