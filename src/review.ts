@@ -455,10 +455,46 @@ const KINDS = [
   'not measured',
 ]
 
-const lines = (sign: string, items: string[]): string[] =>
+/** The most characters of one assertion that an item shows. */
+const WIDTH = 200
+/** The characters of the start of a long assertion that an item shows before its changed part. */
+const HEAD = 40
+
+/**
+ * The index in `a` of its first difference from `b`. A space next to
+ * a punctuation mark, and a comma before a closing bracket, are no
+ * difference: a formatter adds and removes them.
+ */
+const firstDifference = (a: string, b: string): number => {
+  const skip = (t: string, i: number): number => {
+    while (
+      (t[i] === ' ' && !(/[\w$]/.test(t[i - 1]!) && /[\w$]/.test(t[i + 1] ?? ''))) ||
+      (t[i] === ',' && /^ ?[\])}]/.test(t.slice(i + 1, i + 3)))
+    )
+      i++
+    return i
+  }
+  let i = skip(a, 0)
+  for (let j = skip(b, 0); i < a.length && a[i] === b[j]; i = skip(a, i + 1)) j = skip(b, j + 1)
+  return i
+}
+
+/**
+ * An assertion in no more than `WIDTH` characters: a long one is its
+ * start, and its text from its first difference from `other`.
+ */
+const cut = (text: string, other = ''): string => {
+  if (text.length <= WIDTH) return text
+  const at = firstDifference(text, other) - HEAD
+  const part = at <= HEAD ? text.slice(0, WIDTH) : `${text.slice(0, HEAD)} … ${text.slice(at, at + WIDTH - HEAD)}`
+  return `${part}${at + WIDTH - HEAD < text.length || at <= HEAD ? ' …' : ''} (${text.length} characters)`
+}
+
+/** The lines of an item for the assertions of one side. Each long one shows where it differs from the one at its place on the other side. */
+const lines = (sign: string, items: string[], others: string[]): string[] =>
   items
     .slice(0, SHOWN)
-    .map(item => `  ${sign} ${item}`)
+    .map((item, i) => `  ${sign} ${cut(item, others[i])}`)
     .concat(items.length > SHOWN ? [`  ${sign} and ${items.length - SHOWN} more`] : [])
 
 export const reviewCommand = (args: string[], out: (line: string) => void): number => {
@@ -742,8 +778,8 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
             n.asserts.length < t.asserts.length
               ? `fewer assertions: ${label} (${at}), ${t.asserts.length} before the conversion, ${n.asserts.length} now`
               : `assertions changed: ${label} (${at}), - what ubq convert makes of the old test, + now`,
-            ...lines('-', gone),
-            ...lines('+', fresh),
+            ...lines('-', gone, fresh),
+            ...lines('+', fresh, gone),
           ])
       }
       continue
@@ -776,7 +812,7 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
         n.asserts.length < t.asserts.length
           ? `fewer assertions: ${label} (${at}), ${t.asserts.length} before, ${n.asserts.length} now${why}`
           : `assertions changed: ${label} (${at})${why}`
-      items.push([head, ...lines('-', gone), ...lines('+', fresh)])
+      items.push([head, ...lines('-', gone, fresh), ...lines('+', fresh, gone)])
     }
   }
 

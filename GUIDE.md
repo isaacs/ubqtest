@@ -720,6 +720,12 @@ takes its arguments as `...rest`. For the changed test files, a
 note names the count of tests of their last run that the source
 does not show, at the base commit or now.
 
+An item shows no more than 200 characters of an assertion. For a
+longer one, it shows the start, then the text from the first
+difference from the assertion at the same place on the other side,
+and the full length: `assert.matchOnly(options, { … transport:
+any.deepEqual(options.transport), … (572 characters)`.
+
 An item about assertions says if the test runs code that changed:
 `The test runs code that changed: src/math.ts:12`. An expected
 value that changed with the code it checks is correct only if the

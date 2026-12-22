@@ -493,6 +493,48 @@ test('helpers', () => {
   ])
 })
 
+test('ubq review: a long assertion shows its start and the part that changed', () => {
+  const p = setup()
+  const keys = (n: number) => Array.from({ length: n }, (_, i) => `key${i}: ${i}`).join(', ')
+  const FILE = `import { assert, test } from 'ubqtest'
+const o: object = {}
+test('long', () => {
+  assert.match(o, [{ ${keys(40)} }])
+  assert.match(o, [{ ${keys(30)} }])
+  assert.match(o, { ${keys(20)} })
+  assert.match(o, {})
+})
+`
+  writeFileSync(p.file('test/long.test.ts'), FILE)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'long')
+  writeFileSync(
+    p.file('test/long.test.ts'),
+    // A change in the middle with a different format, at the end,
+    // and at the start, and a short assertion.
+    FILE.replace('[{ key0: 0', '[\n{\nkey0: 0')
+      .replace('key20: 20,', 'key20: 21,')
+      .replace('key39: 39 }]', 'key39: 39,\n},\n]')
+      .replace('key29: 29 }])', 'key29: 30 }])')
+      .replace('assert.match(o, { key0: 0', 'assert.match(o, { key0: 1')
+      .replace('assert.match(o, {})', 'assert.match(o, { a: 1 })'),
+  )
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'assertions changed: test/long.test.ts > long (test/long.test.ts:3)',
+    '  - assert.match(o, [{ key0: 0, key1: 1, key … ey17: 17, key18: 18, key19: 19, key20: 20, key21: 21, key22: 22, key23: 23, key24: 24, key25: 25, key26: 26, key27: 27, key28: 28, key29: 29, key30: 30, key31:  … (441 characters)',
+    '  - assert.match(o, [{ key0: 0, key1: 1, key … key26: 26, key27: 27, key28: 28, key29: 29 }]) (331 characters)',
+    '  - assert.match(o, { key0: 0, key1: 1, key2: 2, key3: 3, key4: 4, key5: 5, key6: 6, key7: 7, key8: 8, key9: 9, key10: 10, key11: 11, key12: 12, key13: 13, key14: 14, key15: 15, key16: 16, key17: 17, key1 … (219 characters)',
+    '  - and 1 more',
+    '  + assert.match(o, [ { key0: 0, key1: 1, ke … ey17: 17, key18: 18, key19: 19, key20: 21, key21: 21, key22: 22, key23: 23, key24: 24, key25: 25, key26: 26, key27: 27, key28: 28, key29: 29, key30: 30, key31:  … (445 characters)',
+    '  + assert.match(o, [{ key0: 0, key1: 1, key … key26: 26, key27: 27, key28: 28, key29: 30 }]) (331 characters)',
+    '  + assert.match(o, { key0: 1, key1: 1, key2: 2, key3: 3, key4: 4, key5: 5, key6: 6, key7: 7, key8: 8, key9: 9, key10: 10, key11: 11, key12: 12, key13: 13, key14: 14, key15: 15, key16: 16, key17: 17, key1 … (219 characters)',
+    '  + and 1 more',
+    'review: 1 change to review, since the last commit',
+    '',
+  ])
+})
+
 test('ubq review: an assertion that moved into passes() is weaker', () => {
   const p = setup()
   writeFileSync(
