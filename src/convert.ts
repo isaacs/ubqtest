@@ -2421,7 +2421,7 @@ export const convertSource = (
     // Promise.reject, are the same in each call.
     const plain = (n: Node): boolean =>
       n.type === 'NewExpression'
-        ? /Error$/.test(nameOf(n.callee as Node) ?? '')
+        ? (nameOf(n.callee as Node) ?? '').endsWith('Error')
         : n.type === 'CallExpression' && /^Promise\.(resolve|reject)$/.test(text(n.callee as Node))
     const runs = (n: Node): boolean =>
       plain(n)
@@ -4969,7 +4969,9 @@ export const convertSource = (
           one.type !== 'SpreadElement' &&
           param !== undefined &&
           mentions(one, param) &&
-          !refs.some(ref => ref.start >= one.start && ref.end <= one.end && source.slice(ref.start, ref.end).includes(param))
+          !refs.some(
+            ref => ref.start >= one.start && ref.end <= one.end && source.slice(ref.start, ref.end).includes(param),
+          )
         )
           return
         if (one.type === 'SpreadElement') {
@@ -5000,7 +5002,19 @@ export const convertSource = (
         factories.some(f => f.name === name || f.module === module)
       )
         return
-      factories.push({ statement, call: call!, path, object, module, keys, name, spread: spreads > 0, refs, actual: calls, real })
+      factories.push({
+        statement,
+        call: call!,
+        path,
+        object,
+        module,
+        keys,
+        name,
+        spread: spreads > 0,
+        refs,
+        actual: calls,
+        real,
+      })
     }
     // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
     // that stays.
@@ -5210,7 +5224,9 @@ export const convertSource = (
       // `import { type A }` loads the module, and `import type`
       // does not.
       const kept = real.map(one => (isType(one) ? typeText(one) : text(one)))
-      const only = real.every(isType) ? `import type { ${kept.map(bareType).join(', ')} }` : `import { ${kept.join(', ')} }`
+      const only = real.every(isType)
+        ? `import type { ${kept.map(bareType).join(', ')} }`
+        : `import { ${kept.join(', ')} }`
       changed.push([n, real.length ? `${only} from ${text(n.source as Node)}` : undefined])
     }
     // The code between the imports and the last vi.mock call runs
