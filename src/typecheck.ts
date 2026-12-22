@@ -45,6 +45,17 @@ const compiler = (root: string): string[] | undefined => {
 
 // `src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.`
 const ERROR = /^(?:(.+)\((\d+),(\d+)\): )?error (TS\d+): (.*)$/
+/**
+ * The longest line of a type error in a report. The checker can
+ * print a type in full, such as the mock type of a module, as one
+ * line of 40 000 characters.
+ */
+const MAX_LINE = 600
+/** The start and the end of a line that is too long. */
+const cut = (line: string): string =>
+  line.length <= MAX_LINE
+    ? line
+    : `${line.slice(0, 400)} ... (${line.length - 550} characters not shown) ... ${line.slice(-150)}`
 
 /**
  * The method of an assertion, if `at` (from 0) is in its expected
@@ -225,11 +236,11 @@ const check = (
           errors.push({
             type: 'type-error',
             code: m[4]!,
-            message: m[5]!,
+            message: cut(m[5]!),
             ...(m[1] && { at: { file: rel(resolve(root, m[1])), line: +m[2]!, column: +m[3]! } }),
           })
         // More lines of the same message have an indent.
-        else if (line.startsWith(' ') && errors.length) errors.at(-1)!.message += '\n' + line.trim()
+        else if (line.startsWith(' ') && errors.length) errors.at(-1)!.message += '\n' + cut(line.trim())
       }
       // A folder of the project with its own package.json is a
       // different project, also for the type check: a

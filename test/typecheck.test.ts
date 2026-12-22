@@ -569,6 +569,45 @@ test('a type error in a folder that is a different project is not an error of th
   assert.equal(p.ubq().last, 'fail: 0 failed, 1 passed, 1 type error')
 })
 
+test('a line of a type error that is too long shows its start and its end', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const name of ['typescript', '@typescript', '@types'])
+    symlinkSync(join(modules, name), join(p.dir, 'node_modules', name), 'junction')
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        module: 'nodenext',
+        strict: true,
+        noEmit: true,
+        allowImportingTsExtensions: true,
+        noErrorTruncation: true,
+        types: ['node'],
+      },
+      include: ['long.test.ts'],
+    }),
+  )
+  const name = 'x'.repeat(2000)
+  writeFileSync(
+    join(p.dir, 'long.test.ts'),
+    `import { assert, test } from 'ubqtest'
+const made: { inner: { id: '${name}' } } = { inner: { id: 1 } }
+test('passes at run time', () => assert(made))
+`,
+  )
+  const r = p.ubq()
+  const lines = r.out.split('\n')
+  assert.deepEqual(
+    lines.filter(line => line.length > 700),
+    [],
+  )
+  assert.match(
+    r.out,
+    /TS2322: Type 'number' is not assignable to type '"x{300,} \.\.\. \(1\d\d\d characters not shown\) \.\.\. x+"'\./,
+  )
+})
+
 test('assert.type is one assertion at run time, and a type error if the types differ', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))
