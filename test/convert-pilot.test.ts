@@ -246,3 +246,36 @@ test('a matcher of expect after resolves.toEqual, and in a branch of a condition
     ],
   )
 })
+
+test('mockReturnValue of code that makes a value: the code runs one time', () => {
+  assert.deepEqual(
+    convert([
+      "import { it, vi } from 'vitest'",
+      "it('a', () => {",
+      "  vi.spyOn(o, 'get').mockReturnValue({ ...o.get(), x: 1 })",
+      "  vi.spyOn(o, 'load').mockResolvedValue(new Response('a'))",
+      "  vi.spyOn(o, 'fail').mockRejectedValue(make())",
+      '  const s = vi.fn().mockReturnValue(vi.fn())',
+      '  s.mockReturnValue(n++)',
+      '  s.mockReturnValueOnce(make())',
+      "  s.mockRejectedValue(new TypeError('x'))",
+      '  s.mockResolvedValue(Promise.resolve(1))',
+      '  s.mockReturnValue(() => make())',
+      '})',
+    ]),
+    [
+      "import { spy, spyOn, test } from 'ubqtest'",
+      "test('a', () => {",
+      "  spyOn(o, 'get', (value => () => value)({ ...o.get(), x: 1 }))",
+      "  spyOn(o, 'load', (value => async () => value)(new Response('a')))",
+      "  spyOn(o, 'fail', (error => async () => { throw error })(make()))",
+      '  const s = spy((value => (..._args: any[]) => value)(spy()))',
+      '  s.impl = (value => () => value)(n++)',
+      '  s.next.push((value => () => value)(make()))',
+      "  s.impl = async () => { throw new TypeError('x') }",
+      '  s.impl = async () => Promise.resolve(1)',
+      '  s.impl = () => () => make()',
+      '})',
+    ],
+  )
+})

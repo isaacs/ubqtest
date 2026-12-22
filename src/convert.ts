@@ -2413,6 +2413,23 @@ export const convertSource = (
       } as Record<string, [string, string]>
     )[method.replace(/Once$/, '')]
     if (!wrap || !value || (node.arguments as Node[]).length !== 1) return undefined
+    // The old spy keeps the value of the argument. Code that makes
+    // a value or has an effect must run one time, at this place.
+    // A new error, and a promise of Promise.resolve and
+    // Promise.reject, are the same in each call.
+    const plain = (n: Node): boolean =>
+      n.type === 'NewExpression'
+        ? /Error$/.test(nameOf(n.callee as Node) ?? '')
+        : n.type === 'CallExpression' && /^Promise\.(resolve|reject)$/.test(text(n.callee as Node))
+    const runs = (n: Node): boolean =>
+      plain(n)
+        ? (n.arguments as Node[]).some(runs)
+        : /^(Call|New|TaggedTemplate|Await|Yield|Assignment|Update)Expression$/.test(n.type) ||
+          (!FUNCTION.has(n.type) && children(n).some(runs))
+    if (!method.startsWith('mockImplementation') && runs(value)) {
+      const name = wrap[1] ? 'error' : 'value'
+      return [`(${name} => ${wrap[0]}${name}${wrap[1]})(`, ')']
+    }
     // `() => {}` with an object in it is a block, also for `{} as T`.
     return !method.startsWith('mockImplementation') && source[value.start] === '{' && !wrap[1]
       ? [wrap[0] + '(', ')']

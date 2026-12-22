@@ -1160,7 +1160,12 @@ Things to check by hand:
   on the line that makes the spy. A statement on a later line
   becomes an assignment to `impl`: `s.mockReturnValue(v)` becomes
   `s.impl = () => v`. The change stays until the code sets `impl`
-  again, as in vitest. A `Once` call as a statement adds a
+  again, as in vitest. The old spy keeps the value of the
+  argument. So for an argument with a call, `new`, `await`, or an
+  assignment in it, the command writes a form that runs that code
+  one time: `mockReturnValue(make())` becomes `(value => () =>
+  value)(make())`. A new error and `Promise.resolve(v)` stay in
+  the function. A `Once` call as a statement adds a
   function to `next` of the spy: `s.mockReturnValueOnce(v)`
   becomes `s.next.push(() => v)`. Each call of the spy takes the
   first function of `next`, if there is one, and not `impl`. For
