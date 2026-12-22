@@ -326,3 +326,33 @@ test('a mock object that reads the real module in a value, and type names of a r
     ])!.includes("vi.mock('pkg', importOriginal => ({ a: importOriginal }))"),
   )
 })
+
+test('a spy on a getter: stub for one value, and a TODO for each other form', () => {
+  assert.deepEqual(
+    code(
+      convert([
+        "import { it, vi } from 'vitest'",
+        "it('a', () => {",
+        "  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(make())",
+        "  const g = vi.spyOn(o, 'k', 'get').mockReturnValue(1)",
+        "  vi.spyOn(o, 'k', 'set')",
+        '})',
+      ]),
+    ),
+    [
+      "import { stub, test } from 'ubqtest'",
+      "import { vi } from 'vitest'",
+      "test('a', () => {",
+      "  stub(navigator, 'userAgent', make())",
+      "  const g = vi.spyOn(o, 'k', 'get').mockReturnValue(1)",
+      "  vi.spyOn(o, 'k', 'set')",
+      '})',
+    ],
+  )
+  // spyOn of bun:test.
+  assert(
+    convert(["import { it, spyOn } from 'bun:test'", "it('a', () => {", "  spyOn(o, 'k', 'get')", '})'])!.includes(
+      '  // TODO(ubq): ubq has no spy on a getter or a setter. For a getter that',
+    ),
+  )
+})

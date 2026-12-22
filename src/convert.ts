@@ -370,6 +370,8 @@ const TODO = {
     "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
   caught:
     'In ubq, a failed assertion fails the test also if a catch runs. To try assertions and get true or false: passes(() => check(value)). To test a value with no assertion: isMatch(value, pattern).',
+  accessor:
+    'ubq has no spy on a getter or a setter. For a getter that gives one value: stub(object, key, value). It puts the old property back when the test ends. For other work: Object.defineProperty(object, key, { get: spy(() => value), configurable: true }), and put the old property back with cleanup(fn).',
   getter:
     'mockImport reads a getter of the mock object one time, when it loads the module. Use a plain key, and change its value in the test: stub(mock, key, value).',
   fixture:
@@ -1890,6 +1892,11 @@ export const convertSource = (
     if (owner !== 'vi' && owner !== 'mock') return undefined
     return maker === 'fn' ? 'spy' : maker === 'spyOn' || (owner === 'mock' && maker === 'method') ? 'spyOn' : undefined
   }
+  /** `vi.spyOn(object, 'key', 'get')`: a spy on a getter or a setter. */
+  const accessorSpy = (node: Node): boolean => {
+    const access = makes(node) === 'spyOn' ? (node.arguments as Node[])[2] : undefined
+    return access?.type === 'Literal' && (access.value === 'get' || access.value === 'set')
+  }
   /**
    * The TODO text for `vi.spyOn(ns, 'k')`, where `ns` is `import *
    * as ns`. The exports of a module cannot change, so the spy of
@@ -3167,6 +3174,7 @@ export const convertSource = (
     if (role === 'spyOn') {
       const real = namespaceSpy(node)
       if (real) todo(path, real)
+      else if (accessorSpy(node)) todo(path, TODO.accessor)
       else {
         replace(callee.start, callee.end, 'spyOn')
         used.add('spyOn')
@@ -3713,8 +3721,8 @@ export const convertSource = (
         changes++
       } else if (method === 'spyOn' || (owner === 'mock' && method === 'method')) {
         const real = namespaceSpy(node)
-        if (real) {
-          todo(path, real)
+        if (real || accessorSpy(node)) {
+          todo(path, real ?? TODO.accessor)
           return undefined
         }
         replace(callee.start, callee.end, 'spyOn')
@@ -3792,6 +3800,19 @@ export const convertSource = (
       return undefined
     }
     if (/^mock(Implementation|ReturnValue|ResolvedValue|RejectedValue|Reset|Clear|Restore)(Once)?$/.test(method)) {
+      // `vi.spyOn(o, 'k', 'get').mockReturnValue(v)` as a statement:
+      // the property has the value.
+      if (accessorSpy(object)) {
+        const [owner, key] = object.arguments as [Node, Node]
+        if (method !== 'mockReturnValue' || args.length !== 1 || path.at(-2)?.type !== 'ExpressionStatement')
+          return undefined
+        replace(node.start, owner.start, 'stub(')
+        replace(key.end, args[0]!.start, ', ')
+        replace(args[0]!.end, node.end, ')')
+        used.add('stub')
+        changes++
+        return [owner, key, args[0]!]
+      }
       // The walk gives the TODO to the `spyOn` call of a namespace.
       const real = namespaceSpy(object)
       const found = real ? undefined : spyChain(node, object, method)

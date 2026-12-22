@@ -717,6 +717,7 @@ gets a TODO too.
 | `expectTypeOf(a).toEqualTypeOf<T>()` | `assert.type<typeof a, T>()` (other matchers of `expectTypeOf` get a TODO, and so does an expression that is not a name: put it in a `const` first) |
 | `vi.fn(impl)`, `jest.fn(impl)` | `spy(impl)` |
 | `vi.spyOn(object, key)` | `spyOn(object, key)` |
+| `vi.spyOn(object, key, 'get').mockReturnValue(v)` as a statement | `stub(object, key, v)` (each other spy on a getter or a setter gets a TODO) |
 | `it.skip(name, fn)` | `test(name, { skip: 'TODO(ubq): the reason' }, fn)`, with a TODO |
 | `it.todo(name)` | `test(name, { skip: 'todo' }, () => {})` |
 | `it.fails(name, fn)`, `test.failing(name, fn)` | `test(name, { fails: 'TODO(ubq): the reason' }, fn)`, with a TODO |
