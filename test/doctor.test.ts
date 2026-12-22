@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import {
   existsSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -754,5 +755,55 @@ test('doctor names the test files of a different tool that ubq does not run', ()
   assert.match(
     p.ubq('doctor').out,
     /^FIX  6 files import .*: c\.spec\.ts, d1\.spec\.ts, d2\.spec\.ts, d3\.spec\.ts, d4\.spec\.ts, and 1 more\. /m,
+  )
+})
+
+test('doctor: an import in a string or of only types is not an import of code', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const file of globSync('*.ts', { cwd: p.dir })) rmSync(join(p.dir, file))
+  rmSync(join(p.dir, 'src'), { recursive: true })
+  writeFileSync(join(p.dir, 'tsconfig.json'), '{ "compilerOptions": { "erasableSyntaxOnly": true } }')
+  const text = `import { assert, test } from 'ubqtest'
+import type { DurableObject } from 'cloudflare:workers'
+const code = \`
+import { env } from 'cloudflare:workers'
+import { x } from './x.ts'
+\`
+test('a', () => assert(code as unknown as DurableObject))
+`
+  writeFileSync(join(p.dir, 'a.test.ts'), text)
+  // A file that does not parse has no list of imports.
+  writeFileSync(join(p.dir, 'bad.test.ts'), "import { env } from 'cloudflare:workers'\nimport { x } from './x.ts'\n{")
+  const doctor = () => p.ubq('doctor').out.trimEnd().split('\n').slice(2)
+  assert.deepEqual(doctor(), [
+    "ok   import from 'ubqtest' works in this project",
+    'ok   2 test files',
+    'ok   tsconfig.json',
+    'doctor: 0 problems',
+  ])
+  // An import of code: the FIX names the file.
+  writeFileSync(join(p.dir, 'b.test.ts'), "import { env } from 'cloudflare:workers'\nconst x = require('./x.ts')\n")
+  writeFileSync(join(p.dir, 'c.test.ts'), "import { migrate } from 'ubqtest/workers'\n")
+  const lines = doctor()
+  assert.match(
+    lines[2]!,
+    /^FIX  this project has tests of a Cloudflare Worker \(b\.test\.ts, c\.test\.ts import from 'cloudflare:' or 'ubqtest\/workers'\)\. They must run/,
+  )
+  assert.match(
+    lines.at(-2)!,
+    /^FIX  tsconfig\.json: set "rewriteRelativeImportExtensions": true in compilerOptions\. b\.test\.ts imports a file with the \.ts extension\./,
+  )
+  rmSync(join(p.dir, 'c.test.ts'))
+  assert.match(doctor()[2]!, /^FIX  this project has tests of a Cloudflare Worker \(b\.test\.ts imports from /)
+  // With no such import, package.json is the reason.
+  rmSync(join(p.dir, 'b.test.ts'))
+  writeFileSync(
+    join(p.dir, 'package.json'),
+    JSON.stringify({ type: 'module', devDependencies: { '@cloudflare/vitest-pool-workers': '1' } }),
+  )
+  assert.match(
+    doctor()[2]!,
+    /^FIX  this project has tests of a Cloudflare Worker \(package\.json has the vitest plugin for Workers\)\. They must run/,
   )
 })

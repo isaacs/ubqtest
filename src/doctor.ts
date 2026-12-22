@@ -26,6 +26,41 @@ export const OLD_TOOL =
 /** An import of a relative path with the extension of a TypeScript file. */
 const TS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])\.{1,2}\/[^'"\n]*\.[cm]?tsx?\1/
 
+/** An import from the Workers runtime, or from the Workers helpers of ubq. */
+const WORKERS_IMPORT = /^(cloudflare:|ubqtest\/workers$)/
+
+/**
+ * The module names that the code of a file imports, with `import`,
+ * `export ... from`, `import()`, and `require()`. `type` is true for
+ * a statement of only types. Text in a string or a comment is not
+ * an import. Empty for a file that does not parse.
+ */
+const importsOf = (source: string, file: string): { from: string; type: boolean }[] => {
+  const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
+  const found: { from: string; type: boolean }[] = []
+  const find = (node: Node): void => {
+    const from = (
+      node.type === 'CallExpression' && (node.callee as Node).name === 'require'
+        ? (node.arguments as Node[])[0]
+        : node.source
+    ) as Node | undefined
+    if (typeof from?.value === 'string')
+      found.push({ from: from.value, type: (node.importKind ?? node.exportKind) === 'type' })
+    children(node).forEach(find)
+  }
+  try {
+    find(parse(source, file))
+  } catch {
+    // The run reports a file that does not parse.
+  }
+  return found
+}
+
+/** True if the code of a test file imports a module of the Workers runtime. Not an import of only types. */
+export const workersTest = (source: string, file: string): boolean =>
+  /from\s+['"](cloudflare:|ubqtest\/workers)/.test(source) &&
+  importsOf(source, file).some(i => !i.type && WORKERS_IMPORT.test(i.from))
+
 /** Code that only Bun runs: the global, or a module of Bun. */
 const BUN_CODE = /\bBun\.[A-Za-z]|(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])bun(?::[\w/]+)?\1/
 
@@ -143,6 +178,8 @@ export const doctor = (out: (text: string) => void): number => {
   const skip = (path: string): boolean =>
     /(^|[\\/])(node_modules$|\.)/.test(path) || existsSync(join(root, path, 'package.json'))
 
+  const some = (files: string[]): string =>
+    `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`
   let workers: Config['workers']
   let transform: Config['transform']
   let dom: Config['dom']
@@ -171,6 +208,7 @@ export const doctor = (out: (text: string) => void): number => {
         `"ubq.dom" names the package ${dom.package}, and the project does not have it. Run: npm install --save-dev ${dom.package}`,
       )
   }
+  const inWorkers = workers ? [] : tests.filter((file, i) => workersTest(sources[i]!, file))
   if (workers) {
     const absent = workers.map(entry => entry.config).filter(path => !existsSync(join(root, path)))
     let wrangler = true
@@ -186,7 +224,7 @@ export const doctor = (out: (text: string) => void): number => {
         '"ubq.workers" is set, and the project does not have wrangler. Tests in the Workers runtime need it. Run: npm install --save-dev wrangler',
       )
     else ok('wrangler, for tests in the Workers runtime')
-  } else if (workersPool || sources.some(source => /from\s+['"](cloudflare:|ubqtest\/workers)/.test(source))) {
+  } else if (workersPool || inWorkers.length) {
     // One entry for each Worker: from the vitest config of the
     // project, or from the wrangler configs that the project has.
     const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
@@ -201,8 +239,11 @@ export const doctor = (out: (text: string) => void): number => {
         config,
         include: [config.includes('/') ? `${config.slice(0, config.lastIndexOf('/'))}/**/*.test.ts` : '**/*.test.ts'],
       }))
-    const about =
-      'this project has tests of a Cloudflare Worker (a test file imports from \'cloudflare:\', or the project has the vitest plugin for Workers). They must run in the Workers runtime, which needs the "workers" key of the ubq configuration.'
+    const about = `this project has tests of a Cloudflare Worker (${
+      inWorkers.length
+        ? `${some(inWorkers)} ${inWorkers.length > 1 ? 'import' : 'imports'} from 'cloudflare:' or 'ubqtest/workers'`
+        : 'package.json has the vitest plugin for Workers'
+    }). They must run in the Workers runtime, which needs the "workers" key of the ubq configuration.`
     // `ubq convert` writes the key. A person who adds it by hand
     // first does the work two times. It is not a problem now.
     if (vitest)
@@ -364,8 +405,6 @@ export const doctor = (out: (text: string) => void): number => {
   // A question about a file that no test loads is not necessary.
   hard.push(...jsx.filter(file => imported().has(file)).sort())
   const reached = hard.filter(file => imported().has(file))
-  const some = (files: string[]): string =>
-    `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`
   const which =
     reached.length && reached.length < hard.length
       ? ` The tests import ${reached.length} of them: ${some(reached)}. No test imports the others now.`
@@ -423,7 +462,8 @@ export const doctor = (out: (text: string) => void): number => {
   const tsImport = (): string | undefined =>
     (withTs ??= code.find(file => {
       try {
-        return TS_IMPORT.test(readFileSync(join(root, file), 'utf8'))
+        const source = readFileSync(join(root, file), 'utf8')
+        return TS_IMPORT.test(source) && importsOf(source, file).some(i => /^\.{1,2}\/.*\.[cm]?tsx?$/.test(i.from))
         // ubq: not measured: the list has only files that exist
       } catch {
         return false

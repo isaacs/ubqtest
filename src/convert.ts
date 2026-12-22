@@ -23,7 +23,7 @@ import {
 } from './convert-restore.ts'
 import { addEntries, inlineEntries, inlineText, type SnapshotCall, staticText } from './convert-snapshots.ts'
 import type { Node } from './instrument.ts'
-import { OLD_TOOL } from './doctor.ts'
+import { OLD_TOOL, workersTest } from './doctor.ts'
 import { gitIgnored } from './git.ts'
 import { projectRoot, rel } from './project.ts'
 import { type Transformer, transformer } from './transform.ts'
@@ -6178,7 +6178,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       (/^\s*(test|describe)\(/m.test(result.code) || result.todos.some(t => t.text === TODO.rootAssert))
     )
       unnamed.push(file)
-    if (/from\s+['"](cloudflare:|ubqtest\/workers)/.test(result.code)) workers++
+    if (workersTest(result.code, file)) workers++
     out(
       counted`${dry ? 'to convert' : 'converted'} ${file} (${result.framework}): ${result.changes} change|changes, ${result.todos.length} TODO`,
     )
