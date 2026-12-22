@@ -118,6 +118,11 @@ test('doctor states the fix for each problem of the setup', () => {
     '/**\n * @param x\n */\n@Injectable()\nexport class S {\n  @Inject(T) t = 1\n}\n',
   )
   writeFileSync(join(p.dir, 'src/doc.ts'), '/**\n * @param x a value\n */\nexport const f = (x: number): number => x\n')
+  // CSS in a string is not a decorator.
+  writeFileSync(
+    join(p.dir, 'src/styles.ts'),
+    'export const css = `\n.a {\n  color: red;\n}\n@media (max-width: 600px) {\n  .a {\n    color: blue;\n  }\n}\n`\n',
+  )
   p.configure({ include: ['*.ts'], build: hard.slice(1) })
   writeFileSync(join(p.dir, 'src/types.d.ts'), 'export enum D {\n  A,\n}\n')
   const full = readFileSync(join(p.dir, 'tsconfig.json'), 'utf8')

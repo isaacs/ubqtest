@@ -396,9 +396,13 @@ export const doctor = (out: (text: string) => void): number => {
         const source = readFileSync(join(root, file), 'utf8')
         strip(source)
         // A decorator is JavaScript syntax that Node does not have
-        // yet: a line that starts with `@Name`. A line of a doc
-        // comment starts with `*`.
-        if (/^[ \t]*@[A-Za-z_$][\w$.]*[ \t]*(\(|$)/m.test(source)) hard.push(file)
+        // yet. Its line starts with `@Name`, as a line of CSS in
+        // a string can: the syntax tree has only the code.
+        if (/^[ \t]*@[A-Za-z_$][\w$.]*[ \t]*(\(|$)/m.test(source)) {
+          const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
+          const decorated = (node: Node): boolean => node.type === 'Decorator' || children(node).some(decorated)
+          if (decorated(parse(source, file))) hard.push(file)
+        }
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX') hard.push(file)
       }
