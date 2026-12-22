@@ -3576,8 +3576,8 @@ describe('g', () => {
 `)
   assert(r)
   assert.deepEqual(r.code, [
-    "import { any, assert, beforeEach, describe, isDeepEqual, isMatch, test } from 'ubqtest'",
-    "import { expect, type Mock, vi } from 'vitest'",
+    "import { any, assert, beforeEach, describe, isDeepEqual, isMatch, test, type Spy } from 'ubqtest'",
+    "import { expect, vi } from 'vitest'",
     '// TODO(ubq): An ES module has no require. Use an import statement, await',
     "// import('name'), or createRequire(import.meta.url) of node:module.",
     'const cjs = { require }',
@@ -3593,13 +3593,7 @@ describe('g', () => {
     "  test('a', () => {",
     '    (globalThis as any).ids = 1',
     '    assert.equal(x instanceof Foo, false)',
-    '    // TODO(ubq): ubq has no types of jest or vitest. A spy has the type',
-    "    // Spy<F> of 'ubqtest': import { type Spy } from 'ubqtest'. For an",
-    '    // object of spies, give each key its type: { load:',
-    "    // Spy<Service['load']> }. A function that returns the object gives the",
-    '    // types with no annotation: const make = () => ({ load: spy(async ()',
-    '    // => user) }).',
-    '    const m = fn as Mock',
+    '    const m = fn as Spy',
     '    assert.equal(listener.calls.map(call => call.this)[0], 1)',
     "    assert.wasCalledWith(s, [any.objectWith({ a: 1, b: any.number }), 'c'])",
     '    assert(!s.calls.some(call => isMatch(call.args, [any.defined])))',

@@ -791,13 +791,20 @@ export const convertSource = (
     else if (imported === 'spyOn') roles.set(local, 'spyOn')
     // A function of the old tool that this command has no rule for.
     else if (/^[a-z]/.test(imported) && imported !== 'assert') leftNames.set(local, imported)
-    else if (/^(vitest|@jest\/globals|bun:test)$/.test(module) && imported.startsWith('Mock')) toolTypes.add(local)
+    else if (/^(vitest|@jest\/globals|bun:test)$/.test(module) && imported.startsWith('Mock'))
+      toolTypes.set(local, imported)
     if (roles.has(local)) importedRoles.add(local)
   }
   /** The functions of the old test tool with no rule: the name in the file, then the name in the tool. */
   const leftNames = new Map<string, string>()
   /** Types of the old test tool that the file imports: `Mock`, `MockInstance`. */
-  const toolTypes = new Set<string>()
+  const toolTypes = new Map<string, string>()
+  /** The `import type` statements of the old tool that stay, with a TODO. */
+  const keptTypeImports: Node[] = []
+  /** The names of those imports: the name in the file, then the name in the tool. */
+  const keptTypes = new Map<string, string>()
+  /** The count of the uses of each type of the old tool that are `Spy` now. */
+  const spyTypes = new Map<string, number>()
   /** The names with a role that the file imports. Not a global of jest. */
   const importedRoles = new Set<string>()
   /** Names of `@playwright/test` that the file keeps, from `playwright-core`. */
@@ -933,6 +940,11 @@ export const convertSource = (
       ) {
         todos.set(node.start, new Set([/^(tap|ava|tape)$/.test(module) ? TODO.tapType : TODO.mockType]))
         if (/^(tap|ava|tape)$/.test(module)) typeImports.push(node)
+        else {
+          keptTypeImports.push(node)
+          for (const one of node.specifiers as Node[])
+            keptTypes.set((one.local as { name: string }).name, String((one.imported as { name?: string }).name))
+        }
         continue
       }
       removed.push(node)
@@ -3130,8 +3142,38 @@ export const convertSource = (
         changes++
       } else todo(path, LEFT[name] ?? `ubq has no ${name}.`)
     }
-    if (node.type === 'TSTypeReference' && toolTypes.has(nameOf(node.typeName as Node)!) && !removedCasts.has(node))
-      todo(path, TODO.mockType)
+    const oldType = node.type === 'TSTypeReference' ? (nameOf(node.typeName as Node) ?? '') : ''
+    if ((toolTypes.has(oldType) || keptTypes.has(oldType)) && !removedCasts.has(node)) {
+      // `Mock`, `Mock<any>`, and `Mock<F>` with the type of a
+      // function: the type `Spy` of ubqtest.
+      const name = oldType
+      const typed = (node.typeArguments as { params: Node[] } | undefined)?.params ?? []
+      if (
+        /^Mock(Instance|edFunction)?$/.test(toolTypes.get(name) ?? keptTypes.get(name)!) &&
+        typed.length < 2 &&
+        !/^TS(Tuple|Array)Type$/.test(typed[0]?.type ?? '') &&
+        !/\bSpy\b/.test(source)
+      ) {
+        replace((node.typeName as Node).start, (node.typeName as Node).end, 'Spy')
+        if (typed[0]?.type === 'TSAnyKeyword') replace((node.typeName as Node).end, node.end, '')
+        spyTypes.set(name, (spyTypes.get(name) ?? 0) + 1)
+        used.add('type Spy')
+        changes++
+        // The import of the name has the TODO of a kept type.
+      } else if (toolTypes.has(name)) todo(path, TODO.mockType)
+    }
+    // ReturnType<typeof vi.fn>, ReturnType<typeof vi.spyOn>
+    if (
+      node.type === 'TSTypeReference' &&
+      /^ReturnType<typeof \w+\.(fn|spyOn)>$/.test(text(node)) &&
+      roleOf((((node.typeArguments as { params: Node[] }).params[0] as Node).exprName as Node).left as Node) === 'vi' &&
+      !/\bSpy\b/.test(source)
+    ) {
+      replace(node.start, node.end, 'Spy')
+      used.add('type Spy')
+      changes++
+      return
+    }
     // chromium.launch() of the Playwright library, with any test tool.
     if (node.type === 'CallExpression') {
       const callee = node.callee as Node
@@ -5535,6 +5577,13 @@ export const convertSource = (
   if (roles.size) planMocks()
 
   walk(program, [])
+  // A type import of the old tool, if each use of its names is `Spy` now.
+  for (const node of keptTypeImports) {
+    const names = (node.specifiers as Node[]).map(s => (s.local as { name: string }).name)
+    if (names.some(name => source.split(new RegExp(`\\b${name}\\b`)).length - 2 !== spyTypes.get(name))) continue
+    todos.delete(node.start)
+    removed.push(node)
+  }
 
   // --- Two tests with one name ---
   {
@@ -6028,7 +6077,7 @@ export const convertSource = (
     const watched = new Set([
       ...roles.keys(),
       ...leftNames.keys(),
-      ...toolTypes,
+      ...toolTypes.keys(),
       ...(GLOBAL_TOOLS.has(framework) ? GLOBALS : []),
     ])
     /** The start of a statement, then the names of the old tool in it. */

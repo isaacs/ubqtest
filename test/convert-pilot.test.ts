@@ -699,6 +699,70 @@ test('a hook with only mockRestore calls goes, and the results of a spy have the
   )
 })
 
+test('the types of a mock of the old tool are the type Spy', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it, vi, type Mock, type Mocked, type MockInstance } from 'vitest'",
+      "import type { MockedFunction } from 'vitest'",
+      'let a: Mock',
+      'let b: Mock<any>',
+      'let c: MockInstance<typeof fetch>',
+      'let d: MockedFunction<(a: number) => string>',
+      'let e: ReturnType<typeof vi.fn>',
+      'let f: ReturnType<typeof vi.spyOn>',
+      'let g: Mock<[number], string>',
+      'let h: Mock<[number]>',
+      'let i: Mocked<Client>',
+      "it('a', () => {",
+      '  expect(a).toBe(b)',
+      '})',
+    ]),
+    [
+      "import { assert, test, type Spy } from 'ubqtest'",
+      "import { type Mock, type Mocked } from 'vitest'",
+      'let a: Spy',
+      'let b: Spy',
+      'let c: Spy<typeof fetch>',
+      'let d: Spy<(a: number) => string>',
+      'let e: Spy',
+      'let f: Spy',
+      '// TODO(ubq): ubq has no types of jest or vitest. A spy has the type Spy<F>',
+      "// of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of",
+      "// spies, give each key its type: { load: Spy<Service['load']> }. A",
+      '// function that returns the object gives the types with no annotation:',
+      '// const make = () => ({ load: spy(async () => user) }).',
+      'let g: Mock<[number], string>',
+      '// TODO(ubq): ubq has no types of jest or vitest. A spy has the type Spy<F>',
+      "// of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of",
+      "// spies, give each key its type: { load: Spy<Service['load']> }. A",
+      '// function that returns the object gives the types with no annotation:',
+      '// const make = () => ({ load: spy(async () => user) }).',
+      'let h: Mock<[number]>',
+      '// TODO(ubq): ubq has no types of jest or vitest. A spy has the type Spy<F>',
+      "// of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of",
+      "// spies, give each key its type: { load: Spy<Service['load']> }. A",
+      '// function that returns the object gives the types with no annotation:',
+      '// const make = () => ({ load: spy(async () => user) }).',
+      'let i: Mocked<Client>',
+      "test('a', () => {",
+      '  assert.equal(a, b)',
+      '})',
+    ],
+  )
+  // A file with its own Spy keeps the types of the old tool.
+  assert.contains(
+    convert([
+      "import { expect, it, type Mock } from 'vitest'",
+      'type Spy = 1',
+      'let a: Mock',
+      "it('a', () => {",
+      '  expect(a).toBe(1)',
+      '})',
+    ]),
+    'let a: Mock',
+  )
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))

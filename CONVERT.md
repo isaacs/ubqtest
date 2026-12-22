@@ -1239,6 +1239,14 @@ Things to check by hand:
   fetch>()`.
   For a better check, give the function its parameters:
   `spy((id: number) => v)`.
+- **The types `Mock`, `MockInstance`, and `MockedFunction`** of
+  an import of vitest, `@jest/globals`, or `bun:test` become the
+  type `Spy` of ubqtest, and the command adds `type Spy` to the
+  import: `Mock` and `Mock<any>` become `Spy`, and `Mock<F>`
+  becomes `Spy<F>`. `ReturnType<typeof vi.fn>` and
+  `ReturnType<typeof vi.spyOn>` become `Spy`. A type with two
+  arguments, a type with a list of arguments (`Mock<[number]>`),
+  `Mocked<T>`, and `jest.Mock` get a TODO.
 - **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes back
   when its test ends. ubq has no call that puts the method back before
   that. The command removes a hook that only restores, and each call.
