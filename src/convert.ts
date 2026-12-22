@@ -435,6 +435,10 @@ const TODO = {
   mock: "Use mockImport: const { f } = await mockImport(() => import('<the module under test>'), [[() => import('<the dependency>'), { fn: spy(impl) }]]). The mock gives only the exports to replace: each other export is the real one. For a mock that each test needs, call it one time at the top level of the file, with the mock object in a const: spyOn(mock, 'fn', impl) then changes it for one test. The paths are from this test file. The mock replaces the dependency in each project module of the new instance, not in a package of node_modules: if only a package imports the dependency, see \"A dependency of a dependency\" in ubq guide mock.",
   spyImpl:
     'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). To change it later: s.impl = () => value. For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }. For one call only: s.next.push(() => value).',
+  spyResults:
+    'A call of a spy is s.calls[i]: { args, result, error }. s.mock.results[i].value is s.calls[i]?.result for a call that returned, and s.calls[i]?.error for a call that threw. The result of an async function is its promise: await it.',
+  callOrder:
+    'ubq gives a call of a spy no order number. To test the order of the calls of two spies, give each spy an implementation that adds a name to one list: spy(() => order.push("a")). Then assert on the list.',
   spyClear:
     'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call. For each spy of the file: spy.clear().',
   timers:
@@ -1830,7 +1834,9 @@ export const convertSource = (
       statements.every(
         statement =>
           statement.type === 'ExpressionStatement' &&
-          (restoresAll(statement.expression as Node) || realTimers(statement.expression as Node, clock)),
+          (restoresAll(statement.expression as Node) ||
+            realTimers(statement.expression as Node, clock) ||
+            (GLOBAL_TOOLS.has(framework) && /^[\w.]+\.mockRestore\(\);?$/.test(text(statement)))),
       )
     )
   }
@@ -3195,7 +3201,7 @@ export const convertSource = (
       if (/^(calls|results|lastCall)$/.test(read)) {
         if (spyCalls(node, path)) {
           // An index or the length of the calls.
-        } else if (read === 'results') todo(path, TODO.spyImpl)
+        } else if (read === 'results') todo(path, TODO.spyResults)
         else {
           // The list of the arguments of each call, and the last one.
           replace(
@@ -3209,7 +3215,8 @@ export const convertSource = (
         // Each call of a spy has its `this` value.
         replace((node.property as Node).start, parent!.end, 'calls.map(call => call.this)')
         changes++
-      } else if (/^(invocationCallOrder|settledResults)$/.test(read)) todo(path, TODO.spyImpl)
+      } else if (read === 'settledResults') todo(path, TODO.spyResults)
+      else if (read === 'invocationCallOrder') todo(path, TODO.callOrder)
       // mock.timers.enable() of node:test
       else if (roleOf(node.object as Node) === 'mock' && nameOf(node.property as Node) === 'timers')
         todo(path, TODO.timers)

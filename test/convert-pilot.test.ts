@@ -666,6 +666,39 @@ test('no TODO for a name that is no value, for a name that is gone, and for call
   ])
 })
 
+test('a hook with only mockRestore calls goes, and the results of a spy have their own TODO', () => {
+  assert.deepEqual(
+    convert([
+      "import { afterEach, expect, it, vi } from 'vitest'",
+      'afterEach(() => {',
+      '  a.mockRestore()',
+      '  o.b.mockRestore()',
+      '})',
+      "it('a', () => {",
+      '  const s = vi.fn()',
+      '  expect(s.mock.results[0].value).toBe(1)',
+      '  expect(s.mock.invocationCallOrder[0]).toBe(1)',
+      '})',
+    ]),
+    [
+      "import { assert, spy, test } from 'ubqtest'",
+      "test('a', () => {",
+      '  const s = spy()',
+      '  // TODO(ubq): A call of a spy is s.calls[i]: { args, result, error }.',
+      '  // s.mock.results[i].value is s.calls[i]?.result for a call that',
+      '  // returned, and s.calls[i]?.error for a call that threw. The result of',
+      '  // an async function is its promise: await it.',
+      '  assert.equal(s.mock.results[0].value, 1)',
+      '  // TODO(ubq): ubq gives a call of a spy no order number. To test the',
+      '  // order of the calls of two spies, give each spy an implementation that',
+      '  // adds a name to one list: spy(() => order.push("a")). Then assert on',
+      '  // the list.',
+      '  assert.equal(s.mock.invocationCallOrder[0], 1)',
+      '})',
+    ],
+  )
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))
