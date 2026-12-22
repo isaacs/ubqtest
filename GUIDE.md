@@ -887,6 +887,10 @@ Each run also runs the type checker, if the project has
 | `"warn"` | The run prints the `TYPE` blocks on stderr, and does not fail for them. The summary has their count. For a project with many old type errors in its tests. |
 | `false` | No check. The project runs its type checker as a separate step. |
 
+- With no `tsconfig.json` from a test file up to the project
+  root, no run checks the types, also if the project has a config
+  with a different name, such as `tsconfig.test.json`. `ubq doctor`
+  has a note for such a project.
 - A folder with its own `tsconfig.json` is checked too, if a test
   file of the run is in it.
 - If a folder has `tsconfig.ubq.json`, the check reads that file,

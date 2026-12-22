@@ -35,10 +35,26 @@ test('doctor states the fix for each problem of the setup', () => {
   assert.equal(none.lines.at(-1), 'doctor: 2 problems')
 
   p.configure({ include: ['*.ts'] })
+  // With no tsconfig.json, no run checks the types: a note says so.
+  const untyped =
+    'note 10 TypeScript test files are in no tsconfig.json, and the project has none: empty.ts, fail.ts, fix.ts, flip.ts, leak.ts, and 5 more. No run checks the types of the tests. The type check of ubq reads tsconfig.json (tsconfig.ubq.json, if the folder has one), and no other file name. To check the types, add tsconfig.json'
   assert.deepEqual(doctor(), {
     code: 0,
-    lines: ["ok   import from 'ubqtest' works in this project", 'ok   10 test files', 'doctor: 0 problems'],
+    lines: [
+      "ok   import from 'ubqtest' works in this project",
+      'ok   10 test files',
+      `${untyped}.`,
+      'doctor: 0 problems',
+    ],
   })
+  // The config of the tests has a different name: the note has the file to add.
+  writeFileSync(join(p.dir, 'tsconfig.test.json'), '{}')
+  assert.equal(doctor().lines[2], `${untyped}: {"extends":"./tsconfig.test.json"}.`)
+  rmSync(join(p.dir, 'tsconfig.test.json'))
+  // The project chose no type check.
+  p.configure({ include: ['*.ts'], typecheck: false })
+  assert.deepEqual(doctor().lines.slice(1), ['ok   10 test files', 'doctor: 0 problems'])
+  p.configure({ include: ['*.ts'] })
 
   p.configure({ include: ['empty.ts', 'fail.ts', 'fix.ts', 'flip.ts', 'leak.ts', 'load-error.ts'] })
   assert.match(

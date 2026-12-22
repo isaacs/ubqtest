@@ -210,7 +210,9 @@ export const doctor = (out: (text: string) => void): number => {
   let workers: Config['workers']
   let transform: Config['transform']
   let dom: Config['dom']
+  let typecheck: Config['typecheck']
   try {
+    typecheck = config().typecheck
     workers = config().workers
     dom = config().dom
     // Bun and Deno compile TypeScript themselves.
@@ -562,6 +564,14 @@ export const doctor = (out: (text: string) => void): number => {
         }
     fix(
       counted`${bare.length} test file|files is|are in no tsconfig.json: ${bare.slice(0, 5).join(', ')}${bare.length > 5 ? `, and ${bare.length - 5} more` : ''}. ${solution ? 'tsconfig.json has only "references" to other configs, and no config of its folder that it references has these files. ' : ''}The type check of ubq reads the tsconfig.json of each folder from a test file up to the project root (tsconfig.ubq.json, if the folder has one), and no other file name. ${folder ? `Add ${folder}/tsconfig.json: ${JSON.stringify(made)}. Do not add the test files to the tsconfig.json of the source.` : 'Add them to "include" of tsconfig.json.'}`,
+    )
+  }
+  // With no tsconfig.json from a test file up to the root, no run
+  // checks the types of the test files.
+  if (bare.length && !existsSync(main) && typecheck !== false) {
+    const base = ['tsconfig.test.json', 'tsconfig.spec.json'].find(name => existsSync(join(root, name)))
+    out(
+      counted`note ${bare.length} TypeScript test file|files is|are in no tsconfig.json, and the project has none: ${some(bare)}. No run checks the types of the tests. The type check of ubq reads tsconfig.json (tsconfig.ubq.json, if the folder has one), and no other file name. To check the types, add tsconfig.json${base ? `: ${JSON.stringify({ extends: `./${base}` })}` : ''}.`,
     )
   }
   // With no TypeScript test file, the config of the project.
