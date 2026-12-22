@@ -1,6 +1,6 @@
 // The types reject wrong calls, and the compile error names the fix.
 import { spawnSync } from 'node:child_process'
-import { any, assert, type MockOf, type Pattern, spy, test } from 'ubqtest'
+import { any, assert, type MockOf, type Pattern, type Spy, spy, test } from 'ubqtest'
 
 const root = new URL('..', import.meta.url)
 // The `tsc` command file is a JavaScript program. Windows cannot
@@ -129,6 +129,27 @@ test('wasCalledWith takes more arguments than the spy has parameters', () => {
   const send = spy((to: string, retries?: number) => to.length + (retries ?? 0))
   ;(send as (...args: unknown[]) => number)('ann', 1, { more: true })
   assert.wasCalledWith(send, [/^a/, 1, { more: true }])
+})
+
+test('the args of a call have the types of the parameters, then unknown', () => {
+  const send = spy((event: { id: string }, retries?: number) => event.id.length + (retries ?? 0))
+  ;(send as (...args: unknown[]) => number)({ id: 'ann' }, 2, 'more')
+  const [call] = send.calls
+  assert(call)
+  assert.equal(call.args[0].id, 'ann')
+  assert.type<typeof call.args, [event: { id: string }, retries?: number, ...unknown[]]>()
+  assert.deepEqual(call.args, [{ id: 'ann' }, 2, 'more'])
+  // A rest parameter has the type of each argument after it.
+  const rest = spy((...names: string[]) => names.length)
+  assert.type<(typeof rest.calls)[0]['args'], string[]>()
+  // A spy with no type.
+  const free = spy()
+  assert.type<(typeof free.calls)[0]['args'], unknown[]>()
+  const results = spy.results(1)
+  assert.type<(typeof results.calls)[0]['args'], unknown[]>()
+  // Overloads with different parameters.
+  const on = spy() as unknown as Spy<{ (hook: 'flush', fn: () => void): void; (hook: 'close'): void }>
+  assert.type<(typeof on.calls)[0]['args'], unknown[]>()
 })
 
 // A union of tuples with unions of tuples in them, as the envelope

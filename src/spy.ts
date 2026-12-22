@@ -9,16 +9,35 @@ import { isPromise } from './real.ts'
 type AnyFn = (...args: any[]) => any
 
 /**
+ * The arguments of a call of the function `F`: the types of its
+ * parameters. The code under test can pass more arguments than the
+ * function has parameters, so each value can follow them, if the
+ * function has no rest parameter. For a spy with no type, and for a
+ * function with overloads that have different parameters,
+ * `unknown[]`.
+ */
+type Args<F> = F extends { (...args: infer A): unknown; (...args: infer B): unknown }
+  ? [A, B] extends [B, A]
+    ? number extends B['length']
+      ? 0 extends 1 & B[0]
+        ? unknown[]
+        : B
+      : [...B, ...unknown[]]
+    : unknown[]
+  : unknown[]
+
+/**
  * One call of a spy: its arguments, and its result. `error` is present,
  * and `result` is not, if the call threw. `this` is the `this` value
  * of the call. It is not enumerable: `assert.deepEqual` of a call
- * with `{ args, result }` does not see it. `args` is `unknown[]`: the
- * code under test can pass more arguments, or different ones, than the
- * type of the function has. An expected value of each type compares
- * with it. To read a property of an argument, test its type first.
+ * with `{ args, result }` does not see it. `args` has the types of
+ * the parameters of the function, and then `unknown` for each
+ * argument after them. For a spy with no type, and for a function
+ * with overloads, `args` is `unknown[]`: test the type of an
+ * argument before you read a property of it.
  */
 export interface SpyCall<F extends AnyFn> {
-  args: unknown[]
+  args: Args<F>
   result?: ReturnType<F>
   error?: unknown
   readonly this?: unknown
@@ -105,7 +124,7 @@ const make = <F extends AnyFn = AnyFn>(impl?: F): Spy<F> => {
   if (impl !== undefined && typeof impl !== 'function') throw new TypeError('spy() needs a function, or no argument')
   const calls: SpyCall<F>[] = []
   const fn = function (this: unknown, ...args: Parameters<F>): ReturnType<F> {
-    const call: SpyCall<F> = Object.defineProperty({ args }, 'this', { value: this })
+    const call = Object.defineProperty({ args } as unknown as SpyCall<F>, 'this', { value: this })
     calls.push(call)
     try {
       const impl = made.next.length ? made.next.shift() : made.impl

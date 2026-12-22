@@ -234,9 +234,11 @@ assert.wasCalledWith(charge, ['card-1', 700])
 plain record for each call: `{ args, result, error, this }`. The
 normal assertions can read it. `assert.wasCalledTimes` and
 `assert.wasCalledWith` also show the calls when they fail.
-`args` is `unknown[]`: the code under test can pass more arguments
-than the type of the function has, so an exact type is not the
-truth.
+`args` has the types of the parameters of the function, and then
+`unknown` for each argument after them: the code under test can
+pass more arguments than the type of the function has, so the
+exact type of the parameters is not the truth. For a spy with no
+type, and for a function with overloads, `args` is `unknown[]`.
 
 **A spy changes through two plain fields.** `s.impl = fn` sets
 what each call does from then on. `s.next.push(fn)` sets what one

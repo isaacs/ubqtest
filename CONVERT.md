@@ -299,8 +299,8 @@ it can to the `ubq` key of `package.json`.
   the tests pass, then correct the types and remove the key. Tell
   the user if the key stays.
 - The old tool gave the type `any` in places where ubq gives a
-  type. The arguments of a spy call are `unknown[]`, a spy has
-  the type of its function, and `stub` takes a value of the full
+  type. The arguments of a call of a spy with no type are
+  `unknown[]`, a spy has the type of its function, and `stub` takes a value of the full
   type of the global. After it writes the files, `ubq convert`
   runs the type checker of the project. Where a form that it
   wrote has a type error, it adds a cast: `(s.calls[0]!.args as
@@ -1171,9 +1171,11 @@ Things to check by hand:
   and `fn.mock.lastCall` is `fn.calls.at(-1)?.args`. The command
   writes these.
   `fn.mock.results[0].value` is `fn.calls[0]?.result`.
-  `args` has the type `unknown[]`: it compares with a value of
-  each type. To read a property of an argument, test its type
-  first, or cast it. Where the old code read an argument as
+  For a spy with a typed function, `args` has the types of its
+  parameters. For a spy with no type, and for a function with
+  overloads, `args` has the type `unknown[]`: it compares with a value of each type. To read a
+  property of an argument, give the spy a type, test the type of
+  the argument first, or cast it. Where the old code read an argument as
   `any`, the command adds the cast (see "The type check").
 - **`fn.mock.contexts`, `fn.mock.instances`.** Each call of a spy
   has its `this` value: `fn.calls[0]?.this`. The command writes

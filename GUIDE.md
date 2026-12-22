@@ -275,7 +275,7 @@ isMatch(actual, pattern)           // true or false, by the rules of match. Not 
 isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
 passes(() => check(item))          // true if no assertion in the function failed. A failed one does not fail the test. Async function: a promise
 
-spy(impl?)                         // records calls in spy.calls: { args, result, error, this }. args is unknown[]. this is not enumerable: deepEqual of a call does not see it
+spy(impl?)                         // records calls in spy.calls: { args, result, error, this }. args has the types of the parameters of impl, and is unknown[] with no impl or with overloads. this is not enumerable: deepEqual of a call does not see it
 spyOn(object, key, impl?)          // replaces a method until the test ends. A second spyOn on the key wraps the first: with no impl, the first spy also records the call.
 await mockImport(() => import('../src/a.ts'), [
   [() => import('../src/dep.ts'), { fn: replacement }],
@@ -351,9 +351,11 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 - `spy()` with no implementation takes any arguments. A spy with an
   implementation has its types: if the test calls the spy itself,
   give the implementation the parameters of that call,
-  `spy((event: Event) => event)`. The `args` of a call are
-  `unknown[]`: compare them with `assert.wasCalledWith`, and test
-  the type of an argument before you read a property of it.
+  `spy((event: Event) => event)`. The `args` of a call have the
+  types of the parameters, and `unknown` for each argument after
+  them: `s.calls[0]!.args[0].id`. For a spy with no type, and for
+  a function with overloads, `args` is `unknown[]`: compare them with `assert.wasCalledWith`, or
+  test the type of an argument before you read a property of it.
 - To change what a spy does after it is made, set `impl`:
   `s.impl = () => 2`. The change stays until the code sets `impl`
   again. For one call only: `s.next.push(() => 3)`. Each call

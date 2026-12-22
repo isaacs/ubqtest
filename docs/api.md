@@ -77,6 +77,7 @@ the order of the alphabet.
     - [`TestOptions.fails`](#testoptions-fails), [`TestOptions.skip`](#testoptions-skip), [`TestOptions.timeout`](#testoptions-timeout)
 - [Types of the signatures](#types-of-the-signatures)
   - [`AnyFn`](#anyfn)
+  - [`Args`](#args)
   - [`ArgsPattern`](#argspattern)
   - [`Arr`](#arr)
   - [`BrowserLaunch`](#browserlaunch-1)
@@ -1320,14 +1321,15 @@ type Spy<F extends AnyFn = AnyFn> = F & {
 One call of a spy: its arguments, and its result. `error` is present,
 and `result` is not, if the call threw. `this` is the `this` value
 of the call. It is not enumerable: `assert.deepEqual` of a call
-with `{ args, result }` does not see it. `args` is `unknown[]`: the
-code under test can pass more arguments, or different ones, than the
-type of the function has. An expected value of each type compares
-with it. To read a property of an argument, test its type first.
+with `{ args, result }` does not see it. `args` has the types of
+the parameters of the function, and then `unknown` for each
+argument after them. For a spy with no type, and for a function
+with overloads, `args` is `unknown[]`: test the type of an
+argument before you read a property of it.
 
 ```ts
 interface SpyCall<F extends AnyFn> {
-    args: unknown[];
+    args: Args<F>;
     result?: ReturnType<F>;
     error?: unknown;
     readonly this?: unknown;
@@ -1429,6 +1431,22 @@ A function with any arguments and any result.
 
 ```ts
 type AnyFn = (...args: any[]) => any;
+```
+
+### `Args`
+
+The arguments of a call of the function `F`: the types of its
+parameters. The code under test can pass more arguments than the
+function has parameters, so each value can follow them, if the
+function has no rest parameter. For a spy with no type, and for a
+function with overloads that have different parameters,
+`unknown[]`.
+
+```ts
+type Args<F> = F extends {
+    (...args: infer A): unknown;
+    (...args: infer B): unknown;
+} ? [A, B] extends [B, A] ? number extends B['length'] ? 0 extends 1 & B[0] ? unknown[] : B : [...B, ...unknown[]] : unknown[] : unknown[];
 ```
 
 ### `ArgsPattern`
