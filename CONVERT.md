@@ -160,6 +160,15 @@ names, do one of these:
   file with no tests is an error ("the file registered no tests"): put
   it in `exclude`.
 
+A file of type tests of vitest (`*.test-d.ts`) needs neither, if
+its tests have no call of `assert`: only types, such as `const a:
+A = value` and `// @ts-expect-error`. Do not rename it, and do not
+add it to `include`: a test with no assertion fails. The type
+check of each run reads it, if the `tsconfig.json` of its folder
+has it. `ubq doctor` names these files in a note. A `*.test-d.ts`
+file with a call of `assert.type` is a test file: add it to
+`include`.
+
 ## Imports of the source
 
 - A test can import `'../src/parse.js'` or `'../src/parse'` when

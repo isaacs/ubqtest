@@ -807,3 +807,34 @@ test('a', () => assert(code as unknown as DurableObject))
     /^FIX  this project has tests of a Cloudflare Worker \(package\.json has the vitest plugin for Workers\)\. They must run/,
   )
 })
+
+test('doctor: a file of type tests with no assertion is for the type check', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const file of globSync('*.ts', { cwd: p.dir })) rmSync(join(p.dir, file))
+  rmSync(join(p.dir, 'src'), { recursive: true })
+  writeFileSync(join(p.dir, 'tsconfig.json'), '{ "compilerOptions": { "erasableSyntaxOnly": true } }')
+  writeFileSync(join(p.dir, 'a.test.ts'), "import { assert, test } from 'ubqtest'\ntest('a', () => assert(1))\n")
+  writeFileSync(
+    join(p.dir, 'types.test-d.ts'),
+    "import { test } from 'ubqtest'\ntest('a', () => {\n  const n: number = 1\n  void n\n})\n",
+  )
+  writeFileSync(
+    join(p.dir, 'with.test-d.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('a', () => assert.type<number, number>())\n",
+  )
+  const doctor = () => p.ubq('doctor').out.trimEnd().split('\n').slice(3)
+  assert.deepEqual(doctor(), [
+    'ok   1 test file',
+    'note 1 file of type tests has no call of assert: types.test-d.ts. "ubq" does not run it, and must not: a test with no assertion fails. The type check of each run reads a file that the tsconfig.json of its folder has. Do not add it to "include" of the ubq configuration.',
+    'FIX  1 file has tests, and "ubq" with no arguments does not run them: with.test-d.ts. Give each one a name that ends in .test.ts, or add them to "ubq": { "include": [...] } in package.json.',
+    'ok   tsconfig.json',
+    'doctor: 1 problem',
+  ])
+  // The type check does not read a file that the tsconfig.json does not have.
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    '{ "compilerOptions": { "erasableSyntaxOnly": true }, "include": ["a.test.ts"] }',
+  )
+  assert.match(doctor()[3]!, /^FIX  1 test file is in no tsconfig\.json: types\.test-d\.ts\. /)
+})

@@ -249,6 +249,18 @@ t.test('load', async t => {
     '',
   ])
   assert.equal(p.ubq('old.ts').last, 'pass: 2 tests')
+  // A file of type tests with no assertion needs no name that ubq
+  // runs: the type check reads it.
+  writeFileSync(
+    join(p.dir, 'types.test-d.ts'),
+    "import { it } from 'vitest'\nit('a', () => {\n  const n: number = 1\n  void n\n})\n",
+  )
+  assert.deepEqual(p.ubq('convert', 'types.test-d.ts').out.split('\n').slice(0, 3), [
+    'converted types.test-d.ts (vitest): 2 changes, 0 TODO',
+    'convert: 1 file changed, 0 TODO comments',
+    'next: read `ubq guide convert`, do each TODO(ubq), then run: ubq',
+  ])
+  rmSync(join(p.dir, 'types.test-d.ts'))
   // A second conversion finds nothing to do.
   assert.equal(
     p.ubq('convert', 'old.ts').out,

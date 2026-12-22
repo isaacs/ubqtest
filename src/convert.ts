@@ -23,7 +23,7 @@ import {
 } from './convert-restore.ts'
 import { addEntries, inlineEntries, inlineText, type SnapshotCall, staticText } from './convert-snapshots.ts'
 import type { Node } from './instrument.ts'
-import { OLD_TOOL, workersTest } from './doctor.ts'
+import { OLD_TOOL, typeTests, workersTest } from './doctor.ts'
 import { gitIgnored } from './git.ts'
 import { projectRoot, rel } from './project.ts'
 import { type Transformer, transformer } from './transform.ts'
@@ -6175,6 +6175,8 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     // A file with no tests is a helper. Its name is not a problem.
     if (
       !TEST_NAME.test(file) &&
+      // The type check reads a file of type tests. It does not run.
+      !typeTests(file, result.code) &&
       (/^\s*(test|describe)\(/m.test(result.code) || result.todos.some(t => t.text === TODO.rootAssert))
     )
       unnamed.push(file)

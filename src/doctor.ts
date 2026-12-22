@@ -61,6 +61,14 @@ export const workersTest = (source: string, file: string): boolean =>
   /from\s+['"](cloudflare:|ubqtest\/workers)/.test(source) &&
   importsOf(source, file).some(i => !i.type && WORKERS_IMPORT.test(i.from))
 
+/**
+ * True for a file of type tests, by the name that vitest gives them
+ * (`*.test-d.ts`), with no call of `assert`: its tests check only
+ * types, and each fails in a run, because it has no assertion.
+ */
+export const typeTests = (file: string, source: string): boolean =>
+  /\.(test|spec)-d\.[cm]?tsx?$/.test(file) && !/\bassert\b/.test(source)
+
 /** Code that only Bun runs: the global, or a module of Bun. */
 const BUN_CODE = /\bBun\.[A-Za-z]|(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])bun(?::[\w/]+)?\1/
 
@@ -302,14 +310,22 @@ export const doctor = (out: (text: string) => void): number => {
   }
   // Files that look like test files, and that `ubq` does not run.
   // The tests of a file that a test file imports run.
+  /** Such files with tests of types only: the type check is their run. */
+  const typeOnly: string[] = []
   const stray = code
     .filter(file => {
       if (tests.includes(file)) return false
       const source = readFileSync(join(root, file), 'utf8')
-      return /^import .* from ['"]ubqtest['"]/m.test(source) && /^\s*test\(/m.test(source)
+      if (!/^import .* from ['"]ubqtest['"]/m.test(source) || !/^\s*test\(/m.test(source)) return false
+      if (typeTests(file, source)) typeOnly.push(file)
+      return !typeOnly.includes(file)
     })
     .filter(file => !imported().has(file))
     .sort()
+  if (typeOnly.length)
+    out(
+      counted`note ${typeOnly.length} file|files of type tests has|have no call of assert: ${some(typeOnly.sort())}. "ubq" does not run it|them, and must not: a test with no assertion fails. The type check of each run reads a file that the tsconfig.json of its folder has. Do not add it|them to "include" of the ubq configuration.`,
+    )
   if (stray.length) {
     const more = stray.length > 5 ? `, and ${stray.length - 5} more` : ''
     fix(
@@ -476,7 +492,7 @@ export const doctor = (out: (text: string) => void): number => {
   const bare: string[] = []
   // Test files that the project leaves out of its type check.
   const excluded: string[] = []
-  for (const file of tests.filter(file => /\.[cm]?tsx?$/.test(file))) {
+  for (const file of [...tests, ...typeOnly].filter(file => /\.[cm]?tsx?$/.test(file))) {
     let found: string | undefined
     let left = false
     for (let dir = dirname(join(root, file)); !found; dir = dirname(dir)) {
