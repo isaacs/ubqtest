@@ -226,6 +226,43 @@ test('the url of the page, a test process of the server, and a key with no inclu
   assert.contains(plain.out, "actual:   'object'\n  expected: 'undefined'")
 })
 
+test('with a jsdom that has no AbortSignal.timeout, the function of the runtime is in its place', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // The form of jsdom 21.
+  mkdirSync(join(p.dir, 'node_modules/jsdom'), { recursive: true })
+  writeFileSync(join(p.dir, 'node_modules/jsdom/package.json'), '{ "main": "index.js" }')
+  writeFileSync(
+    join(p.dir, 'node_modules/jsdom/index.js'),
+    `const real = require(${JSON.stringify(join(modules, 'jsdom'))})
+exports.JSDOM = class extends real.JSDOM {
+  constructor(...args) {
+    super(...args)
+    delete this.window.AbortSignal.timeout
+    delete this.window.AbortSignal.any
+  }
+}
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'signal.test.ts'),
+    `import { assert, test } from 'ubqtest'
+test('timeout and any', async () => {
+  const signal = AbortSignal.timeout(1)
+  await new Promise(done => signal.addEventListener('abort', done))
+  assert.equal(signal.reason.name, 'TimeoutError')
+  assert.equal(AbortSignal.any([signal]).aborted, true)
+  // The class is that of jsdom.
+  assert(new AbortController().signal instanceof AbortSignal)
+  assert.equal(AbortSignal, window.AbortSignal)
+})
+`,
+  )
+  p.configure({ dom: { package: 'jsdom' }, timeout: SLOW })
+  const r = p.ubq('signal.test.ts')
+  assert.equal(r.last, 'pass: 1 test', r.out + r.err)
+})
+
 test('a package that the project does not have, a value of the key that is not correct, and doctor', () => {
   const p = project()
   cleanup(() => remove(p.dir))

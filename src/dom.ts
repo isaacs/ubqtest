@@ -173,9 +173,19 @@ export const setDom = (file: string | undefined): void => {
       url,
       pretendToBeVisual: true,
     })
-    const { AbortController: Controller } = globalThis
+    const { AbortController: Controller, AbortSignal: RuntimeSignal } = globalThis
+    const Signal = jsdom.window.AbortSignal as typeof AbortSignal
+    // An old jsdom has no `AbortSignal.timeout` and no
+    // `AbortSignal.any`. Those of the runtime are in their place.
+    for (const name of ['timeout', 'any'] as const)
+      if (!(name in Signal))
+        Object.defineProperty(Signal, name, {
+          value: (...args: [never]) => RuntimeSignal[name](...args),
+          configurable: true,
+          writable: true,
+        })
     populate(jsdom.window, FROM_DOM)
-    acceptSignals(Controller, jsdom.window.AbortSignal as typeof AbortSignal)
+    acceptSignals(Controller, Signal)
     // As in jest and vitest: jsdom.reconfigure({ url }).
     global.jsdom = jsdom
   } else {
