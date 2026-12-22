@@ -536,7 +536,7 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
     [
       "import { assert, test } from 'ubqtest'",
       "test('a', async () => {",
-      '  const r = await assert.rejects(p, /x/)',
+      '  const r = assert.rejects(p, /x/)',
       '  return assert.rejects(p, /x/)',
       '})',
       "test('b', () => assert.rejects(p, /x/))",

@@ -48,3 +48,28 @@ test('a call on the result of a timer function of vi stays, with a TODO', () => 
   assert(code.includes('  // TODO(ubq): Use clock.nextSync(), with the clock of fakeClock(). It'))
   assert(code.includes('  clock.runAllSync()'))
 })
+
+test('a rejects assertion that the test stores gets no await', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it } from 'vitest'",
+      "it('a', async () => {",
+      "  const later = expect(p).rejects.toThrow('boom')",
+      '  reject()',
+      '  await later',
+      "  await Promise.all([expect(q).rejects.toThrow('q')])",
+      "  expect(r).rejects.toThrow('r')",
+      '})',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "test('a', async () => {",
+      '  const later = assert.rejects(p, /boom/)',
+      '  reject()',
+      '  await later',
+      '  await Promise.all([assert.rejects(q, /q/)])',
+      '  await assert.rejects(r, /r/)',
+      '})',
+    ],
+  )
+})

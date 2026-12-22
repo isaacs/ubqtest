@@ -1271,6 +1271,9 @@ export const convertSource = (
     const parent = path.at(-2)
     if (parent?.type === 'AwaitExpression' || parent?.type === 'ReturnStatement') return
     if (parent?.type === 'ArrowFunctionExpression' && parent.body === node) return
+    // Other code of the test gets the promise, and awaits it later.
+    if (/^(VariableDeclarator|AssignmentExpression|ArrayExpression|CallExpression|Property)$/.test(parent?.type ?? ''))
+      return
     edits.push({ start: node.start, end: node.start, text: 'await ' })
     asyncFunction(path)
   }
