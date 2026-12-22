@@ -24,7 +24,7 @@ type Parse = (source: string, file: string) => Node
 type Children = (node: Node) => Node[]
 
 /** The TODO of each statement with a cast. A search finds each one. */
-export const CAST_TODO = 'TODO(ubq): ubq convert added a type cast. It may be unnecessary.'
+export const CAST_TODO = 'TODO(ubq): ubq convert added a type cast. The old tool gave the type any here.'
 
 /** Node types that need `()` before `as`. */
 const LOOSE =
@@ -192,18 +192,19 @@ const formsOf = (
 /**
  * Adds a cast at each form of the files (absolute paths of
  * TypeScript files) that has a type error. Returns the count of
- * casts, and of the type errors that are left, or undefined if the
- * project has no type checker.
+ * casts, of their TODO comments, and of the type errors that are
+ * left, or undefined if the project has no type checker.
  */
 export const addCasts = async (
   files: string[],
   parse: Parse,
   children: Children,
-): Promise<{ casts: number; left: number } | undefined> => {
+): Promise<{ casts: number; comments: number; left: number } | undefined> => {
   const check = typeCheck(false, files.map(rel))
   if (!check) return undefined
   const errors = await check.errors
   let count = 0
+  let comments = 0
   for (const path of files) {
     const at = errors.filter(e => e.at?.file === rel(path)).map(e => e.at!)
     if (!at.length) continue
@@ -244,7 +245,8 @@ export const addCasts = async (
       code = code.slice(0, edit.at) + edit.text + code.slice(edit.at)
     writeFileSync(path, code)
     count += cast.size
+    comments += lines.size
   }
   const after = count ? await typeCheck(false, files.map(rel))!.errors : errors
-  return { casts: count, left: after.length }
+  return { casts: count, comments, left: after.length }
 }

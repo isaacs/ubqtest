@@ -330,7 +330,10 @@ the scripts of `package.json` give to vitest (`vitest run
   any)`, `assert.wasCalledWith(s, [...args] as any)`. For
   `const [[a]] = s.calls.map(call => call.args)`, the
   cast is `as any`. Above the statement, it writes `// TODO(ubq): ubq convert
-  added a type cast. It may be unnecessary.` A type error in
+  added a type cast. The old tool gave the type any here.` The
+  count of TODO comments in the report of the command does not
+  have these comments: the note about the casts has their count.
+  A type error in
   other code gets no cast. To remove
   the casts, find them with `grep -rn 'ubq convert added a type
   cast'`. Give the spy a type, `spy<typeof fetch>()`, or test the

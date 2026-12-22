@@ -6724,10 +6724,10 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   // The old tool typed as `any` what ubq types. A cast is at each
   // such form with a type error, before the formatter runs.
   const typed = dry ? [] : converted.filter(path => /\.[cm]?tsx?$/.test(path))
-  const { casts = 0, left = 0 } = (typed.length && (await addCasts(typed, parse, children))) || {}
+  const { casts = 0, comments = 0, left = 0 } = (typed.length && (await addCasts(typed, parse, children))) || {}
   if (casts)
     out(
-      counted`note: the type check found errors at ${casts} place|places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // ${CAST_TODO}`,
+      counted`note: the type check found errors at ${casts} place|places where the old tool gave the type any. Each has a type cast now. The count of TODO comments above does not have the ${comments} comment|comments of these casts: // ${CAST_TODO}`,
     )
   // Many old type errors: the project can run its tests now, and
   // correct the types later.

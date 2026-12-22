@@ -1031,11 +1031,11 @@ describe('forms', () => {
   const r = p.ubq('convert', 'old.test.ts', 'clean.test.ts')
   assert(
     r.out.includes(
-      'note: the type check found errors at 16 places where the old tool gave the type any. Each has a type cast now, and the comment above its statement is: // TODO(ubq): ubq convert added a type cast. It may be unnecessary.\n',
+      'note: the type check found errors at 16 places where the old tool gave the type any. Each has a type cast now. The count of TODO comments above does not have the 15 comments of these casts: // TODO(ubq): ubq convert added a type cast. The old tool gave the type any here.\n',
     ),
     r.out,
   )
-  const cast = '    // TODO(ubq): ubq convert added a type cast. It may be unnecessary.'
+  const cast = '    // TODO(ubq): ubq convert added a type cast. The old tool gave the type any here.'
   assert.deepEqual(readFileSync(join(p.dir, 'old.test.ts'), 'utf8').split('\n').slice(10), [
     "describe('forms', () => {",
     "  test('spies', async () => {",
