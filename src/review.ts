@@ -26,6 +26,8 @@ const INSTRUMENT = import.meta.url.endsWith('.ts') ? './instrument.ts' : './inst
 /** A file that can have code. */
 const CODE = /\.([cm]?[jt]s|[jt]sx)$/
 const SNAPSHOT = /^ubq-snapshots\/(.+)\.snap$/
+/** The most files that a note names. */
+const FILES = 10
 /** The most lines of one kind that an item shows. */
 const SHOWN = 3
 
@@ -468,7 +470,7 @@ const HEAD = 40
 const firstDifference = (a: string, b: string): number => {
   const skip = (t: string, i: number): number => {
     while (
-      (t[i] === ' ' && !(/[\w$]/.test(t[i - 1]!) && /[\w$]/.test(t[i + 1] ?? ''))) ||
+      (t[i] === ' ' && !(/[\w$]/.test(t[i - 1]!) && /[\w$]/.test(t[i + 1]!))) ||
       (t[i] === ',' && /^ ?[\])}]/.test(t.slice(i + 1, i + 3)))
     )
       i++
@@ -563,8 +565,13 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     stricter.asserts += keys
     if (keys) stricter.tests++
   }
-  /** The tests of the last run that review cannot compare, and their files. */
-  const blind = { tests: 0, files: 0 }
+  /**
+   * The changed files with tests of the last run that review cannot
+   * compare: the count of these tests, and of the tests of the base
+   * that are in them by name. Review does not list such a test as
+   * removed.
+   */
+  const blind: { name: string; tests: number; gone: number }[] = []
 
   // Changed code: the tests that ran its changed lines.
   const diff = changedLines(base)
@@ -720,9 +727,21 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     const unseen = (ran.get(name) ?? []).filter(
       id => !is!.tests.has(id) && !then!.tests.has(before + id.slice(name.length)),
     )
-    if (unseen.length) {
-      blind.files++
-      blind.tests += unseen.length
+    const hidden = { name, tests: unseen.length, gone: 0 }
+    if (unseen.length) blind.push(hidden)
+    /**
+     * True if a test that the source does not show now has each
+     * part of the ID in its ID, in the same sequence: the test of
+     * `describe.each` that is now the test of a loop.
+     */
+    const inLoop = (id: string): boolean => {
+      const found = unseen.some(other => {
+        const parts = other.split(' > ')
+        let at = 0
+        return id.split(' > ').every(part => (at = parts.indexOf(part, at) + 1))
+      })
+      if (found) hidden.gone++
+      return found
     }
     // `assert(true)`: it counts as an assertion, and checks nothing.
     const constants = (then?.constant ?? []).map(c => c.text)
@@ -760,14 +779,14 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
         const id = after + oldId.slice(before!.length)
         const match = current.has(id) ? -1 : added.findIndex(([newId]) => letters(newId) === letters(id))
         const [newId, n] = match < 0 ? [id, current.get(id)] : added.splice(match, 1)[0]!
-        if (!n) {
+        if (!n && !inLoop(id)) {
           // The line of the test in the old file.
           const line = tool.get(oldId)?.line
           items.push([
             `removed: ${id} (${before}${line ? `:${line}` : ''} in ${base.slice(0, 7)}, before the conversion)`,
           ])
-          continue
         }
+        if (!n) continue
         const at = `${after}:${n.line}`
         const label = newId === id ? id : `${newId} (was ${id.slice(after!.length + 3)})`
         if (n.skip && !t.skip) items.push([`skipped: ${label} (${at}), skip: ${n.skip}`])
@@ -797,7 +816,7 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
         : added.findIndex(([, a]) => a.body === t.body || (t.asserts.length > 0 && !minus(t.asserts, a.asserts).length))
       const [newId, n] = match < 0 ? [id, tests.get(id)] : added.splice(match, 1)[0]!
       if (!n) {
-        items.push([`removed: ${id} (${before}:${t.line} in ${base.slice(0, 7)})`])
+        if (!inLoop(id)) items.push([`removed: ${id} (${before}:${t.line} in ${base.slice(0, 7)})`])
         continue
       }
       const at = `${after}:${n.line}`
@@ -824,10 +843,24 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     notes.push(
       counted`note: ${converted} file|files had no ubq tests at ${from}, and has|have them now. ubq review found no test of a different tool with a name that is plain text in these files, so it did not compare their tests. Compare the count of tests that pass with the count of the old tool.`,
     )
-  if (blind.tests)
+  if (blind.length) {
+    const tests = blind.reduce((sum, b) => sum + b.tests, 0)
+    // The files with the most tests first.
+    const files = blind
+      .sort((a, b) => b.tests - a.tests)
+      .slice(0, FILES)
+      .map(
+        b => `${b.name} (${b.tests}${b.gone ? counted`, with the name|names of ${b.gone} test|tests of ${from}` : ''})`,
+      )
+    if (blind.length > FILES) files.push(counted`and ${blind.length - FILES} more file|files`)
+    const gone = blind.reduce((sum, b) => sum + b.gone, 0)
     notes.push(
-      counted`note: in ${blind.files} changed file|files, ubq review did not compare ${blind.tests} test|tests of the last run: a function other than test makes it|them, or its|their name|names is|are not plain text. Read the diff of these tests.`,
+      counted`note: in ${blind.length} changed file|files, ubq review did not compare ${tests} test|tests of the last run: a function other than test makes it|them, or its|their name|names is|are not plain text. Read the diff of these tests: ${files.join(', ')}.` +
+        (gone
+          ? counted` Review does not list ${gone} test|tests of ${from} as removed: the source does not show it|them now, and tests that review did not compare have its|their name|names.`
+          : ''),
     )
+  }
   if (old.length)
     notes.push(
       `note: code changed after the last run of its tests in ${old.join(', ')}, so review does not know which tests run the changed lines. Run: ubq --changed`,

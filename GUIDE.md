@@ -658,7 +658,9 @@ and now, and the store. It lists, with the most serious first:
 - `removed`: a test that the base commit has, and the code does
   not. A test with a new name, and the same body or each of the
   old assertions, is not removed: review compares it as `<new ID>
-  (was <old name>)`.
+  (was <old name>)`. A test that is now in a loop, such as a test
+  of `describe.each` before, is not removed, if the last run has a
+  test with each part of its ID.
 - `skipped`: a test with a new `skip`.
 - `fewer assertions`: a test with fewer assertion calls than
   before, with the calls that went away (`-`) and the new ones
@@ -719,7 +721,10 @@ Review does not compare a test that it cannot find this way, such
 as a test of a wrapper that makes the name at run time, or that
 takes its arguments as `...rest`. For the changed test files, a
 note names the count of tests of their last run that the source
-does not show, at the base commit or now.
+does not show, at the base commit or now. It names the 10 files
+with the most such tests, each with its count, and the count of
+tests of the base commit that review did not list as removed
+because a test of a loop has their names.
 
 An item shows no more than 200 characters of an assertion. For a
 longer one, it shows the start, then the text from the first

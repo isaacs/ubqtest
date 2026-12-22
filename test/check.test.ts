@@ -189,7 +189,7 @@ test('ubq check: a pass counts each test, and lists the changes to the tests to 
   assert.equal(
     p.ubq('check').out,
     [
-      'note: in 1 changed file, ubq review did not compare 1 test of the last run: a function other than test makes it, or its name is not plain text. Read the diff of these tests.',
+      'note: in 1 changed file, ubq review did not compare 1 test of the last run: a function other than test makes it, or its name is not plain text. Read the diff of these tests: test/math.test.ts (1).',
       'pass: 2 tests pass on the code as it is now, and each change ran in a test.',
       '',
     ].join('\n'),

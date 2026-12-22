@@ -297,8 +297,48 @@ test('ubq review: a note on the tests of the last run that the source does not s
     'assertions changed: test/math.test.ts > math > wrapped (test/math.test.ts:6)',
     '  - assert(add(1, 1) === 2)',
     '  + assert(add(1, 1) > 0)',
-    'note: in 1 changed file, ubq review did not compare 1 test of the last run: a function other than test makes it, or its name is not plain text. Read the diff of these tests.',
+    'note: in 1 changed file, ubq review did not compare 1 test of the last run: a function other than test makes it, or its name is not plain text. Read the diff of these tests: test/math.test.ts (1).',
     'review: 1 change to review, since the last commit',
+    '',
+  ])
+})
+
+test('ubq review: a test that moved into a loop is not removed', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/each.test.ts'),
+    "import { describe, expect, it } from 'vitest'\ndescribe.each([1, 2])('m %s', n => {\n  it('a', () => expect(n).toBe(n))\n})\nit('gone', () => expect(1).toBe(1))\nit('same', () => expect(1).toBe(1))\n",
+  )
+  // More files with tests of a loop than the note names.
+  const LOOP = "import { assert, test } from 'ubqtest'\nfor (const n of [1]) test(`n ${n}`, () => assert(n))\n"
+  for (let i = 0; i < 11; i++) writeFileSync(p.file(`test/loop${i}.test.ts`), LOOP)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'each')
+  writeFileSync(
+    p.file('test/math.test.ts'),
+    TEST.replace(
+      "describe('math', () => {",
+      "for (const m of [1, 2])\n  describe(`m ${m}`, () =>\n  describe('math', () => {",
+    ).replace(/\}\)\n$/, '}))\n'),
+  )
+  writeFileSync(
+    p.file('test/each.test.ts'),
+    "import { assert, describe, test } from 'ubqtest'\nfor (const n of [1, 2])\n  describe(`m ${n}`, () => {\n    test('a', () => assert.equal(n, n))\n  })\ntest('same', () => assert.equal(1, 1))\n",
+  )
+  for (let i = 0; i < 11; i++) writeFileSync(p.file(`test/loop${i}.test.ts`), `${LOOP}// changed\n`)
+  assert.equal(p.ubq('--update').code, 0)
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'removed: test/each.test.ts > gone (test/each.test.ts:5 in HASH, before the conversion)',
+    'snapshot removed: test/math.test.ts > math > snap 1',
+    `note: in 13 changed files, ubq review did not compare 23 tests of the last run: a function other than test makes them, or their names are not plain text. Read the diff of these tests: test/math.test.ts (10, with the names of 5 tests of the last commit), test/each.test.ts (2), ${[
+      0, 1, 10, 2, 3, 4, 5, 6,
+    ]
+      .map(i => `test/loop${i}.test.ts (1)`)
+      .join(
+        ', ',
+      )}, and 3 more files. Review does not list 5 tests of the last commit as removed: the source does not show them now, and tests that review did not compare have their names.`,
+    'review: 2 changes to review, since the last commit',
     '',
   ])
 })
@@ -358,7 +398,7 @@ test('data', () => assert.equal(data.a, 1))
       'mode [cjs] (test/wrap.test.ts:12)',
       'here (test/wrap.test.ts:15)',
     ].flatMap(t => [`fewer assertions: test/wrap.test.ts > ${t}, 2 before, 1 now`, '  - assert.equal(2, 2)']),
-    'note: in 1 changed file, ubq review did not compare 2 tests of the last run: a function other than test makes them, or their names are not plain text. Read the diff of these tests.',
+    'note: in 1 changed file, ubq review did not compare 2 tests of the last run: a function other than test makes them, or their names are not plain text. Read the diff of these tests: test/wrap.test.ts (2).',
     'review: 6 changes to review, since the last commit',
     '',
   ])
@@ -499,7 +539,7 @@ test('ubq review: a long assertion shows its start and the part that changed', (
   const FILE = `import { assert, test } from 'ubqtest'
 const o: object = {}
 test('long', () => {
-  assert.match(o, [{ ${keys(40)} }])
+  assert.match(o as object, [{ ${keys(40)} }])
   assert.match(o, [{ ${keys(30)} }])
   assert.match(o, { ${keys(20)} })
   assert.match(o, {})
@@ -522,11 +562,11 @@ test('long', () => {
   const r = p.review()
   assert.deepEqual(r.out.split('\n'), [
     'assertions changed: test/long.test.ts > long (test/long.test.ts:3)',
-    '  - assert.match(o, [{ key0: 0, key1: 1, key … ey17: 17, key18: 18, key19: 19, key20: 20, key21: 21, key22: 22, key23: 23, key24: 24, key25: 25, key26: 26, key27: 27, key28: 28, key29: 29, key30: 30, key31:  … (441 characters)',
+    '  - assert.match(o as object, [{ key0: 0, ke … ey17: 17, key18: 18, key19: 19, key20: 20, key21: 21, key22: 22, key23: 23, key24: 24, key25: 25, key26: 26, key27: 27, key28: 28, key29: 29, key30: 30, key31:  … (451 characters)',
     '  - assert.match(o, [{ key0: 0, key1: 1, key … key26: 26, key27: 27, key28: 28, key29: 29 }]) (331 characters)',
     '  - assert.match(o, { key0: 0, key1: 1, key2: 2, key3: 3, key4: 4, key5: 5, key6: 6, key7: 7, key8: 8, key9: 9, key10: 10, key11: 11, key12: 12, key13: 13, key14: 14, key15: 15, key16: 16, key17: 17, key1 … (219 characters)',
     '  - and 1 more',
-    '  + assert.match(o, [ { key0: 0, key1: 1, ke … ey17: 17, key18: 18, key19: 19, key20: 21, key21: 21, key22: 22, key23: 23, key24: 24, key25: 25, key26: 26, key27: 27, key28: 28, key29: 29, key30: 30, key31:  … (445 characters)',
+    '  + assert.match(o as object, [ { key0: 0, k … ey17: 17, key18: 18, key19: 19, key20: 21, key21: 21, key22: 22, key23: 23, key24: 24, key25: 25, key26: 26, key27: 27, key28: 28, key29: 29, key30: 30, key31:  … (455 characters)',
     '  + assert.match(o, [{ key0: 0, key1: 1, key … key26: 26, key27: 27, key28: 28, key29: 30 }]) (331 characters)',
     '  + assert.match(o, { key0: 1, key1: 1, key2: 2, key3: 3, key4: 4, key5: 5, key6: 6, key7: 7, key8: 8, key9: 9, key10: 10, key11: 11, key12: 12, key13: 13, key14: 14, key15: 15, key16: 16, key17: 17, key1 … (219 characters)',
     '  + and 1 more',
