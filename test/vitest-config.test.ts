@@ -171,6 +171,22 @@ test('the define values of the vite and vitest configs', () => {
       'the value of LATER in the define of vite.config.ts is not a plain value. Add it to "define" by hand.',
     ],
   })
+  // The config that a script of package.json gives to vitest.
+  {
+    const scripted = realpathSync.native(mkdtempSync(join(tmpdir(), 'ubq-vite-')))
+    cleanup(() => rmSync(scripted, { recursive: true, force: true }))
+    writeFileSync(join(scripted, 'unit.config.ts'), 'export default { define: { A: 1 } }')
+    writeFileSync(join(scripted, 'other.config.ts'), 'export default { define: { B: 2 } }')
+    const scripts = (value: unknown): void =>
+      writeFileSync(join(scripted, 'package.json'), JSON.stringify({ scripts: value }))
+    scripts({ test: 'vitest run --config unit.config.ts', watch: 'vitest --config=unit.config.ts', lint: 'x -c a' })
+    assert.deepEqual(viteDefine(scripted, parse, children)?.define, { A: 1 })
+    // Two configs: the command cannot tell which one the tests use.
+    scripts({ test: 'vitest run --config unit.config.ts', e2e: 'vitest -c other.config.ts' })
+    assert.equal(viteDefine(scripted, parse, children), undefined)
+    scripts(undefined)
+    assert.equal(viteDefine(scripted, parse, children), undefined)
+  }
   // A plugin can change the source, and ubq has no plugins.
   writeFileSync(
     join(dir, 'vitest.config.ts'),

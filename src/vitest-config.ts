@@ -247,6 +247,26 @@ const plainParallel = (node: Node): Parallel | undefined =>
 const parallelNote = (file: string): string =>
   `${file} has a count of workers that is not a plain value, or that is for one project. ubq has one count for all test files: "parallel" in "ubq" in package.json, such as "parallel": 4 or "parallel": "50%". For one run, such as in CI, set it in the environment: UBQ_PARALLEL=4`
 
+/**
+ * The config that the scripts of the `package.json` at root give to
+ * vitest: `vitest run --config vitest.config.unit.ts`. Empty if
+ * the scripts name no config, or more than one.
+ */
+const scriptConfigs = (root: string): string[] => {
+  let scripts: unknown
+  try {
+    scripts = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: unknown }).scripts
+  } catch {
+    return []
+  }
+  const named = new Set<string>()
+  for (const script of Object.values(scripts ?? {}))
+    if (typeof script === 'string' && /\bvitest\b/.test(script))
+      for (const [, file] of script.matchAll(/\s(?:--config|-c)[=\s]\s*["']?([^\s"']+)/g))
+        named.add(resolve(root, file!))
+  return named.size === 1 ? [...named] : []
+}
+
 /** The note for a count of retries that is not a plain number. */
 const retryNote = (file: string): string =>
   `${file} has a count of retries that is not a plain number. A test that fails runs again with "retries" in "ubq" in package.json, such as "retries": 2. It can be in an entry of "runs", for a run in CI only.`
@@ -287,8 +307,7 @@ export const viteDefine = (
   let parallel: Parallel | undefined
   let found = false
   const dir = configFolder(root)
-  for (const name of CONFIGS) {
-    const at = join(dir, name)
+  for (const at of new Set([...CONFIGS.map(name => join(dir, name)), ...scriptConfigs(root)])) {
     if (!existsSync(at)) continue
     /** The config, as a path from the project root. */
     const file = relative(root, at).split(sep).join('/')
