@@ -163,8 +163,13 @@ const results = <R>(...list: (R | Error)[]): Spy<() => R> => {
 
 export const spy: SpyFunction = Object.assign(make, { results, clear })
 
-/** The keys of `T` whose values are functions. */
-type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof T]
+/**
+ * The keys of `T` whose values are functions. The type of the value
+ * can have `undefined` in it, as an optional method has.
+ */
+type MethodKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends AnyFn ? K : never }[keyof T]
+/** For a function with overloads, a function that fits the last overload. */
+type LastForm<F> = F extends AnyFn ? (...args: Parameters<F>) => ReturnType<F> : never
 
 /**
  * Replaces the method `key` of `object` with a spy. The spy calls
@@ -180,7 +185,7 @@ type MethodKeys<T> = { [K in keyof T]-?: T[K] extends AnyFn ? K : never }[keyof 
 export const spyOn = <T extends object, K extends MethodKeys<T>>(
   object: T,
   key: K,
-  impl?: Impl<T[K]>,
+  impl?: Impl<T[K]> | LastForm<T[K]>,
 ): Spy<Extract<T[K], AnyFn>> => {
   // The console of a test file: the spy is on the global
   // console, which the code under test calls.

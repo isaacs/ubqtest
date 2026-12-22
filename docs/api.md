@@ -96,6 +96,7 @@ the order of the alphabet.
   - [`Impl`](#impl)
   - [`Keyed`](#keyed)
   - [`Keys`](#keys)
+  - [`LastForm`](#lastform)
   - [`Loaded`](#loaded)
   - [`Loader`](#loader)
   - [`MethodKeys`](#methodkeys)
@@ -848,7 +849,7 @@ assert.wasCalledWith(log, ['hello, ann'])
 ```
 
 ```ts
-const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]>) => Spy<Extract<T[K], AnyFn>>;
+const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]> | LastForm<T[K]>) => Spy<Extract<T[K], AnyFn>>;
 ```
 
 ### `stub`
@@ -1624,6 +1625,14 @@ The keys of each member of a union.
 type Keys<T> = T extends unknown ? keyof T : never;
 ```
 
+### `LastForm`
+
+For a function with overloads, a function that fits the last overload.
+
+```ts
+type LastForm<F> = F extends AnyFn ? (...args: Parameters<F>) => ReturnType<F> : never;
+```
+
 ### `Loaded`
 
 ```ts
@@ -1643,11 +1652,12 @@ type Loader<M> = () => Promise<M>;
 
 ### `MethodKeys`
 
-The keys of `T` whose values are functions.
+The keys of `T` whose values are functions. The type of the value
+can have `undefined` in it, as an optional method has.
 
 ```ts
 type MethodKeys<T> = {
-    [K in keyof T]-?: T[K] extends AnyFn ? K : never;
+    [K in keyof T]-?: NonNullable<T[K]> extends AnyFn ? K : never;
 }[keyof T];
 ```
 

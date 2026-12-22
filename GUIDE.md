@@ -748,9 +748,12 @@ ones.
 - **Types.** Each export of the mock must have the type of the
   real export. For a function with overloads, such as
   `fs.readdirSync`, a mock that fits one form can fail the type
-  check: write `fakeReaddir as typeof fs.readdirSync`. A
-  function with properties, such as `realpathSync` with
-  `.native`, needs `as unknown as typeof fs.realpathSync`.
+  check: write `fakeReaddir as typeof fs.readdirSync`, or `as
+  unknown as typeof fs.readdirSync` if the compiler rejects that
+  cast (TS2352). The `impl` of `spyOn` can be a function that fits
+  the last form. A function with properties, such as
+  `realpathSync` with `.native`, needs `as unknown as typeof
+  fs.realpathSync`.
 - A project module is new if its imports reach a mock, directly
   or through other project modules, in the text of the files. An
   `import()` with a name from a variable is not found:

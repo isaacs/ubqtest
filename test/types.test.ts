@@ -1,6 +1,7 @@
 // The types reject wrong calls, and the compile error names the fix.
 import { spawnSync } from 'node:child_process'
-import { any, assert, type MockOf, type Pattern, type Spy, spy, test } from 'ubqtest'
+import * as fs from 'node:fs'
+import { any, assert, type MockOf, type Pattern, type Spy, spy, spyOn, test } from 'ubqtest'
 
 const root = new URL('..', import.meta.url)
 // The `tsc` command file is a JavaScript program. Windows cannot
@@ -157,6 +158,26 @@ test('the args of a call have the types of the parameters, then unknown', () => 
   // Overloads with different parameters.
   const on = spy() as unknown as Spy<{ (hook: 'flush', fn: () => void): void; (hook: 'close'): void }>
   assert.type<(typeof on.calls)[0]['args'], unknown[]>()
+})
+
+test('spyOn takes a method whose type has undefined in it', () => {
+  const hooks: { before: ((n: number) => number) | undefined; after?: (n: number) => number } = {
+    before: n => n,
+    after: n => n,
+  }
+  const before = spyOn(hooks, 'before')
+  const after = spyOn(hooks, 'after', n => n + 1)
+  assert.equal(hooks.before?.(1), 1)
+  assert.equal(hooks.after?.(1), 2)
+  assert.wasCalledWith(before, [1])
+  assert.wasCalledWith(after, [1])
+})
+
+test('spyOn takes a function that fits the last overload', async () => {
+  const promises = { mkdtemp: fs.promises.mkdtemp }
+  const mkdtemp = spyOn(promises, 'mkdtemp', async (prefix: string) => prefix + 'x')
+  assert.equal(await promises.mkdtemp('a'), 'ax')
+  assert.wasCalledTimes(mkdtemp, 1)
 })
 
 // A union of tuples with unions of tuples in them, as the envelope
