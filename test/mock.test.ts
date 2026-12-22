@@ -434,6 +434,37 @@ test('a partial mock, modules that stay, and a mock that changes in a test, on N
   }
 })
 
+test('paths with no extension, and a module that uses many exports of a mocked module, on Node, Bun, and Deno', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // The names are long: the list is more than the length limit of a
+  // module name on Bun.
+  const names = Array.from({ length: 80 }, (_, i) => `aLongNameOfAnExportOfTheDependency${i}`)
+  mkdirSync(join(p.dir, 'lib'))
+  writeFileSync(join(p.dir, 'lib/dep.ts'), names.map((name, i) => `export const ${name} = ${i}\n`).join(''))
+  writeFileSync(
+    join(p.dir, 'lib/index.ts'),
+    `import { ${names.join(', ')} } from './dep'\nexport const sum = () => ${names.join(' + ')}\n`,
+  )
+  writeFileSync(
+    join(p.dir, 'long.test.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+const { sum } = await mockImport(() => import('./lib'), [[() => import('./lib/dep'), { ${names[0]}: 1000 }]])
+test('sum', () => assert.equal(sum(), 1000 + (79 * 80) / 2))
+`,
+  )
+  const r = p.ubq('long.test.ts')
+  assert.equal(r.out, 'pass: 1 test (run 1)\n', r.out)
+  if (bun) {
+    const onBun = spawnSync('bun', [cli, 'long.test.ts'], { cwd: p.dir, encoding: 'utf8' })
+    assert.equal(onBun.stdout, 'pass: 1 test (run 2)\n', onBun.stdout + onBun.stderr)
+  }
+  if (deno) {
+    const onDeno = spawnSync('deno', ['run', '-A', cli, 'long.test.ts'], { cwd: p.dir, encoding: 'utf8' })
+    assert.match(onDeno.stdout, /^pass: 1 test /, onDeno.stdout + onDeno.stderr)
+  }
+})
+
 /** A runtime that does not give a CommonJS module to an instance. */
 const noCjs = (process.versions.bun || process.versions.deno) && 'mockImport of a CommonJS module is for Node'
 

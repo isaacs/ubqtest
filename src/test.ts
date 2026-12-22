@@ -994,12 +994,17 @@ let failedOutside = false
 const noMoreWork = (): void => {
   // The process has no more work, but a test is open: its promise
   // can never settle. The failure lets the next test start.
-  if (active && !active.ended)
-    return active.fail({
+  if (active && !active.ended) {
+    active.fail({
       kind: 'never-settled',
       message:
-        'the promise of the test never settled, and nothing is pending. A callback or an event that the test waits for never came.',
+        'the promise of the test never settled, and nothing is pending. A callback or an event that the test waits for never came. A timer with unref() does not keep the process alive.',
     })
+    // The end of the last test of the file starts no work. The timer
+    // makes the event come again, for the end of the file.
+    setTimeout(() => {}, 0)
+    return
+  }
   if (finished || draining || queue.length) return
   finished = true
   // A program with no file, such as `node -e` or `deno eval`, that
@@ -1023,7 +1028,18 @@ const noMoreWork = (): void => {
     })
   fileEnd()
 }
-process.on('beforeExit', noMoreWork)
+// The code of a test can emit the event, such as a test of a
+// listener that sends data before the process ends. So with a test
+// open, the first event only starts a timer. If the process really
+// has no more work, the event comes again after the timer.
+let suspect: unknown
+let confirmed: unknown
+process.on('beforeExit', () => {
+  if (!active || active.ended || confirmed === active) return noMoreWork()
+  if (suspect === active) return
+  const test = (suspect = active)
+  setTimeout(() => (confirmed = test), 0)
+})
 
 // workerd has no `beforeExit`. The module that loads the test file
 // calls this when the file is loaded.

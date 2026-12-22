@@ -269,8 +269,16 @@ const needOf = (id: string, dep: string, parent: string, specifier: string): str
   // An import that the scan did not find, such as one with a name from a variable.
   if (!imports.length || imports.some(i => i.names === '*')) return '*'
   for (const i of imports) for (const name of i.names as Set<string>) if (!(name in mock)) names.add(name)
-  return [...names].sort().join(',')
+  const need = [...names].sort().join(',')
+  // The name of a module has a length limit on Bun. A long list is
+  // in a table, and the name has its number.
+  if (need.length <= 100) return need
+  if (!longNeeds.includes(need)) longNeeds.push(need)
+  return `~${longNeeds.indexOf(need)}`
 }
+
+/** The lists of names that are too long for the name of a module. */
+const longNeeds: string[] = []
 
 const NAME = /^[A-Za-z_$][\w$]*$/
 
@@ -281,7 +289,8 @@ const NAME = /^[A-Za-z_$][\w$]*$/
  * Each export of the mock is a `let`: `spyOn` and `stub` on the mock
  * object change it in the instance too.
  */
-const mockSource = (id: string, dep: string, need: string, real: string): string => {
+const mockSource = (id: string, dep: string, part: string, real: string): string => {
+  const need = part.startsWith('~') ? longNeeds[Number(part.slice(1))]! : part
   const keys = Object.keys(table.get(id)!.get(dep)!)
   const named = keys.filter(k => k !== 'default' && NAME.test(k))
   const missing = need === '*' ? [] : need.split(',').filter(k => k && k !== 'default' && NAME.test(k))
@@ -630,6 +639,10 @@ const SHAPE = "must be an arrow function of the form () => import('...')"
  */
 const locate = async (load: Loader<unknown>, from: string): Promise<string | undefined> => {
   if (typeof load !== 'function') return undefined
+  // On Bun, the text of the loader has the name. A call of the
+  // loader would load a module that the resolve hook does not get.
+  const found = bun ? bare(load, from) : undefined
+  if (found) return found
   const named: { url?: string } = (capture = {})
   let loaded: Promise<unknown>
   try {
@@ -638,7 +651,7 @@ const locate = async (load: Loader<unknown>, from: string): Promise<string | und
     capture = undefined
   }
   await loaded
-  return named.url ?? (bun ? bare(load, from) : undefined)
+  return named.url
 }
 
 /** The module of a loader, or the modules of a list of loaders. */
@@ -689,9 +702,9 @@ export async function mockImport(
 ): Promise<unknown> {
   notInWorkerd('mockImport')
   register()
-  await loadParser()
   // After an `await`, the stack does not have the caller.
   const site = bun ? callSite() : undefined
+  await loadParser()
   const from = site ? dirname(join(projectRoot(), site.file)) : projectRoot()
   const id = String(++count)
   const deps = new Map<string, Record<string, unknown>>()

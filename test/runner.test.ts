@@ -488,3 +488,48 @@ test('t', { timeout: 60_000 }, async () => {
   assert.equal(bad.code, 4)
   assert.contains(bad.err, 'UBQ_PARALLEL must be')
 })
+
+test('a test that emits beforeExit or a signal goes on, and a last test that never settles, on Node, Bun, and Deno', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // Code that sends data before the process ends has a listener of
+  // the event, and its test emits the event.
+  writeFileSync(
+    join(p.dir, 'exit.test.ts'),
+    `import { assert, test } from 'ubqtest'
+test('emits beforeExit', async () => {
+  let n = 0
+  process.once('beforeExit', () => n++)
+  process.emit('beforeExit', 0)
+  await new Promise(done => setTimeout(done, 1))
+  assert.equal(n, 1)
+})
+test('emits a signal', () => {
+  let n = 0
+  const listener = () => n++
+  process.on('SIGTERM', listener)
+  process.emit('SIGTERM')
+  process.off('SIGTERM', listener)
+  assert.equal(n, 1)
+})
+// The last test of the file never settles: one failure, and no
+// error of the file.
+test('never settles', async () => {
+  await new Promise(() => {})
+})
+`,
+  )
+  for (const [runtime, args] of [
+    ['node', []],
+    ['bun', []],
+    ['deno', ['run', '-A']],
+  ] as const) {
+    if (spawnSync(runtime, ['--version']).status !== 0) continue
+    const r = spawnSync(runtime, [...args, cli, 'exit.test.ts'], { cwd: p.dir, encoding: 'utf8' })
+    assert.match(
+      r.stdout,
+      /^FAIL exit\.test\.ts > never settles\n[^]*\nfail: 1 failed, 2 passed /,
+      runtime + r.stdout + r.stderr,
+    )
+  }
+})

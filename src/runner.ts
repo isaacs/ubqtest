@@ -288,6 +288,7 @@ const tellGuard = (line: string): void => {
   guard!.stdin!.write(`${line}\n`)
 }
 export const addGroup = (pid: number): void => {
+  onSignals()
   groups.add(pid)
   tellGuard(`+${pid}`)
 }
@@ -306,14 +307,23 @@ export const killGroup = (pid: number): void => {
 }
 /** The steps that a signal runs after it stops the children, such as `posttest`. */
 const atSignal: (() => unknown)[] = []
-// The children are not in the process group of the runner, so a
-// signal from the terminal does not reach them.
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
-  process.on(signal, () => {
-    for (const pid of groups) killGroup(pid)
-    for (const step of atSignal.splice(0)) step()
-    process.exit(signal === 'SIGINT' ? 130 : 143)
-  })
+let listens = false
+/**
+ * The children are not in the process group of the runner, so a
+ * signal from the terminal does not reach them. The listeners start
+ * with the first child or step: a run of one file in the process of
+ * the runner has none, and its test can emit a signal on `process`.
+ */
+const onSignals = (): void => {
+  if (listens) return
+  listens = true
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(signal, () => {
+      for (const pid of groups) killGroup(pid)
+      for (const step of atSignal.splice(0)) step()
+      process.exit(signal === 'SIGINT' ? 130 : 143)
+    })
+}
 
 /** A part of a file that changed: its start and end in the old content, and in the new content. */
 type Change = [from: number, to: number, newFrom: number, newTo: number]
@@ -1204,6 +1214,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   const setup = pretest || service || posttest ? await import('./service.ts') : undefined
   if (posttest) {
     ends.push(() => setup!.posttest(posttest))
+    onSignals()
     atSignal.push(() => setup!.posttest(posttest))
   }
   if (pretest) setup!.pretest(pretest)
