@@ -4905,6 +4905,8 @@ export const convertSource = (
       real: string
     }
     const factories: Factory[] = []
+    /** The vi.mock calls that replace nothing: the factory gives only the real module. */
+    const same: Node[] = []
     const ACTUAL = /\b(importOriginal|importActual|requireActual)\b/
     const bare = (n: Node): Node =>
       /^TS(As|Satisfies|NonNull)Expression$/.test(n.type) ? bare(n.expression as Node) : n
@@ -5016,6 +5018,10 @@ export const convertSource = (
         .replace(/[^\w$]+(\w?)/g, (_, next: string) => next.toUpperCase())
       const name = namespace ?? `${base}Mock`
       const real = `${namespace ?? base}Real`
+      if (!keys.size && spreads && !namespace) {
+        same.push(statement)
+        continue
+      }
       if (
         !/^[A-Za-z_$][\w$]*$/.test(name) ||
         (!namespace && declares(name)) ||
@@ -5039,7 +5045,10 @@ export const convertSource = (
     }
     // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
     // that stays.
-    if (source.split(/\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/).length - 1 !== factories.length + hoistedCalls.size)
+    if (
+      source.split(/\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/).length - 1 !==
+      factories.length + same.length + hoistedCalls.size
+    )
       return
     const replaced = new Map(factories.map(f => [f.module, f]))
     // `import('../src/a.ts')` in other code loads a module under
@@ -5176,6 +5185,18 @@ export const convertSource = (
     )
       return
     const modules = new Set([...spied.map(([name]) => namespaces.get(name)), ...replaced.keys()])
+    // A mock that replaces nothing goes away. An empty mock would
+    // give a new instance of the module, and vitest gives none.
+    const removeSame = (): void => {
+      for (const statement of same) {
+        mockCalls.set(statement.expression as Node, [])
+        removeLine(statement)
+      }
+    }
+    if (!modules.size) {
+      removeSame()
+      return
+    }
     // The modules under test: each other import of a project module.
     const loaded = own.filter(n => !modules.has(moduleOf(n)) && !specifiers(n).every(isType))
     // mockImport makes a new instance only of a module that imports
@@ -5262,7 +5283,11 @@ export const convertSource = (
       if (lastFactory.statement.start < lastImport.end) return
       const late = [...subjects.flatMap(n => specifiers(n).map(local)), ...moved]
       const between = (program.body as Node[]).filter(
-        n => n.start > lastImport.end && n.end < lastFactory.statement.start && !factories.some(f => f.statement === n),
+        n =>
+          n.start > lastImport.end &&
+          n.end < lastFactory.statement.start &&
+          !factories.some(f => f.statement === n) &&
+          !same.includes(n),
       )
       if (between.some(n => late.some(name => new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`).test(text(n))))) return
     }
@@ -5285,6 +5310,7 @@ export const convertSource = (
       return
 
     // --- The edits ---
+    removeSame()
     const lines: string[] = []
     // A `;` after the new lines, if the code after `at` starts with
     // `(` or `[`: with no `;`, that code is a call of the line.

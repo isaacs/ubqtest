@@ -356,3 +356,48 @@ test('a spy on a getter: stub for one value, and a TODO for each other form', ()
     ),
   )
 })
+
+test('a vi.mock call that gives only the real module goes away', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it, vi } from 'vitest'",
+      "import { metrics } from 'pkg'",
+      "import { run } from '../src/run'",
+      "vi.mock('pkg', async () => ({ ...(await vi.importActual('pkg')) }))",
+      "it('a', () => {",
+      "  const gauge = vi.spyOn(metrics, 'gauge')",
+      '  expect(run()).toBe(1)',
+      '})',
+    ]),
+    [
+      "import { assert, spyOn, test } from 'ubqtest'",
+      "import { metrics } from 'pkg'",
+      "import { run } from '../src/run'",
+      "test('a', () => {",
+      "  const gauge = spyOn(metrics, 'gauge')",
+      '  assert.equal(run(), 1)',
+      '})',
+    ],
+  )
+  // With an other mock, the module is not in the list of mockImport.
+  assert.deepEqual(
+    convert([
+      "import { expect, it, vi } from 'vitest'",
+      "import { run } from '../src/run'",
+      "vi.mock('pkg', async importOriginal => ({ ...(await importOriginal()) }))",
+      "vi.mock('../src/dep', () => ({ dep: vi.fn() }))",
+      "it('a', () => {",
+      '  expect(run()).toBe(1)',
+      '})',
+    ]),
+    [
+      "import { assert, mockImport, spy, test } from 'ubqtest'",
+      'const depMock = { dep: spy() }',
+      '',
+      "const { run } = await mockImport(() => import('../src/run'), [[() => import('../src/dep'), depMock]])",
+      "test('a', () => {",
+      '  assert.equal(run(), 1)',
+      '})',
+    ],
+  )
+})

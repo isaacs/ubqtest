@@ -1076,6 +1076,10 @@ Things to check by hand:
   `vi.mock(import('../src/payment'), factory)` is the same as
   the call with the text of the path.
 
+  A factory that gives only the real module (`async () => ({
+  ...(await vi.importActual('dep')) })`) replaces nothing: the
+  command removes the call.
+
   `const { charge } = await import('../src/payment')` in a test
   reads the mock object: `const { charge } = paymentMock`, if the
   factory has each name.

@@ -5049,7 +5049,7 @@ it('a', () => {
   keeps("vi.mock('dep', () => {\n  const a = vi.importActual('dep')\n})")
   keeps("vi.mock('dep', () => ({ ...other, a: 1 }))")
   keeps("vi.mock('dep', async () => ({ ...(await vi.importActual('dep')), ...(await vi.importActual('dep')), a: 1 }))")
-  // A factory with only the real module is an empty mock.
+  // A factory with only the real module replaces nothing.
   const empty = convert(`import { expect, it, vi } from 'vitest'
 import { read } from '../src/a'
 vi.mock('dep', async () => {
@@ -5060,7 +5060,11 @@ it('a', () => {
   expect(read()).toBe(1)
 })
 `)
-  assert.equal(empty?.code[1], 'const depMock = {}')
+  assert.deepEqual(empty?.code.slice(0, 3), [
+    "import { assert, test } from 'ubqtest'",
+    "import { read } from '../src/a'",
+    "test('a', () => {",
+  ])
   keeps("vi.mock('dep', () => ({ [key]: 1 }))")
   keeps("vi.mock('dep', () => ({ __esModule: true, a: 1 }))")
   keeps("vi.mock('dep', () => ({ a: 1 }))\nvi.mock('dep', () => ({ b: 1 }))")
