@@ -2087,6 +2087,11 @@ export const convertSource = (
         e?.type === 'SpreadElement' ? !usesExpect(e) : onlyPattern(e),
       )
     if (/^TS(As|Satisfies|NonNull)Expression$/.test(node.type)) return onlyPattern(node.expression as Node)
+    // `c ? { a: 1 } : expect.any(Object)`: one of two patterns.
+    if (node.type === 'ConditionalExpression')
+      return (
+        !usesExpect(node.test as Node) && onlyPattern(node.consequent as Node) && onlyPattern(node.alternate as Node)
+      )
     return !usesExpect(node)
   }
   /**
@@ -4097,11 +4102,22 @@ export const convertSource = (
     // expect(a).toEqual(expect.objectContaining({ id: 1 })) is a
     // pattern. So is { id: 1, time: expect.any(Number) }, with no
     // other keys.
+    /** The rule for the value of the promise of `resolves`. */
+    const awaitValue = (rule: string): string => {
+      asyncFunction(path)
+      // `await expect(p).resolves.toBe(1)`: the new call gives no promise.
+      const outer = path.at(-2)
+      if (outer?.type === 'AwaitExpression') replace(outer.start, node.start, '')
+      return rule.replace(/<\$0>|\$0/, m => (m === '$0' ? 'await $0' : '(await $0)'))
+    }
     const exact =
-      (method === 'toEqual' || method === 'toStrictEqual') && !promise && args.length === 1
+      (method === 'toEqual' || method === 'toStrictEqual') && promise !== 'rejects' && args.length === 1
         ? patternArgs(node, args)
         : undefined
-    if (exact) return rewrite(node, not ? `assert(!${IS[exact]}($0, $1))` : `assert.${exact}($0, $1)`, all)
+    if (exact) {
+      const rule = not ? `assert(!${IS[exact]}($0, $1))` : `assert.${exact}($0, $1)`
+      return rewrite(node, promise ? awaitValue(rule) : rule, all)
+    }
     // isDeepEqual does not know a matcher of expect. A pattern does.
     if (method === 'toContainEqual' && args.some(hasMatcher)) {
       const kind = !promise && args.length === 1 ? patternArgs(node, args) : undefined
@@ -4133,14 +4149,6 @@ export const convertSource = (
     // A getBy query gives an element or throws: it has no null.
     if (method === 'toBeInTheDocument' && !args.length && !promise && /\b(get|getAll)By\w+\(/.test(text(subject)))
       return rewrite(node, not ? 'assert(!<$0>.isConnected)' : 'assert(<$0>.isConnected)', all)
-    /** The rule for the value of the promise of `resolves`. */
-    const awaitValue = (rule: string): string => {
-      asyncFunction(path)
-      // `await expect(p).resolves.toBe(1)`: the new call gives no promise.
-      const outer = path.at(-2)
-      if (outer?.type === 'AwaitExpression') replace(outer.start, node.start, '')
-      return rule.replace(/<\$0>|\$0/, m => (m === '$0' ? 'await $0' : '(await $0)'))
-    }
     if (method === 'toMatch' && args[0] && promise !== 'rejects') {
       // A value can be text or a RegExp, and the two have different forms.
       const value = constantOf(args[0])
@@ -5169,7 +5177,9 @@ export const convertSource = (
     // line that makes the object.
     const made: [string, number][] = [
       ...spied.map(([name]): [string, number] => [name, ready]),
-      ...factories.filter(f => namespaces.get(f.name) === f.module).map((f): [string, number] => [f.name, f.statement.start]),
+      ...factories
+        .filter(f => namespaces.get(f.name) === f.module)
+        .map((f): [string, number] => [f.name, f.statement.start]),
     ]
     if (
       (program.body as Node[]).some(

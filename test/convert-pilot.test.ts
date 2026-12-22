@@ -220,3 +220,29 @@ test('toHaveLength of a Set or a Map reads the size', () => {
     ],
   )
 })
+
+test('a matcher of expect after resolves.toEqual, and in a branch of a conditional', () => {
+  assert.deepEqual(
+    code(
+      convert([
+        "import { expect, it } from 'vitest'",
+        "it('a', async () => {",
+        '  await expect(p).resolves.toEqual(expect.objectContaining({ a: 1 }))',
+        '  await expect(p).resolves.toEqual({ a: expect.any(Number) })',
+        '  expect(s).toHaveBeenCalledWith(expect.objectContaining({ a: c ? { b: 1 } : expect.any(Object) }))',
+        '  expect(o).toEqual({ a: expect.any(String) ? expect.any(Object) : 1 })',
+        '})',
+      ]),
+    ),
+    [
+      "import { any, assert, isMatchOnly, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      "test('a', async () => {",
+      '  assert.match(await p, { a: 1 })',
+      '  assert.matchOnly(await p, { a: any.number })',
+      '  assert(s.calls.some(call => isMatchOnly(call.args, [any.objectWith({ a: c ? { b: 1 } : any.object })])))',
+      '  assert.deepEqual(o, { a: expect.any(String) ? expect.any(Object) : 1 })',
+      '})',
+    ],
+  )
+})
