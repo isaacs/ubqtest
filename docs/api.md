@@ -1655,10 +1655,13 @@ type MethodKeys<T> = {
 
 A value of a mock: a function with the type of the real one, or
 for a function with overloads, a function that fits the last
-overload. An object can leave out keys, also in its objects.
+overload. An object can leave out keys, also in its objects. The
+type of the real object is a member too: for a value of that
+type, the checker then does not go into its keys, which have no
+end in a type such as `Window`.
 
 ```ts
-type MockValue<T> = T extends AnyFn ? T | ((...args: Parameters<T>) => ReturnType<T>) : T extends object ? {
+type MockValue<T> = T extends AnyFn ? T | ((...args: Parameters<T>) => ReturnType<T>) : T extends object ? T | {
     [K in keyof T]?: MockValue<T[K]>;
 } : T;
 ```

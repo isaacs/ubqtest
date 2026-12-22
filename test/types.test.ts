@@ -58,6 +58,13 @@ test('a mock object can leave out keys in an object of an export', () => {
   assert.deepEqual(mock, { config: { db: { port: 1 } } })
 })
 
+test('a mock with a spread of a module that has an export of a DOM type', () => {
+  // The type of a DOM object has itself in it at each depth.
+  const real = { WINDOW: globalThis as typeof globalThis & Window, id: (n: number) => n }
+  const mock: MockOf<typeof real> = { ...real, id: spy(real.id) }
+  assert.equal(mock.WINDOW, real.WINDOW)
+})
+
 test('assert.equal does not narrow: a second check of a value that the code changed is not a type error', () => {
   const state: { owner?: number; kind: 'new' | 'done' } = { kind: 'new' }
   const run = (): void => {
