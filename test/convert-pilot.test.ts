@@ -1,8 +1,12 @@
 // Forms that a trial conversion of a large project found: for each,
 // the source and the lines of the result of `ubq convert`.
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { assert, test } from 'ubqtest'
+import { join } from 'node:path'
+import { assert, cleanup, test } from 'ubqtest'
 import { convertSource } from '../src/convert.ts'
+import { project, remove } from './setup.ts'
 import { fullTodos } from './todos.ts'
 
 // See test/convert.test.ts for the reason of this form.
@@ -605,4 +609,28 @@ test('a second test with the name of a test above it, in the same groups, gets a
       "test('d', () => {})",
     ],
   )
+})
+
+test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  spawnSync('git', ['init', '-q'], { cwd: p.dir })
+  mkdirSync(join(p.dir, 'old'))
+  writeFileSync(
+    join(p.dir, 'old/a.test.ts'),
+    "import { expect, it } from 'vitest'\nit('a', () => { expect(process.env.NODE_ENV).toBe('test') })\n",
+  )
+  const notes = (): string[] =>
+    p
+      .ubq('convert', '--dry', 'old')
+      .out.split('\n')
+      .filter(line => line.includes('NODE_ENV'))
+  // Only the test file reads it.
+  assert.deepEqual(notes(), [])
+  writeFileSync(join(p.dir, 'src/mode.ts'), 'export const mode = process.env.NODE_ENV\n')
+  assert.deepEqual(notes(), [
+    'note: jest and vitest set NODE_ENV to "test" for the tests, and ubq does not. 1 file of the project reads NODE_ENV: src/mode.ts. If the code under test needs that value, add to "ubq" in package.json: "env": { "NODE_ENV": "test" }',
+  ])
+  p.configure({ env: { NODE_ENV: 'test' } })
+  assert.deepEqual(notes(), [])
 })

@@ -6363,6 +6363,8 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   let domPackage: 'jsdom' | 'happy-dom' | undefined
   /** True if a file had tests of jest. */
   let jest = false
+  /** True if a file had a test tool that sets NODE_ENV to "test". */
+  let setsNodeEnv = false
   /** For each folder: the tools that the project shows for its files with globals. */
   const shown = new Map<string, GlobalsTool[]>()
   /** The files with a tool that is a guess, and the tools that the project showed. */
@@ -6473,6 +6475,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     if (OLD_TOOL.test(result.code)) old.push(file)
     if (result.framework === 'playwright') playwright = true
     if (result.framework === 'jest') jest = true
+    if (result.framework === 'jest' || result.framework === 'vitest') setsNodeEnv = true
     if (result.noDom) noDomFiles.push(file)
     if (result.dom) {
       domFiles.push(file)
@@ -6578,13 +6581,16 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     encoding: 'utf8',
   })
   const ignores: string[] = []
+  /** The files that read NODE_ENV, and are not a converted test file. */
+  const nodeEnv: string[] = []
   for (const file of git.status === 0 ? git.stdout.split('\n') : [])
-    if (/\.[cm]?[jt]sx?$/.test(file) && existsSync(join(root, file)))
-      readFileSync(join(root, file), 'utf8')
-        .split('\n')
-        .forEach((line, i) => {
-          if (IGNORE.test(line)) ignores.push(`${file}:${i + 1}`)
-        })
+    if (/\.[cm]?[jt]sx?$/.test(file) && existsSync(join(root, file))) {
+      const text = readFileSync(join(root, file), 'utf8')
+      if (/\bNODE_ENV\b/.test(text) && !converted.includes(join(root, file))) nodeEnv.push(file)
+      text.split('\n').forEach((line, i) => {
+        if (IGNORE.test(line)) ignores.push(`${file}:${i + 1}`)
+      })
+    }
   if (ignores.length && changed)
     out(
       `note: ubq does not read c8 or istanbul ignore comments: ${ignores.slice(0, 5).join(', ')}${ignores.length > 5 ? `, and ${ignores.length - 5} more` : ''}. At each range that no test can run, write: // ubq: not measured: <reason>`,
@@ -6681,6 +6687,10 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     }
   }
   for (const note of defined?.notes ?? []) out(`note: ${note}`)
+  if (setsNodeEnv && nodeEnv.length && !('NODE_ENV' in { ...config().env, ...keys.env }))
+    out(
+      counted`note: jest and vitest set NODE_ENV to "test" for the tests, and ubq does not. ${nodeEnv.length} file|files of the project reads|read NODE_ENV: ${nodeEnv.slice(0, 5).join(', ')}${nodeEnv.length > 5 ? `, and ${nodeEnv.length - 5} more` : ''}. If the code under test needs that value, add to "ubq" in package.json: "env": { "NODE_ENV": "test" }`,
+    )
   if (playwright && !config().browser) for (const note of playwrightNotes(root, parse, children)) out(`note: ${note}`)
   // tap writes snapshots when npm starts it for a script named snap
   // or snapshot. In ubq, --update does that.

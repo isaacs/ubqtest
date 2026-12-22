@@ -247,7 +247,10 @@ file with a call of `assert.type` is a test file: add it to
 ## The old configuration
 
 `ubq convert` reads the config of the old tool, and writes what
-it can to the `ubq` key of `package.json`.
+it can to the `ubq` key of `package.json`. For vitest, that is
+`vitest.config.*` and `vite.config.*`, and the one config that
+the scripts of `package.json` give to vitest (`vitest run
+--config vitest.config.unit.ts`).
 
 - If the old config has a time limit for each test (`testTimeout`
   of vitest), `ubq convert` prints a note with the `"timeout"` key
@@ -257,6 +260,12 @@ it can to the `ubq` key of `package.json`.
   configuration: `"ubq": { "env": { "MODE": "dev" } }`. The
   command writes the key from the values that are plain text,
   and prints a note for the others.
+- jest and vitest set `NODE_ENV` to `test` for the tests. ubq
+  does not set it. If a file of the project that is not a
+  converted test file reads `NODE_ENV`, the command prints a
+  note. If the code under test needs the value, add it: `"ubq":
+  { "env": { "NODE_ENV": "test" } }`. The command does not write
+  it: ask the user.
 - `test.retry` of a vitest config is the `retries` key. The
   command writes it if it is a plain number, and prints a note if
   not, and for the `retries` of a Playwright config. A test and a
