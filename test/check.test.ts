@@ -181,6 +181,19 @@ test('ubq check: a pass counts each test, and lists the changes to the tests to 
       '',
     ].join('\n'),
   )
+
+  // A test that the review cannot compare: its note is in the output.
+  p.git('commit', '-qam', 'one')
+  appendFileSync(p.file('test/math.test.ts'), 'for (const n of [1]) test(`n ${n}`, () => assert(n))\n')
+  assert.equal(p.ubq().code, 0)
+  assert.equal(
+    p.ubq('check').out,
+    [
+      'note: in 1 changed file, ubq review did not compare 1 test of the last run: a function other than test makes it, or its name is not plain text. Read the diff of these tests.',
+      'pass: 2 tests pass on the code as it is now, and each change ran in a test.',
+      '',
+    ].join('\n'),
+  )
 })
 
 test('ubq check: changed lines that no test runs, and changed files that no test loads', () => {

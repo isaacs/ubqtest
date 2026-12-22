@@ -152,7 +152,8 @@ const checkResult = (commit: string | undefined): { report: string[]; summary: s
 
 /**
  * Prints the problems, and returns 1 if there are some. On a pass, it
- * prints the changes to the tests that a person must look at. With
+ * prints the changes to the tests that a person must look at, and
+ * the notes of the review. With
  * `--hook`, it is the stop hook of a coding agent: it writes a JSON
  * decision to stdout, and returns 0.
  */
@@ -167,8 +168,10 @@ export const check = (args: string[], out: (line: string) => void): number => {
   const { report, summary, result } = checkResult(commit)
   if (!hook) {
     for (const part of report) out(part)
-    const items = !summary.length && commit ? reviewItems(diff).items : []
+    const { items, notes } = !summary.length && commit ? reviewItems(diff) : { items: [], notes: [] }
     if (items.length) out(['Changes to the tests to look at:', ...items.flat()].join('\n'))
+    // What the review could not compare is a part of the evidence.
+    for (const note of notes) out(note)
     const status = result.slice(0, result.indexOf(':'))
     out(paint(status) + result.slice(status.length))
     return summary.length ? 1 : 0

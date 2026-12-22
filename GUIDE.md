@@ -640,8 +640,9 @@ last change is not a result of your change. Run `ubq check` before
 you tell the user that the tests pass.
 
 On a pass, `ubq check` also lists the changes to the tests that a
-person must look at (the items of `ubq review`, in a git
-repository). This output is the end of the work: put it at the end
+person must look at (the items and the notes of `ubq review`, in
+a git repository). A note says what review did not compare. This
+output is the end of the work: put it at the end
 of your last message, or in the description of a pull request.
 
 ```
