@@ -4673,7 +4673,7 @@ it('a', () => {
 })
 `)
   assert.deepEqual(typed?.code.slice(1, 7), [
-    "import { type Kind, type Other } from '../src/a'",
+    "import type { Kind, Other } from '../src/a'",
     "import * as depReal from '../src/dep'",
     'const dep = { load: spy(depReal.load) }',
     "const [{ read }, { save }] = await mockImport([() => import('../src/a'), () => import('../src/b')], [[() => import('../src/dep'), dep]])",
@@ -4692,7 +4692,7 @@ it('a', () => {
 `)
   assert(lastTyped?.code.includes('  ;dep.load.calls.length = 0'))
   assert.deepEqual(lastTyped?.code.slice(2, 5), [
-    "import { type Kind } from '../src/a'",
+    "import type { Kind } from '../src/a'",
     'const dep = { load: spy(depReal.load) }',
     "const { read } = await mockImport(() => import('../src/a'), [[() => import('../src/dep'), dep]])",
   ])
@@ -4726,7 +4726,7 @@ it('a', () => {
 })
 `)
   assert.deepEqual(dual?.code.slice(1, 8), [
-    "import { type default as BaseType, type Kind as KindType } from '../src/a'",
+    "import type { default as BaseType, Kind as KindType } from '../src/a'",
     "import * as depReal from '../src/dep'",
     '',
     'const dep = { load: spy(depReal.load) }',
@@ -5022,7 +5022,7 @@ it('a', () => {
 })
 `)
   assert.deepEqual(kind?.code.slice(0, 4), [
-    "import { type Kind, type Other } from './dep'",
+    "import type { Kind, Other } from './dep'",
     "import { assert, mockImport, test } from 'ubqtest'",
     'const depMock = { a: 1 }',
     'const { a } = depMock',

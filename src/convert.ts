@@ -848,6 +848,8 @@ export const convertSource = (
   const mockSpies = new Set<string>()
   /** A vi.mock call that becomes a mock object: the properties of the object. */
   const mockCalls = new Map<Node, Node[]>()
+  /** The `vi.importActual` calls in a mock object that became the name of the real module. */
+  const actualCalls = new Set<Node>()
   /** The types of `as Mock<F>` casts that the command removed. */
   const removedCasts = new Set<Node>()
   /** The places in a type where the name of a mock object is the real module. */
@@ -3682,6 +3684,8 @@ export const convertSource = (
         changes++
       } else if (mockCalls.has(node)) {
         return mockCalls.get(node)
+      } else if (actualCalls.has(node)) {
+        return []
       } else if (method === 'clearAllMocks' && !args.length && !declares('spy')) {
         replace(node.start, node.end, 'spy.clear()')
         used.add('spy')
@@ -4875,6 +4879,8 @@ export const convertSource = (
       spread: boolean
       /** The uses of the real module in the values of the object, and the name for it. */
       refs: Node[]
+      /** The `vi.importActual` calls of those uses. */
+      actual: Node[]
       real: string
     }
     const factories: Factory[] = []
@@ -4922,8 +4928,29 @@ export const convertSource = (
       if (object.type !== 'ObjectExpression') return
       const keys = new Set<string>()
       const refs: Node[] = []
+      const calls: Node[] = []
+      const param = nameOf(params[0])
       const findRefs = (n: Node): void => {
         if (n.type === 'Identifier' && actual.has(nameOf(n)!)) refs.push(n)
+        // `(await importOriginal()).key` reads the real module.
+        const called = n.type === 'AwaitExpression' ? (n.argument as Node) : undefined
+        const callee = called?.type === 'CallExpression' ? (called.callee as Node) : undefined
+        const given = (called?.arguments ?? []) as Node[]
+        if (
+          callee &&
+          (param !== undefined && nameOf(callee) === param
+            ? !given.length
+            : callee.type === 'MemberExpression' &&
+              roleOf(callee.object as Node) === 'vi' &&
+              nameOf(callee.property as Node) === 'importActual' &&
+              given.length === 1 &&
+              given[0]!.value === path.value)
+        ) {
+          const inParens = source[n.start - 1] === '(' && source[n.end] === ')'
+          refs.push({ start: n.start - +inParens, end: n.end + +inParens } as Node)
+          calls.push(called!)
+          return
+        }
         for (const child of children(n))
           if (
             !(
@@ -4937,6 +4964,14 @@ export const convertSource = (
       let spreads = 0
       for (const one of object.properties as Node[]) {
         if (one.type !== 'SpreadElement') findRefs(one.value as Node)
+        // An other use of the function that gives the real module.
+        if (
+          one.type !== 'SpreadElement' &&
+          param !== undefined &&
+          mentions(one, param) &&
+          !refs.some(ref => ref.start >= one.start && ref.end <= one.end && source.slice(ref.start, ref.end).includes(param))
+        )
+          return
         if (one.type === 'SpreadElement') {
           const spread = bare(one.argument as Node)
           if (spreads++ || (!actual.has(nameOf(spread)!) && !ACTUAL.test(text(spread)))) return
@@ -4965,7 +5000,7 @@ export const convertSource = (
         factories.some(f => f.name === name || f.module === module)
       )
         return
-      factories.push({ statement, call: call!, path, object, module, keys, name, spread: spreads > 0, refs, real })
+      factories.push({ statement, call: call!, path, object, module, keys, name, spread: spreads > 0, refs, actual: calls, real })
     }
     // A vi.mock call in a function, vi.doMock, or a vi.hoisted call
     // that stays.
@@ -5088,6 +5123,7 @@ export const convertSource = (
     const isType = (one: Node): boolean =>
       one.importKind === 'type' || (typeUse.has(local(one)) && !valueUse.has(local(one)))
     const typeText = (one: Node): string => (one.importKind === 'type' ? text(one) : `type ${text(one)}`)
+    const bareType = (name: string): string => name.replace(/^type\s+/, '')
     /** True for a name that the file uses as a type and as a value, such as a class. */
     const dual = (one: Node): boolean =>
       one.type !== 'ImportNamespaceSpecifier' && typeUse.has(local(one)) && valueUse.has(local(one))
@@ -5171,8 +5207,11 @@ export const convertSource = (
       if (real.some(one => one.type === 'ImportDefaultSpecifier') || given.has(factory)) return
       if (mock.length) given.set(factory, `const ${pattern(mock)} = ${factory.name}`)
       moved.push(...mock.map(local))
+      // `import { type A }` loads the module, and `import type`
+      // does not.
       const kept = real.map(one => (isType(one) ? typeText(one) : text(one)))
-      changed.push([n, real.length ? `import { ${kept.join(', ')} } from ${text(n.source as Node)}` : undefined])
+      const only = real.every(isType) ? `import type { ${kept.map(bareType).join(', ')} }` : `import { ${kept.join(', ')} }`
+      changed.push([n, real.length ? `${only} from ${text(n.source as Node)}` : undefined])
     }
     // The code between the imports and the last vi.mock call runs
     // before the new instance loads.
@@ -5241,7 +5280,7 @@ export const convertSource = (
           .filter(dual)
           .map(one => `type ${from(one)} as ${local(one)}Type`),
       ]
-      return list.length ? `import { ${list.join(', ')} } from ${text(n.source as Node)}` : undefined
+      return list.length ? `import type { ${list.map(bareType).join(', ')} } from ${text(n.source as Node)}` : undefined
     }
     // The walk changes these: it does not reach one in code that a
     // rule removes.
@@ -5286,6 +5325,7 @@ export const convertSource = (
       for (const property of properties) if (property.kind === 'get') todo([program, property], TODO.getter)
       // A value of the object reads the real module.
       for (const ref of factory.refs) replace(ref.start, ref.end, factory.real)
+      for (const call of factory.actual) actualCalls.add(call)
       const lead = factory.refs.length && !kept ? `import * as ${factory.real} from ${text(factory.path)}\n` : ''
       replace(statement.start, object.start, `${lead}const ${name} = `)
       const names = given.get(factory)

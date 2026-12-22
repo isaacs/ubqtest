@@ -279,3 +279,50 @@ test('mockReturnValue of code that makes a value: the code runs one time', () =>
     ],
   )
 })
+
+test('a mock object that reads the real module in a value, and type names of a replaced module', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it, vi } from 'vitest'",
+      "import { type default as Dep, y } from '../src/dep'",
+      "import { run } from '../src/run'",
+      "vi.mock('pkg', async importOriginal => ({",
+      "  a: (await importOriginal<typeof import('pkg')>()).a,",
+      "  b: wrap((await vi.importActual('pkg')).b),",
+      '  c: vi.fn(),',
+      '}))',
+      "vi.mock('../src/dep', () => ({ y: vi.fn() }))",
+      "it('a', () => {",
+      '  const v: Dep = run()',
+      '  expect(y).toHaveBeenCalledTimes(1)',
+      '})',
+    ]),
+    [
+      "import { assert, mockImport, spy, test } from 'ubqtest'",
+      "import type { default as Dep } from '../src/dep'",
+      "import * as pkgReal from 'pkg'",
+      'const pkgMock = {',
+      '  a: pkgReal.a,',
+      '  b: wrap(pkgReal.b),',
+      '  c: spy(),',
+      '}',
+      'const depMock = { y: spy() }',
+      'const { y } = depMock',
+      '',
+      "const { run } = await mockImport(() => import('../src/run'), [[() => import('pkg'), pkgMock], [() => import('../src/dep'), depMock]])",
+      "test('a', () => {",
+      '  const v: Dep = run()',
+      '  assert.wasCalledTimes(y, 1)',
+      '})',
+    ],
+  )
+  // An other use of the function that gives the real module.
+  assert(
+    convert([
+      "import { it, vi } from 'vitest'",
+      "import { run } from '../src/run'",
+      "vi.mock('pkg', importOriginal => ({ a: importOriginal }))",
+      "it('a', () => run())",
+    ])!.includes("vi.mock('pkg', importOriginal => ({ a: importOriginal }))"),
+  )
+})

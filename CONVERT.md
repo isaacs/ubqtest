@@ -804,7 +804,7 @@ Things to check by hand:
   the object has each real export too: `const dep = { ...depReal,
   load: spy(depReal.load) }`. A name of a project
   module that the file uses only as a type stays in an import:
-  `import { type Kind } from '../src/a'`. In a type, the namespace
+  `import type { Kind } from '../src/a'`. In a type, the namespace
   becomes the real module: `typeof moduleReal.name`. The command
   does not do this in a file with a `vi.mock` call that stays,
   with a `require` call,
@@ -817,7 +817,7 @@ Things to check by hand:
   the type with an other name.
 
   ```ts
-  import { type Client as ClientType } from '../src/client'
+  import type { Client as ClientType } from '../src/client'
   const { Client } = await mockImport(() => import('../src/client'), [...])
   type Client = ClientType
   ```
