@@ -93,9 +93,11 @@ test('diffDeep gives the path to each difference', () => {
   // A value of a different context: equal content, and a class with the same name.
   const far = runInNewContext('({ list: [1], at: { a: 1 } })') as { list: number[]; at: object }
   const note = (name: string): string =>
-    `prototypes differ: the two have the class name ${name}, from two contexts (node:vm, a frame, a worker) or from two instances of a module`
+    `prototypes differ: the two have the class name ${name}, from two contexts (node:vm, a frame, a worker) or from two instances of a module. To compare the content and not the prototypes, use assert.matchOnly`
   assert.deepEqual(diffs(far.list, [1]), [`: [ 1 ] / [ 1 ] (${note('Array')})`])
   assert.deepEqual(diffs({ at: far.at }, { at: { a: 1 } }), [`.at: { a: 1 } / { a: 1 } (${note('Object')})`])
+  // The fix that the note names.
+  assert.deepEqual(diffDeep(far, { list: [1], at: { a: 1 } }, 'only').diffs, [])
   // In a pattern, a class instance that is not the same class.
   assert.deepEqual(diffDeep(new A(), new B(), true).diffs[0]?.note, 'types differ: A and B')
   // An object with no prototype equals a plain object.

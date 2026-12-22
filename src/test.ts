@@ -599,8 +599,13 @@ const runCleanups = async <F extends CleanupFn | ((ctx: TestContext) => unknown)
 /**
  * Puts back the environment variables and the working directory
  * that a test changed. Returns a message if it changed one.
+ * `envObject` is the `process.env` object before the test: a test
+ * that assigns `process.env` gets a message that says so, and the
+ * object comes back.
  */
-const restore = (envBefore: NodeJS.ProcessEnv, cwdBefore: string): string | undefined => {
+const restore = (envBefore: NodeJS.ProcessEnv, envObject: NodeJS.ProcessEnv, cwdBefore: string): string | undefined => {
+  const assigned = process.env !== envObject
+  if (assigned) process.env = envObject
   const changed: string[] = []
   const now = { ...process.env }
   for (const name in now)
@@ -616,6 +621,8 @@ const restore = (envBefore: NodeJS.ProcessEnv, cwdBefore: string): string | unde
     }
   const cwd = process.cwd()
   if (cwd !== cwdBefore) process.chdir(cwdBefore)
+  if (assigned)
+    return 'the test assigned a new object to process.env and did not put the old one back. Do not assign process.env: code that has the old object does not see the change. Use env({ NAME: value }): it puts the old value back when the test ends.'
   if (changed.length)
     return `the test changed the environment variable ${changed.sort().join(', ')} and did not put it back. Use env({ ${changed[0]}: value }): it puts the old value back when the test ends.`
   if (cwd !== cwdBefore)
@@ -743,7 +750,8 @@ const runOne = async (entry: Entry): Promise<void> => {
       stop(failure)
     },
   }
-  const envBefore = { ...process.env }
+  const envObject = process.env
+  const envBefore = { ...envObject }
   const cwdBefore = process.cwd()
   let controller: AbortController | undefined
   /** The reason of a `skip()` call of the test. */
@@ -832,7 +840,7 @@ const runOne = async (entry: Entry): Promise<void> => {
   if (failure) state.failure ??= { ...failure, ...(!failure.at && entry.at && { at: entry.at }) }
   // The test must leave the process as it found it. The old
   // values come back, so that the next test is not affected.
-  const leak = restore(envBefore, cwdBefore)
+  const leak = restore(envBefore, envObject, cwdBefore)
   if (leak) state.failure ??= { kind: 'leak', message: leak, ...(entry.at && { at: entry.at }) }
   const ms = now() - t0
   state.ended = true

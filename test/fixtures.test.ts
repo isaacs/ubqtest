@@ -262,6 +262,35 @@ test('a test that changes the environment or the working directory fails', () =>
   )
 })
 
+test('a test that assigns process.env fails, and the old object comes back', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'assign.test.ts'),
+    `import { assert, test } from 'ubqtest'
+const real = process.env
+test('assigns', () => {
+  process.env = { ONLY: '1' }
+  assert.equal(process.env.ONLY, '1')
+})
+test('the object is back', () => {
+  assert.equal(process.env, real)
+  assert.equal(process.env.ONLY, undefined)
+})
+`,
+  )
+  const r = p.ubq('assign.test.ts')
+  assert.deepEqual(r.out.replace(/ \(run \d+[^)]*\)\n$/, '').split('\n'), [
+    'FAIL assign.test.ts > assigns',
+    '  the test assigned a new object to process.env and did not put the old one back. Do not assign process.env: code that has the old object does not see the change. Use env({ NAME: value }): it puts the old value back when the test ends.',
+    '  at assign.test.ts:3:1',
+    "  > test('assigns', () => {",
+    '  rerun: ubq assign.test.ts:3',
+    '',
+    'fail: 1 failed, 1 passed',
+  ])
+})
+
 test('isDeepEqual gives true or false, by the rules of deepEqual', () => {
   const list = [{ contents: 'read' }, { contents: 'write' }]
   assert.deepEqual(

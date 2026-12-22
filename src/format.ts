@@ -228,7 +228,7 @@ export const diffDeep = (
         show(e),
         an !== en
           ? `types differ: ${an} and ${en}`
-          : `prototypes differ: the two have the class name ${an}, from two contexts (node:vm, a frame, a worker) or from two instances of a module`,
+          : `prototypes differ: the two have the class name ${an}, from two contexts (node:vm, a frame, a worker) or from two instances of a module. To compare the content and not the prototypes, use assert.matchOnly`,
       )
     }
     if (Array.isArray(a) && Array.isArray(e)) {
