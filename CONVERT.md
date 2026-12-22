@@ -1157,7 +1157,10 @@ Things to check by hand:
     test file imports: a class, a React context, or a store is the
     same in the test and in the code under test.
   - `vi.mocked(x)` only changes the type of `x`. Use the spy that
-    you gave to the mock.
+    you gave to the mock. Where the file makes `x` as a spy
+    (`const x = vi.fn()`), the command writes `x` for
+    `vi.mocked(x)`, and for `(x as Mock)` and `(x as any)` before
+    a call that gives an implementation.
   - The spies of a mock at the top level keep their calls from
     test to test. A test that counts calls makes its own spy with
     `spyOn(payment, 'charge')`, or a `beforeEach` hook sets

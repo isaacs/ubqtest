@@ -2574,6 +2574,27 @@ export const convertSource = (
     return (plain = new Set([...count].filter(([, is]) => is).map(([name]) => name)))
   }
   /**
+   * The names that are a spy in each declaration of the file:
+   * `const s = vi.fn()`, also with a cast or an implementation.
+   */
+  let spies: Set<string> | undefined
+  const fileSpy = (node: Node): boolean => {
+    if (!spies) {
+      const all = new Map<string, boolean>()
+      const find = (node: Node): void => {
+        const name = node.type === 'VariableDeclarator' ? nameOf(node.id as Node) : undefined
+        let init = node.init as Node | undefined
+        while (init?.type === 'TSAsExpression') init = init.expression as Node
+        if (init?.type === 'CallExpression') init = implChain(init)?.root ?? init
+        if (name !== undefined) all.set(name, all.get(name) !== false && !!init && makes(init) === 'spy')
+        children(node).forEach(find)
+      }
+      find(program)
+      spies = new Set([...all].filter(([, is]) => is).map(([name]) => name))
+    }
+    return node.type === 'Identifier' && spies.has(nameOf(node)!)
+  }
+  /**
    * True if the name is a spy with no implementation: the only
    * declaration of the name in the file, or a `const` of a block
    * around the code.
@@ -3842,7 +3863,7 @@ export const convertSource = (
         replace(node.start, args[0]!.start, '(')
         replace(args[0]!.end, node.end, ')()')
         changes++
-      } else if (method === 'mocked' && args.length === 1 && mockSpy(args[0]!)) {
+      } else if (method === 'mocked' && args.length === 1 && (mockSpy(args[0]!) || fileSpy(args[0]!))) {
         replace(node.start, args[0]!.start, '')
         replace(args[0]!.end, node.end, '')
         changes++
@@ -3952,7 +3973,8 @@ export const convertSource = (
       if (found || real) return found
       // `s.mockClear()` and `s.mockReturnValue(v)` as a statement,
       // on a name or on a key.
-      // `vi.mocked(s)` and `(s as Mock)`, for a spy of a mock object.
+      // `vi.mocked(s)` and `(s as Mock)`, for a spy of a mock object,
+      // and for a name that the file makes as a spy.
       const uncast = (object: Node): Node => {
         const inner =
           object.type === 'TSAsExpression'
@@ -3960,7 +3982,7 @@ export const convertSource = (
             : object.type === 'CallExpression' && nameOf((object.callee as Node).property as Node) === 'mocked'
               ? (object.arguments as Node[])[0]
               : undefined
-        return inner && mockSpy(inner) ? inner : object
+        return inner && (mockSpy(inner) || fileSpy(inner)) ? inner : object
       }
       const named = (spied: Node): boolean => {
         let base = spied

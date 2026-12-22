@@ -763,6 +763,50 @@ test('the types of a mock of the old tool are the type Spy', () => {
   )
 })
 
+test('vi.mocked(s) and a cast of s, where the file makes s as a spy, are s', () => {
+  assert.deepEqual(
+    code(
+      convert([
+        "import { expect, it, vi, type Mock } from 'vitest'",
+        'const send = vi.fn()',
+        'let other = vi.fn()',
+        'other = 1',
+        "it('a', () => {",
+        '  vi.mocked(send).mockReturnValue(1)',
+        '  vi.mocked(send).mockReturnValueOnce(2)',
+        '  ;(send as Mock).mockResolvedValue(3)',
+        '  ;(send as any).mockReturnValueOnce(4)',
+        '  expect(vi.mocked(send)).toHaveBeenCalledTimes(1)',
+        '  vi.mocked(given).mockReturnValue(1)',
+        '})',
+        "it('b', () => {",
+        '  const other = make()',
+        '  vi.mocked(other).mockReturnValue(1)',
+        '})',
+      ]),
+    ),
+    [
+      "import { assert, spy, test } from 'ubqtest'",
+      "import { vi } from 'vitest'",
+      'const send = spy()',
+      'let other = spy()',
+      'other = 1',
+      "test('a', () => {",
+      '  send.impl = () => 1',
+      '  send.next.push(() => 2)',
+      '  ;send.impl = async () => 3',
+      '  ;send.next.push(() => 4)',
+      '  assert.wasCalledTimes(send, 1)',
+      '  vi.mocked(given).mockReturnValue(1)',
+      '})',
+      "test('b', () => {",
+      '  const other = make()',
+      '  vi.mocked(other).mockReturnValue(1)',
+      '})',
+    ],
+  )
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))
