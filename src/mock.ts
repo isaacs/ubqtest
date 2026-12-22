@@ -882,6 +882,10 @@ export async function mockImport(
               `No project module of the new instance imports ${far.length === unused.length ? (far.length === 1 ? 'it' : 'them') : far.join(', ')}. A mock does not go into a package of node_modules: if a package imports the module, make an instance of the package with the mock, and give that instance as the mock of the package. See "A dependency of a dependency" in ubq guide mock.`,
             ]
           : []),
+        // A name with a mistake in it is also such a name.
+        ...unused
+          .filter(url => url.startsWith(NONE))
+          .map(url => `The runtime cannot resolve or load ${nameOfMock(url)}: make sure that the name is correct.`),
       ].join(' ')
       // The test can have a failure from the code that ran with no
       // mock, such as a time limit. That failure gets the cause.

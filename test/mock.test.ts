@@ -219,7 +219,7 @@ test('an instance of a minified package', async () => {
       ],
       [
         'FAIL unused.ts > a package and a name that the runtime cannot resolve have the name of the loader',
-        `  the mock of mini, reader, virtual:none replaced no import. src/later.ts names mini, and the import got no mock. The import is in code that did not run, or the runtime did not give it to the mock. ${hint.slice(hint.indexOf('No project')).replace('imports it', 'imports reader, virtual:none')}`,
+        `  the mock of mini, reader, virtual:none replaced no import. src/later.ts names mini, and the import got no mock. The import is in code that did not run, or the runtime did not give it to the mock. ${hint.slice(hint.indexOf('No project')).replace('imports it', 'imports reader, virtual:none')} The runtime cannot resolve or load virtual:none: make sure that the name is correct.`,
       ],
       ['ERROR unused.ts', `  ${hint.replace('node:fs', 'mini')}`],
       ['fail: 1 error, 4 failed, 2 passed (run 1: ubq failures 1)', ''],
