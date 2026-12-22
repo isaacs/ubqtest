@@ -750,7 +750,10 @@ ones.
 - A project module is new if its imports reach a mock, directly
   or through other project modules, in the text of the files. An
   `import()` with a name from a variable is not found:
-  give that module an empty mock.
+  give that module an empty mock. An `import type`, and an
+  `import('x')` in a type or in a comment, load no module and make
+  no module new. An import statement at the start of a line counts,
+  also in a block comment or in a string of more than one line.
 - A mock with exports of a module under test is an error. A mock
   replaces the imports of the modules under test. An empty mock of
   a module under test gives a new instance of it.

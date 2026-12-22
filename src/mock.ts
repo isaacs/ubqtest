@@ -96,6 +96,11 @@ const ownCode = (url: string): boolean =>
 interface Import {
   specifier: string
   names: Set<string> | '*'
+  /**
+   * From the scan: true for a statement that starts a line. Each
+   * other text can be in a comment, a string, or a type.
+   */
+  first?: boolean
   /** From the parser: the start and the end of the name of the module in the source, with its quotes. */
   at?: [start: number, end: number]
 }
@@ -111,19 +116,20 @@ const DYNAMIC = /\b(?:import|require)\s*\(\s*(['"])([^'"\n]+)\1\s*[,)]/g
 /**
  * The imports of a source text, found by their text. An import of
  * only types is not in the list: it loads no module. Text in a
- * comment or in a string that looks like an import is in the list.
- * That is safe for a plan: it then makes a new instance of a
- * module that it did not need. `parseImports` gives the imports
- * with no such text.
+ * comment, a string, or a type that looks like an import is in the
+ * list. A plan reads a file with `parseImports`, which gives the
+ * imports with no such text, before it makes a new instance for an
+ * import that does not start a line.
  */
 export const scanImports = (source: string): Import[] => {
   const found: Import[] = []
-  for (const [, type, clause, , specifier] of source.matchAll(STATIC)) {
+  const first = (index: number): boolean => index === 0 || source[index - 1] === '\n'
+  for (const { 1: type, 2: clause, 4: specifier, index } of source.matchAll(STATIC)) {
     if (type) continue
     const names = new Set<string>()
     const [head, list] = clause!.split('{')
     if (head!.includes('*')) {
-      found.push({ specifier: specifier!, names: '*' })
+      found.push({ specifier: specifier!, names: '*', first: first(index) })
       continue
     }
     // `import a from`: not the `export` of `export { a } from`.
@@ -133,9 +139,10 @@ export const scanImports = (source: string): Import[] => {
       // `type A` is no export of the module. `type as b` is the export `type`.
       if (name && (name !== 'type' || !more.length || more[0] === 'as')) names.add(name)
     }
-    found.push({ specifier: specifier!, names })
+    found.push({ specifier: specifier!, names, first: first(index) })
   }
-  for (const [, , specifier] of source.matchAll(EFFECT)) found.push({ specifier: specifier!, names: new Set() })
+  for (const { 2: specifier, index } of source.matchAll(EFFECT))
+    found.push({ specifier: specifier!, names: new Set(), first: first(index) })
   for (const [, , specifier] of source.matchAll(DYNAMIC)) found.push({ specifier: specifier!, names: '*' })
   return found
 }
@@ -218,6 +225,25 @@ const importsOf = (key: string): Import[] => {
   return found
 }
 
+/** The imports of each file that a plan or an instance read with the parser, by URL or by path. */
+const parsed = new Map<string, Import[]>()
+/** The imports of a file from its syntax tree, or from its text if the parser cannot read it. */
+const exactOf = (key: string): Import[] => {
+  let found = parsed.get(key)
+  if (!found) {
+    const file = key.startsWith('file:') ? fileURLToPath(key) : key
+    try {
+      found = parseImports(readFileSync(file, 'utf8'), file)
+    } catch {
+      // ubq: not measured: each module of a plan is a file that the runtime found
+    }
+    // ubq: not measured: the parser reads each file of the tests
+    found ??= importsOf(key)
+    parsed.set(key, found)
+  }
+  return found
+}
+
 /** Mock number, then the project modules that get a new instance. */
 const fresh = new Map<string, Set<string>>()
 
@@ -237,15 +263,15 @@ const plan = (
   own: (key: string) => boolean,
 ): void => {
   const mocks = table.get(id)!
-  /** A module, then the modules that import it. */
-  const importers = new Map<string, string[]>()
+  /** A module, then each module that imports it, with the name in that import, and `first` of the import. */
+  const importers = new Map<string, [importer: string, specifier: string, first?: boolean][]>()
   const seen = new Set(subjects)
   const nodes = [...subjects]
   for (const key of nodes)
-    for (const { specifier } of importsOf(key)) {
+    for (const { specifier, first } of importsOf(key)) {
       const dep = noneOf(id, specifier) ?? resolve(specifier, key)
       if (dep === undefined) continue
-      importers.set(dep, [...(importers.get(dep) ?? []), key])
+      importers.set(dep, [...(importers.get(dep) ?? []), [key, specifier, first]])
       if (!seen.has(dep) && own(dep)) {
         seen.add(dep)
         nodes.push(dep)
@@ -254,8 +280,10 @@ const plan = (
   const set = new Set<string>()
   const queue = [...mocks.keys()]
   for (const key of queue)
-    for (const importer of importers.get(key) ?? [])
-      if (!set.has(importer)) {
+    for (const [importer, specifier, first] of importers.get(key) ?? [])
+      // The text of a comment or of a type can look like an import.
+      // Such text must not make a second instance of a module.
+      if (!set.has(importer) && (first || exactOf(importer).some(i => i.specifier === specifier))) {
         set.add(importer)
         queue.push(importer)
       }
@@ -273,11 +301,7 @@ const plan = (
 const needOf = (id: string, dep: string, parent: string, specifier: string): string => {
   const mock = table.get(id)!.get(dep)!
   const names = new Set<string>()
-  const file = parent.startsWith('file:') ? fileURLToPath(parent) : parent
-  // ubq: not measured: the parser reads each file of the tests
-  const imports = (parseImports(readFileSync(file, 'utf8'), file) ?? importsOf(parent)).filter(
-    i => i.specifier === specifier,
-  )
+  const imports = exactOf(parent).filter(i => i.specifier === specifier)
   // An import that the scan did not find, such as one with a name from a variable.
   if (!imports.length || imports.some(i => i.names === '*')) return '*'
   for (const i of imports) for (const name of i.names as Set<string>) if (!(name in mock)) names.add(name)

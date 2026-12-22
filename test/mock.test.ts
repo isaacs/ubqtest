@@ -12,6 +12,15 @@ import { cli, project, remove } from './setup.ts'
 const bun = spawnSync('bun', ['--version']).status === 0
 const deno = spawnSync('deno', ['--version']).status === 0
 
+/** The exit text of a test file of project `p` on each runtime that the machine has. */
+const onEach = (p: ReturnType<typeof project>, file: string): string[] => [
+  p.ubq(file).out,
+  ...(bun ? [spawnSync('bun', [cli, file], { cwd: p.dir, encoding: 'utf8' })] : []).map(r => r.stdout + r.stderr),
+  ...(deno ? [spawnSync('deno', ['run', '-A', cli, file], { cwd: p.dir, encoding: 'utf8' })] : []).map(
+    r => r.stdout + r.stderr,
+  ),
+]
+
 const SHAPE = "must be an arrow function of the form () => import('...')"
 
 test('a mock loader of the wrong form', async () => {
@@ -301,6 +310,43 @@ test('a string that looks like an import of a mock stays as it is', async () => 
   assert.deepEqual([greet(1), text, note], ['hello, a mock', "import { other } from './db.ts'", "see: from './db.ts'"])
 })
 
+test('text in a type or a comment that looks like an import of a mock makes no second instance, on Node, Bun, and Deno', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  for (const [file, source] of Object.entries({
+    // The type and the comment name the mocked module. Only an
+    // import that loads the module makes shared.ts a new instance.
+    'src/shared.ts': `let calls = 0
+export const fake = (): number => ++calls
+export const count = (): number => calls
+export type Dep = typeof import('./dep.ts').dep
+// See import('./dep.ts'), and:
+  // import { dep } from './dep.ts'
+`,
+    'src/dep.ts': 'export const dep = (): number => 0\n',
+    'src/uses.ts': "import { dep } from './dep.ts'\nexport const run = (): number => dep()\n",
+    'src/helper.ts':
+      "import { count } from './shared.ts'\nimport { run } from './uses.ts'\nexport const both = (): number[] => [run(), count()]\n",
+    // A real import that does not start a line.
+    'src/lazy.ts': "export const run = async (): Promise<number> =>\n  (await import('./dep.ts')).dep()\n",
+    'shared.test.ts': `import { assert, mockImport, test } from 'ubqtest'
+import { count, fake } from './src/shared.ts'
+const mocks = [[() => import('./src/dep.ts'), { dep: fake }]] as const
+test('one instance of the helper', async () => {
+  const { both } = await mockImport(() => import('./src/helper.ts'), mocks)
+  assert.deepEqual(both(), [1, 1])
+  assert.equal(count(), 1)
+})
+test('an import in a function', async () => {
+  const { run } = await mockImport(() => import('./src/lazy.ts'), mocks)
+  assert.equal(await run(), 2)
+})
+`,
+  }))
+    writeFileSync(join(p.dir, file), source)
+  for (const out of onEach(p, 'shared.test.ts')) assert.match(out, /^pass: 2 tests /, out)
+})
+
 /** Source for the tests of a partial mock, of the modules that stay, and of a mock that changes. */
 const PARTIAL: Record<string, string> = {
   'src/state.ts': 'export let n = 0\nexport const bump = (): number => ++n\nexport class Thing {}\n',
@@ -464,15 +510,6 @@ test('sum', () => assert.equal(sum(), 1000 + (79 * 80) / 2))
     assert.match(onDeno.stdout, /^pass: 1 test /, onDeno.stdout + onDeno.stderr)
   }
 })
-
-/** The exit text of a test file of project `p` on each runtime that the machine has. */
-const onEach = (p: ReturnType<typeof project>, file: string): string[] => [
-  p.ubq(file).out,
-  ...(bun ? [spawnSync('bun', [cli, file], { cwd: p.dir, encoding: 'utf8' })] : []).map(r => r.stdout + r.stderr),
-  ...(deno ? [spawnSync('deno', ['run', '-A', cli, file], { cwd: p.dir, encoding: 'utf8' })] : []).map(
-    r => r.stdout + r.stderr,
-  ),
-]
 
 test('a mock of a name that the runtime cannot resolve or load is the full module, on Node, Bun, and Deno', () => {
   const p = project()
