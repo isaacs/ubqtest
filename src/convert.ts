@@ -2099,7 +2099,12 @@ export const convertSource = (
     if (!args.some(hasMatcher)) return undefined
     const found = args.every(exactPattern) ? 'match' : args.every(onlyPattern) ? 'matchOnly' : undefined
     if (found) patterns.add(node)
-    if (found === 'matchOnly') onlyPatterns.add(node)
+    if (found === 'matchOnly') {
+      onlyPatterns.add(node)
+      // A function or a RegExp in the expected value is a value.
+      const parts = args.map(arg => valueParts(arg))
+      if (parts.every(Boolean)) wrapValues(parts.flat() as Node[])
+    }
     return found
   }
   /**
@@ -2164,8 +2169,11 @@ export const convertSource = (
     return literal || hasMatcher(node) ? undefined : [node]
   }
   /** Puts each part in `any.deepEqual(...)`: see valueParts. */
+  const deepEquals = new WeakSet<Node>()
   const wrapValues = (parts: Node[]): void => {
     for (const part of parts) {
+      if (deepEquals.has(part)) continue
+      deepEquals.add(part)
       // `{ a }` is `{ a: any.deepEqual(a) }`.
       replace(part.start, part.start, (shorthands.has(part) ? `${nameOf(part)}: ` : '') + 'any.deepEqual(')
       replace(part.end, part.end, ')')

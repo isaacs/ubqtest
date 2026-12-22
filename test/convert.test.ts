@@ -6472,7 +6472,7 @@ const WANTED = { list: expect.arrayContaining(wanted) }
   const code = (r?.code ?? []).filter(line => !line.includes('//'))
   assert.deepEqual(code.slice(3, 11), [
     '  assert.matchOnly(names, any.arrayWith(...wanted.map(item => (value: unknown) => isMatchOnly(value, item))))',
-    "  assert.matchOnly(list, any.arrayWith((item: unknown) => isMatchOnly(item, one), 'a', (item: unknown) => isMatchOnly(item, { b: any.number }), (item: unknown) => isMatchOnly(item, make(2))))",
+    "  assert.matchOnly(list, any.arrayWith((item: unknown) => isMatchOnly(item, any.deepEqual(one)), 'a', (item: unknown) => isMatchOnly(item, { b: any.number }), (item: unknown) => isMatchOnly(item, any.deepEqual(make(2)))))",
     '  assert.matchOnly(span, { a: any.number, ...(!webkit && { [KEY]: any.string }) })',
     '  assert.matchOnly(names, any.arrayWith(...(c ? a : b).map(item => (value: unknown) => isMatchOnly(value, item))))',
     '  assert.deepEqual(names, expect.arrayContaining(...lists))',

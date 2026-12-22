@@ -73,3 +73,22 @@ test('a rejects assertion that the test stores gets no await', () => {
     ],
   )
 })
+
+test('toEqual with a matcher: a value that can be a function is in any.deepEqual', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it } from 'vitest'",
+      "it('a', () => {",
+      '  expect(o).toEqual({ dsn: expect.any(String), transport: options.transport, n: 1, run })',
+      '  expect(list).toEqual([expect.any(Function), handler])',
+      '})',
+    ]),
+    [
+      "import { any, assert, test } from 'ubqtest'",
+      "test('a', () => {",
+      '  assert.matchOnly(o, { dsn: any.string, transport: any.deepEqual(options.transport), n: 1, run: any.deepEqual(run) })',
+      '  assert.matchOnly(list, [any.function, any.deepEqual(handler)])',
+      '})',
+    ],
+  )
+})

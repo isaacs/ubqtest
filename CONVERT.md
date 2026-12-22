@@ -860,7 +860,14 @@ Things to check by hand:
   not have, at each depth, so the check stays exact: `toEqual({
   id: 1, time: expect.any(Number) })` becomes `assert.matchOnly(a, {
   id: 1, time: any.number })`. As `assert.deepEqual`, it is more
-  strict than `toEqual` for a key with the value `undefined`. With
+  strict than `toEqual` for a key with the value `undefined`. A
+  part of the expected value that can be a function or a RegExp
+  goes in `any.deepEqual(...)`, as in `toHaveBeenCalledWith`:
+  `toEqual({ id: expect.any(String), run })` becomes
+  `assert.matchOnly(a, { id: any.string, run: any.deepEqual(run) })`.
+  The command does not do this for `toMatchObject`, where an
+  object at a key is partial: if a value in its pattern is a
+  function, write `any.deepEqual(fn)` by hand. With
   `objectContaining` and no object around it, the command writes
   `assert.match` or `isMatch`, which permit other keys. For
   `objectContaining` in an exact comparison, and in the arguments
