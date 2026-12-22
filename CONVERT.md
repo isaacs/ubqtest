@@ -1382,7 +1382,8 @@ Things to check by hand:
 
   The command removes the environment comment. A file with an
   `@vitest-environment node` comment in a project with a DOM for
-  each file gets the DOM too: use `include` if that file must
+  each file gets the DOM too, and the command prints a note with
+  the names of those files: use `include` if that file must
   have none. Testing Library removes what a test rendered when
   the test ends, as in jest and vitest: a call of its `cleanup` in
   an `afterEach` hook can go. On Node, a `.tsx` or `.jsx` file

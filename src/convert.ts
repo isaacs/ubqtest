@@ -67,6 +67,8 @@ export interface Converted {
    * of the configuration gives the file its DOM.
    */
   dom?: 'jsdom' | 'happy-dom' | true
+  /** True if a comment of the file asks for the node environment. */
+  noDom?: boolean
   /**
    * The functions of the file whose parameter for the test object
    * the command removed: the name, then the index of the parameter.
@@ -6071,10 +6073,19 @@ export const convertSource = (
     toEqual,
     matchers,
     ...(dom && { dom }),
+    ...(docblock?.[1] === 'node' && { noDom: true }),
     ...(guess && { guess }),
     ...(freed.size && { helpers: freed }),
     ...(passed.length && { passed }),
     ...(inline && { inline }),
+  }
+}
+
+/** True if a folder of `root`, or a folder above it, has the package in node_modules. */
+const installed = (root: string, name: string): boolean => {
+  for (let dir = root; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'node_modules', name))) return true
+    if (dirname(dir) === dir) return false
   }
 }
 
@@ -6347,6 +6358,8 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   const old: string[] = []
   /** The test files that need a DOM, and the package that a comment of one of them names. */
   const domFiles: string[] = []
+  /** The files with a comment that asks for the node environment. */
+  const noDomFiles: string[] = []
   let domPackage: 'jsdom' | 'happy-dom' | undefined
   /** True if a file had tests of jest. */
   let jest = false
@@ -6460,6 +6473,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     if (OLD_TOOL.test(result.code)) old.push(file)
     if (result.framework === 'playwright') playwright = true
     if (result.framework === 'jest') jest = true
+    if (result.noDom) noDomFiles.push(file)
     if (result.dom) {
       domFiles.push(file)
       if (result.dom !== true) domPackage ??= result.dom
@@ -6658,10 +6672,12 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       const name = (keys.dom as { package: string }).package
       out(
         `note: the "dom" key gives ${'include' in keys.dom ? counted`${domFiles.length} test file|files` : 'each test file'} the DOM of ${name}, before the file loads. See: ubq guide dom` +
-          (existsSync(join(root, 'node_modules', name))
-            ? ''
-            : `. The project does not have ${name}: npm install --save-dev ${name}`),
+          (installed(root, name) ? '' : `. The project does not have ${name}: npm install --save-dev ${name}`),
       )
+      if (!('include' in keys.dom) && noDomFiles.length)
+        out(
+          counted`note: ${noDomFiles.length} test file|files had a comment that asks for the node environment: ${noDomFiles.slice(0, 5).join(', ')}${noDomFiles.length > 5 ? `, and ${noDomFiles.length - 5} more` : ''}. The command removed the comment, and the "dom" key gives each test file the DOM. To give a file no DOM, name the other test files in "include" of the "dom" key.`,
+        )
     }
   }
   for (const note of defined?.notes ?? []) out(`note: ${note}`)

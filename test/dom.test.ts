@@ -320,6 +320,7 @@ test('ubq convert writes the dom key from the environment of the old config, or 
   p.configure()
   writeFileSync(join(p.dir, 'vitest.config.ts'), "export default { test: { environment: 'happy-dom' } }\n")
   mkdirSync(join(p.dir, 'node_modules/happy-dom'))
+  writeFileSync(join(p.dir, 'old/n.test.ts'), `// @vitest-environment node\n${test}`)
   assert.deepEqual(
     p
       .ubq('convert', '--dry', 'old')
@@ -328,7 +329,21 @@ test('ubq convert writes the dom key from the environment of the old config, or 
     [
       'add to "ubq" in package.json: "dom": {"package":"happy-dom"}',
       'note: the "dom" key gives each test file the DOM of happy-dom, before the file loads. See: ubq guide dom',
+      'note: 1 test file had a comment that asks for the node environment: old/n.test.ts. The command removed the comment, and the "dom" key gives each test file the DOM. To give a file no DOM, name the other test files in "include" of the "dom" key.',
     ],
+  )
+  // A package of a workspace: the folder above has the DOM.
+  mkdirSync(join(p.dir, 'packages/one/test'), { recursive: true })
+  writeFileSync(join(p.dir, 'packages/one/package.json'), '{ "type": "module" }\n')
+  writeFileSync(join(p.dir, 'packages/one/vitest.config.ts'), "export default { test: { environment: 'happy-dom' } }\n")
+  writeFileSync(join(p.dir, 'packages/one/test/a.test.ts'), test)
+  assert.contains(
+    spawnSync(process.execPath, [cli, 'convert', '--dry', 'test'], {
+      cwd: join(p.dir, 'packages/one'),
+      encoding: 'utf8',
+      env: { ...process.env, CI: '' },
+    }).stdout,
+    'See: ubq guide dom\n',
   )
   // Files that import Testing Library, and name no DOM: jsdom.
   writeFileSync(join(p.dir, 'vitest.config.ts'), 'export default {}\n')
