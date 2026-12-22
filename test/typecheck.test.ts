@@ -432,7 +432,7 @@ test('a tsconfig.json with only references: ubq makes tsconfig.ubq.json, one tim
   assert.deepEqual([second.err, second.last], ['', 'pass: 1 test'])
   assert.match(readFileSync(made, 'utf8'), /"noImplicitAny": false/)
   // `ubq doctor` reads the options of the same file.
-  assert.match(p.ubq('doctor').out, /^note apps\/app\/tsconfig\.ubq\.json: "erasableSyntaxOnly"/m)
+  assert.match(p.ubq('doctor').out, /^note apps\/app\/tsconfig\.ubq\.json does not set "erasableSyntaxOnly"/m)
 })
 
 test('a referenced project that is not built has a hint', () => {

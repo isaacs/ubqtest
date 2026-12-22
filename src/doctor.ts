@@ -561,7 +561,7 @@ export const doctor = (out: (text: string) => void): number => {
         allowImportingTsExtensions: `${tsImport()} imports a file with the .ts extension.`,
         erasableSyntaxOnly:
           'The runtime runs only TypeScript syntax that it can erase (no enum, no namespace, no parameter properties).',
-        rewriteRelativeImportExtensions: `${tsImport()} imports a file with the .ts extension. This tsconfig makes JavaScript files: tsc then changes the .ts extension of an import to .js. It needs TypeScript 5.7 or later.`,
+        rewriteRelativeImportExtensions: `${tsImport()} imports a file with the .ts extension. This tsconfig makes JavaScript files: tsc then changes the .ts extension of an import to .js. It needs TypeScript 5.7 or later. If this tsconfig makes no files, set "noEmit": true and "allowImportingTsExtensions": true, and not this option.`,
       }
       const emits = options.noEmit !== true && options.emitDeclarationOnly !== true
       const missing = (
@@ -588,7 +588,7 @@ export const doctor = (out: (text: string) => void): number => {
       else ok(name)
       if (missing.includes('erasableSyntaxOnly'))
         out(
-          `note ${name}: "erasableSyntaxOnly": true in compilerOptions makes the type check report new syntax that Node cannot run. ${reasons.erasableSyntaxOnly}`,
+          `note ${name} does not set "erasableSyntaxOnly". With "erasableSyntaxOnly": true in compilerOptions, the type check reports new syntax that Node cannot run. ${reasons.erasableSyntaxOnly}`,
         )
       // TypeScript defines a class field with no value only for a
       // target of ES2022 or later, unless the option says so. Node

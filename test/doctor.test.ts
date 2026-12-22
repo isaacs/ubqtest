@@ -128,7 +128,7 @@ test('doctor states the fix for each problem of the setup', () => {
   p.configure({ include: ['*.ts'], build: hard })
   assert.deepEqual(doctor().lines.slice(2, 4), [
     'ok   tsconfig.json',
-    'note tsconfig.json: "erasableSyntaxOnly": true in compilerOptions makes the type check report new syntax that Node cannot run. The runtime runs only TypeScript syntax that it can erase (no enum, no namespace, no parameter properties).',
+    'note tsconfig.json does not set "erasableSyntaxOnly". With "erasableSyntaxOnly": true in compilerOptions, the type check reports new syntax that Node cannot run. The runtime runs only TypeScript syntax that it can erase (no enum, no namespace, no parameter properties).',
   ])
   p.configure({ include: ['*.ts'] })
   assert.match(
@@ -370,7 +370,7 @@ test('doctor: a folder with no package.json, a browser test, a Workers project, 
   assert.deepEqual([find(doctor(), 'FIX  tsconfig'), find(doctor(), 'ok   tsconfig')], [undefined, undefined])
   // The options come from the bases, in order, and the config's own
   // options come last. A base can extend a different base.
-  const erasable = 'note tsconfig.json: "erasableSyntaxOnly": true in compilerOptions'
+  const erasable = 'note tsconfig.json does not set "erasableSyntaxOnly"'
   writeFileSync(join(p.dir, 'base.json'), '{ "extends": "./base2", "compilerOptions": { "strict": true } }')
   writeFileSync(
     join(p.dir, 'base2.json'),
@@ -417,7 +417,7 @@ test('doctor: a folder with no package.json, a browser test, a Workers project, 
   writeFileSync(join(p.dir, 'tsconfig.json'), '{}')
   assert.equal(
     find(doctor(), 'FIX  tsconfig'),
-    'FIX  tsconfig.json: set "rewriteRelativeImportExtensions": true in compilerOptions. fail.ts imports a file with the .ts extension. This tsconfig makes JavaScript files: tsc then changes the .ts extension of an import to .js. It needs TypeScript 5.7 or later.',
+    'FIX  tsconfig.json: set "rewriteRelativeImportExtensions": true in compilerOptions. fail.ts imports a file with the .ts extension. This tsconfig makes JavaScript files: tsc then changes the .ts extension of an import to .js. It needs TypeScript 5.7 or later. If this tsconfig makes no files, set "noEmit": true and "allowImportingTsExtensions": true, and not this option.',
   )
 
   // The project cannot import ubqtest. The link is a junction on Windows.
@@ -522,7 +522,7 @@ test('doctor: the tsconfig.json that has the test files', () => {
   // The project leaves the file out of its type check on purpose.
   assert.match(
     lines().join('\n'),
-    /^note 1 test file is in the "exclude" of a tsconfig\.json: test\/deep\/b\.test\.ts\. ubq does not type check it\.\nFIX  test\/tsconfig\.json: set "allowImportingTsExtensions": true in compilerOptions\..*\nnote test\/tsconfig\.json: "erasableSyntaxOnly": true/,
+    /^note 1 test file is in the "exclude" of a tsconfig\.json: test\/deep\/b\.test\.ts\. ubq does not type check it\.\nFIX  test\/tsconfig\.json: set "allowImportingTsExtensions": true in compilerOptions\..*\nnote test\/tsconfig\.json does not set "erasableSyntaxOnly"\. With "erasableSyntaxOnly": true/,
   )
   rmSync(join(p.dir, 'test/tsconfig.json'))
   // A list of files, a folder with a pattern, and a config with references.
@@ -601,7 +601,7 @@ test('doctor: the tsconfig.json that has the test files', () => {
   assert.deepEqual(lines(), ['ok   tsconfig.json'])
   writeFileSync(join(p.dir, 'test/a.test.ts'), "import './deep/b.test.ts'\n" + source)
   assert.deepEqual(lines(), [
-    'FIX  tsconfig.json: set "rewriteRelativeImportExtensions": true in compilerOptions. test/a.test.ts imports a file with the .ts extension. This tsconfig makes JavaScript files: tsc then changes the .ts extension of an import to .js. It needs TypeScript 5.7 or later.',
+    'FIX  tsconfig.json: set "rewriteRelativeImportExtensions": true in compilerOptions. test/a.test.ts imports a file with the .ts extension. This tsconfig makes JavaScript files: tsc then changes the .ts extension of an import to .js. It needs TypeScript 5.7 or later. If this tsconfig makes no files, set "noEmit": true and "allowImportingTsExtensions": true, and not this option.',
   ])
   writeFileSync(join(p.dir, 'test/a.test.ts'), source)
   // The compiler of the transform key has the options of the tsconfig.

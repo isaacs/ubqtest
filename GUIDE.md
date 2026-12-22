@@ -1867,7 +1867,8 @@ has imports with `.ts`, set `"rewriteRelativeImportExtensions":
 true` in place of `"noEmit"` and `"allowImportingTsExtensions"`.
 It needs TypeScript 5.7 or later.
 `ubq doctor` has a FIX line for each option that the project
-needs, and a note for `"erasableSyntaxOnly"`: the doctor finds
+needs, and a note for `"erasableSyntaxOnly"`, if the tsconfig does
+not set it: the doctor finds
 the files with such syntax itself, and the option makes the type
 check report new such syntax. Do not set
 `"erasableSyntaxOnly"` if source files that no test loads keep
