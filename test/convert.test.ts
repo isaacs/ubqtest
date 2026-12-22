@@ -3258,6 +3258,7 @@ it('a', () => {
   expect(s).toHaveBeenCalledWith({ f() {} })
   expect(s).toHaveBeenCalledWith([...list])
   expect(s).toHaveBeenCalledWith({ [k]: 1 }, s)
+  expect(s).toHaveBeenCalledWith({ h, id: 1 }, expect.objectContaining({ h }))
   expect(s).toHaveBeenCalledExactlyOnceWith(handler)
   expect(s).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ a: h }), expect.arrayContaining([h]))
   expect(s).toHaveBeenCalledWith(expect.objectContaining(h))
@@ -3274,6 +3275,8 @@ it('a', () => {
     '  assert.wasCalledWith(s, [any.deepEqual({ f() {} })])',
     '  assert.wasCalledWith(s, [any.deepEqual([...list])])',
     '  assert.wasCalledWith(s, [any.deepEqual({ [k]: 1 }), any.deepEqual(s)])',
+    // A shorthand property gets its key.
+    '  assert.wasCalledWith(s, [{ h: any.deepEqual(h), id: 1 }, any.objectWith({ h: any.deepEqual(h) })])',
     '  assert.wasCalledTimes(s, 1)',
     '  assert.wasCalledWith(s, [any.deepEqual(handler)])',
     '  assert.wasCalledTimes(s, 1)',
@@ -6848,4 +6851,17 @@ it('a', async () => {
   assert(bun)
   assert.equal(bun.todos.length, 3)
   assert(!bun.code.some(line => /clock\.next(Sync)?\(\)$/.test(line)))
+})
+
+test('vitest: a key of an each table that is a reserved word gets a different name', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it.each([{ case: 'a', env: 1 }, { case: 'b', env: 2 }])('is $case', ({ env }) => {
+  expect(env).toBeTruthy()
+})
+`)
+  assert.deepEqual(r!.code.slice(1, 4), [
+    "for (const { env, case: case_ } of [{ case: 'a', env: 1 }, { case: 'b', env: 2 }]) test(`is ${case_}`, () => {",
+    '  assert(env)',
+    '})',
+  ])
 })

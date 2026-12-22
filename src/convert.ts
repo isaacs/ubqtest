@@ -1077,6 +1077,15 @@ export const convertSource = (
   }
   const roleOf = (node: Node | undefined): Role | undefined =>
     node?.type === 'Identifier' && !hidden.has(node) ? roles.get((node as unknown as { name: string }).name) : undefined
+  /** True for a word that cannot be the name of a variable. */
+  const reservedWord = (name: string): boolean => {
+    try {
+      new Function(`var ${name}`)
+      return false
+    } catch {
+      return true
+    }
+  }
   const nameOf = (node: Node | undefined): string | undefined =>
     node?.type === 'Identifier' ? (node as unknown as { name: string }).name : undefined
   /** The names that a pattern declares. */
@@ -1594,8 +1603,10 @@ export const convertSource = (
           !declares(key)
         ) {
           // The name of the test reads a key that the test does not.
-          added.add(key)
-          name = key
+          // A reserved word, such as `case`, cannot be a variable.
+          name = reservedWord(key) ? `${key}_` : key
+          if (name !== key && (mentions(fn, name) || declares(name))) return false
+          added.add(name === key ? key : `${key}: ${name}`)
         } else return false
         pieces.push('${' + name + '}')
         parts.push(row =>
@@ -2123,6 +2134,7 @@ export const convertSource = (
    * that has no matcher. Undefined if a part that is not safe has a
    * matcher.
    */
+  const shorthands = new WeakSet<Node>()
   const valueParts = (node: Node, literal = false): Node[] | undefined => {
     if (safeArg(node)) return []
     const matcher = matcherOf(node) ?? notMatcherOf(node)
@@ -2139,7 +2151,11 @@ export const convertSource = (
             (node.properties as Node[]).every(
               p => p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method,
             )
-          ? (node.properties as Node[]).map(p => valueParts(p.value as Node))
+          ? (node.properties as Node[]).map(p => {
+              const found = valueParts(p.value as Node)
+              if (p.shorthand && found?.length) shorthands.add(p.value as Node)
+              return found
+            })
           : undefined
     if (parts) return parts.every(Boolean) ? (parts.flat() as Node[]) : undefined
     return literal || hasMatcher(node) ? undefined : [node]
@@ -2147,7 +2163,8 @@ export const convertSource = (
   /** Puts each part in `any.deepEqual(...)`: see valueParts. */
   const wrapValues = (parts: Node[]): void => {
     for (const part of parts) {
-      replace(part.start, part.start, 'any.deepEqual(')
+      // `{ a }` is `{ a: any.deepEqual(a) }`.
+      replace(part.start, part.start, (shorthands.has(part) ? `${nameOf(part)}: ` : '') + 'any.deepEqual(')
       replace(part.end, part.end, ')')
     }
     if (parts.length) used.add('any')
