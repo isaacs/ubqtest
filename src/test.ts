@@ -438,6 +438,7 @@ const start = (): void => {
       // ubq: not measured: the process ends here, before it writes coverage
       process.on('exit', () => {
         if (process.platform !== 'win32') return closeSync(2)
+        // ubq: not measured: the process ends here, before it writes coverage
         process.on('SIGTERM', () => {})
         process.kill(process.pid)
       })
