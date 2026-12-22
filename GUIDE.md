@@ -663,8 +663,12 @@ and now, and the store. It lists, with the most serious first:
   before, with the calls that went away (`-`) and the new ones
   (`+`).
 - `assertions changed`: a test with the same count of assertions,
-  and different ones. A change of only the format of the code, or
-  of a type argument such as `<unknown>`, is no change.
+  and different ones. A change of only the format of the code, of
+  a type argument such as `<unknown>`, of a cast (`as any`), or of
+  a non-null mark (`!`) is no change. An assertion whose only
+  change is new keys with the value `undefined` in an object, as
+  `ubq convert --undefined-keys` adds them, is not an item: one
+  note gives the count of such assertions.
 - `cannot fail`: a new `assert` of a constant, such as
   `assert(true)`, in each file. It counts as an assertion and
   checks nothing.

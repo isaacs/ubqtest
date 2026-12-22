@@ -69,6 +69,9 @@ const atCommit = (commit: string, file: string): string => git('show', `${commit
 /** The text of a file now. The diff names only files that are there. */
 const now = (file: string): string => readFileSync(join(projectRoot(), file), 'utf8')
 
+/** The nodes that give a value a type, and do not change it. */
+const CASTS = new Set(['TSAsExpression', 'TSNonNullExpression'])
+
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /**
@@ -76,9 +79,18 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
  * marks of the source, and no type arguments: they do not change
  * what the code does. The type arguments of a call with no other
  * arguments, such as `assert.type<A, B>()`, are its check, and stay.
+ * A cast (`x as T`) and a non-null mark (`x!`) are only their value.
  */
 const shapeOf = (node: Node): string =>
   JSON.stringify(node, function (this: Node, key, value: unknown) {
+    for (let cast = false; ; cast = true) {
+      const type = (value as Node | null)?.type as string
+      // `(a?.b as T)?.c` is `a?.b?.c`: the two chains are one.
+      const joins =
+        cast && type === 'ChainExpression' && this.optional === true && (key === 'object' || key === 'callee')
+      if (!CASTS.has(type) && !joins) break
+      value = (value as Node).expression
+    }
     if (key === 'typeArguments') return (this.arguments as Node[] | undefined)?.length ? undefined : value
     // The parser leaves out `optional` of a call with type arguments.
     if (key === 'optional' && value === false) return undefined
@@ -345,14 +357,57 @@ const minus = (a: string[], b: string[]): string[] => {
  * The assertions of `a` that `b` does not have, by their syntax
  * trees: a change of only the format of the code is no change.
  */
-const lost = (a: Defined, b: Defined): string[] => {
+const lost = (a: Defined, b: Defined): number[] => {
   const left = [...b.shapes]
-  return a.asserts.filter((_, i) => {
-    const at = left.indexOf(a.shapes[i]!)
-    if (at < 0) return true
+  return a.shapes.flatMap((shape, i) => {
+    const at = left.indexOf(shape)
+    if (at < 0) return [i]
     left.splice(at, 1)
-    return false
+    return []
   })
+}
+
+/**
+ * True if the syntax tree `b` is the tree `a` with more keys that
+ * have the value `undefined` in its object literals, and no other
+ * difference.
+ */
+const moreKeys = (a: unknown, b: unknown): boolean => {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    let i = 0
+    for (const item of b as (Node & { value?: Node })[]) {
+      if (i < a.length && moreKeys(a[i], item)) i++
+      else if (item?.type !== 'Property' || item.value?.type !== 'Identifier' || item.value.name !== 'undefined')
+        return false
+    }
+    return i === a.length
+  }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(k => moreKeys((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  )
+}
+
+/**
+ * The assertions of a test that changed: those that went away, and
+ * the new ones. Not a pair that differs only by new keys with the
+ * value `undefined`: `keys` is the count of such pairs.
+ */
+const changes = (t: Defined, n: Defined): { gone: string[]; fresh: string[]; keys: number } => {
+  const gone = lost(t, n)
+  const fresh = lost(n, t)
+  let keys = 0
+  for (let g = 0; g < gone.length; g++) {
+    const before = JSON.parse(t.shapes[gone[g]!]!)
+    const f = fresh.findIndex(i => moreKeys(before, JSON.parse(n.shapes[i]!)))
+    if (f < 0) continue
+    fresh.splice(f, 1)
+    gone.splice(g--, 1)
+    keys++
+  }
+  return { gone: gone.map(i => t.asserts[i]!), fresh: fresh.map(i => n.asserts[i]!), keys }
 }
 
 /** The reasons of the `ubq: not measured:` comments. */
@@ -441,6 +496,12 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
   const notes: string[] = []
   /** The count of files that existed at the base with no ubq tests, and have ubq tests now. */
   let converted = 0
+  /** The assertions with new keys that have the value `undefined` and no other change, and their tests. */
+  const stricter = { asserts: 0, tests: 0 }
+  const count = (keys: number): void => {
+    stricter.asserts += keys
+    if (keys) stricter.tests++
+  }
   /** The tests of the last run that review cannot compare, and their files. */
   const blind = { tests: 0, files: 0 }
 
@@ -649,14 +710,15 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
         const at = `${after}:${n.line}`
         const label = newId === id ? id : `${newId} (was ${id.slice(after!.length + 3)})`
         if (n.skip && !t.skip) items.push([`skipped: ${label} (${at}), skip: ${n.skip}`])
-        const gone = exact.size ? lost(t, n) : []
+        const { gone, fresh, keys } = exact.size ? changes(t, n) : { gone: [], fresh: [], keys: 0 }
+        count(keys)
         if (n.asserts.length < t.asserts.length || gone.length)
           items.push([
             n.asserts.length < t.asserts.length
               ? `fewer assertions: ${label} (${at}), ${t.asserts.length} before the conversion, ${n.asserts.length} now`
               : `assertions changed: ${label} (${at}), - what ubq convert makes of the old test, + now`,
             ...lines('-', gone),
-            ...lines('+', exact.size ? lost(n, t) : []),
+            ...lines('+', fresh),
           ])
       }
       continue
@@ -680,8 +742,8 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
       const at = `${after}:${n.line}`
       const label = newId === id ? id : `${newId} (was ${id.slice(after!.length + 3)})`
       if (n.skip && !t.skip) items.push([`skipped: ${label} (${at}), skip: ${n.skip}`])
-      const gone = lost(t, n)
-      const fresh = lost(n, t)
+      const { gone, fresh, keys } = changes(t, n)
+      count(keys)
       if (!gone.length) continue
       const code = ranChanged.get(newId)
       const why = code ? `. The test runs code that changed: ${code}` : ''
@@ -693,6 +755,10 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     }
   }
 
+  if (stricter.asserts)
+    notes.push(
+      counted`note: ${stricter.asserts} assertion|assertions in ${stricter.tests} test|tests has|have new keys with the value undefined in its|their expected value|values, and no other change. The list does not have it|them.`,
+    )
   if (converted)
     notes.push(
       counted`note: ${converted} file|files had no ubq tests at ${from}, and has|have them now. ubq review found no test of a different tool with a name that is plain text in these files, so it did not compare their tests. Compare the count of tests that pass with the count of the old tool.`,

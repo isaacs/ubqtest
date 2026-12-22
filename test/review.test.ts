@@ -394,6 +394,62 @@ test('ubq review: a wrapper of the test of the old tool, in a converted file', (
   ])
 })
 
+test('ubq review: a cast, a non-null mark, and new keys with the value undefined', () => {
+  const p = setup()
+  const FILE = `import { assert, test } from 'ubqtest'
+const spy = { calls: [{ args: [1] }] }
+test('casts', () => {
+  assert.deepEqual(spy.calls[0].args, [1])
+  assert.equal(spy.calls.at(-1)?.args?.[0], 1)
+  assert.equal(spy.calls.at(-1)?.args.at?.(0), 1)
+})
+test('keys', () => {
+  assert.deepEqual({ a: 1 } as object, { a: 1 })
+  assert.deepEqual([{ a: { b: 1 } }], [{ a: { b: 1 } }])
+})
+test('keys and more', () => {
+  assert.matchOnly({ a: 1 }, { a: 1 })
+  assert.matchOnly({ a: 1 }, { a: 1, c: undefined })
+  assert.matchOnly({ a: 1 }, { a: 1 })
+  assert.matchOnly([1], [1])
+})
+`
+  writeFileSync(p.file('test/casts.test.ts'), FILE)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'casts')
+  writeFileSync(
+    p.file('test/casts.test.ts'),
+    FILE.replace('spy.calls[0].args, [1])', 'spy.calls[0]!.args as any[], [1] as any)')
+      .replace('spy.calls.at(-1)?.args?.[0]', '(spy.calls.at(-1)?.args as any[])?.[0]!')
+      .replace('spy.calls.at(-1)?.args.at?.(0)', '(spy.calls.at(-1)?.args.at as any)?.(0)')
+      .replace('{ a: 1 } as object, { a: 1 })', '{ a: 1 } as object, { a: 1, b: undefined })')
+      .replace('[{ a: { b: 1 } }])', '[{ a: { b: 1, c: undefined }, d: undefined }])')
+      // A key that went away, a key with a different value, and a
+      // value that is not an object.
+      .replace('{ a: 1, c: undefined })', '{ a: 1 })')
+      .replace(
+        'assert.matchOnly({ a: 1 }, { a: 1 })\n  assert.matchOnly([1]',
+        'assert.matchOnly({ a: 1 }, { a: 1, d: 2 })\n  assert.matchOnly([1]',
+      )
+      .replace('assert.matchOnly([1], [1])', 'assert.matchOnly([1], { a: undefined })')
+      .replace(
+        "test('keys and more', () => {\n  assert.matchOnly({ a: 1 }, { a: 1 })",
+        "test('keys and more', () => {\n  assert.matchOnly({ a: 1 }, { e: undefined, a: 1 })",
+      ),
+  )
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'assertions changed: test/casts.test.ts > keys and more (test/casts.test.ts:12)',
+    '  - assert.matchOnly({ a: 1 }, { a: 1, c: undefined })',
+    '  - assert.matchOnly([1], [1])',
+    '  + assert.matchOnly({ a: 1 }, { a: 1, d: 2 })',
+    '  + assert.matchOnly([1], { a: undefined })',
+    'note: 3 assertions in 2 tests have new keys with the value undefined in their expected values, and no other change. The list does not have them.',
+    'review: 1 change to review, since the last commit',
+    '',
+  ])
+})
+
 test('ubq review: an assertion that moved into passes() is weaker', () => {
   const p = setup()
   writeFileSync(
