@@ -1,6 +1,6 @@
 // The types reject wrong calls, and the compile error names the fix.
 import { spawnSync } from 'node:child_process'
-import { assert, type MockOf, spy, test } from 'ubqtest'
+import { any, assert, type MockOf, type Pattern, spy, test } from 'ubqtest'
 
 const root = new URL('..', import.meta.url)
 // The `tsc` command file is a JavaScript program. Windows cannot
@@ -23,7 +23,10 @@ test('each wrong call in types-bad.ts is a compile error', () => {
   const lines = errors.map(l => +/\((\d+),/.exec(l)![1]!)
   assert.deepEqual(
     lines,
-    [5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 22, 25, 27, 28, 32, 33, 34, 35, 36, 37, 38, 39, 42, 43, 45, 48, 49],
+    [
+      5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 22, 25, 27, 28, 32, 33, 34, 35, 36, 37, 38, 39, 42, 43, 45, 48, 49,
+      51, 52,
+    ],
   )
 })
 
@@ -99,6 +102,50 @@ test('a pattern for a value of a recursive JSON type', () => {
   // A tuple has a pattern for each place.
   const pair: [number, { name: string }] = [1, { name: 'ann' }]
   assert.match(pair, [1, { name: /^a/ }])
+})
+
+test('an array in the arguments of wasCalledWith, and a pattern in a variable', () => {
+  const s = spy((names: string[]): void => void names)
+  s(['a', 'b'])
+  assert.wasCalledWith(s, [['a', 'b']])
+  assert.wasCalledWith(s, [[/a/, any.string]])
+  const one = spy((_names: string | string[]) => {})
+  one(['a'])
+  assert.wasCalledWith(one, [['a']])
+  const optional = spy((_names?: readonly string[]) => {})
+  optional(['a'])
+  assert.wasCalledWith(optional, [['a']])
+  assert.match([['a']] as [string[]], [['a']])
+  const pattern: Pattern<[string[]]> = [['a', 'b']]
+  assert.wasCalledWith(s, pattern)
+  const list: Pattern<Json[]> = [1]
+  assert.match([1] as Json[], list)
+})
+
+test('wasCalledWith takes more arguments than the spy has parameters', () => {
+  const beforeSend = spy(() => null)
+  ;(beforeSend as (...args: unknown[]) => null)({ id: 1 }, { hint: true })
+  assert.wasCalledWith(beforeSend, [any.objectWith({ id: 1 }), any.object])
+  const send = spy((to: string, retries?: number) => to.length + (retries ?? 0))
+  ;(send as (...args: unknown[]) => number)('ann', 1, { more: true })
+  assert.wasCalledWith(send, [/^a/, 1, { more: true }])
+})
+
+// A union of tuples with unions of tuples in them, as the envelope
+// type of an event transport is.
+type Item<T extends string, P> = [{ type: T; length?: number }, P]
+type Envelope<H, I> = [H, I[]]
+type Body = { level?: 'info' | 'error'; message?: string; tags?: { [key: string]: string | number } }
+type Sent =
+  | Envelope<{ id?: string; at?: string }, Item<'event', Body> | Item<'file', string | Uint8Array> | Item<'note', Body>>
+  | Envelope<{ at?: string }, Item<'session', { sid: string }> | Item<'sessions', { attrs: string[] }>>
+  | Envelope<{ at?: string }, Item<'report', { discarded: { reason: string; n: number }[] }>>
+  | [{ id?: string }, [Item<'replay', Body>, Item<'recording', string | Uint8Array>]]
+
+test('the type check of a wasCalledWith pattern for a large union of tuples is fast', () => {
+  const send = spy((sent: Sent) => sent)
+  send([{ id: 'a' }, [[{ type: 'note' }, { level: 'info' }]]])
+  assert.wasCalledWith(send, [[{ id: 'a' }, [[{ type: 'note' }, { level: 'info' }]]]])
 })
 
 test('rejects takes a PromiseLike, and gives a value that is not an Error', async () => {

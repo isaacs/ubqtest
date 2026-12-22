@@ -47,4 +47,7 @@ test('spy assertions', () => {
   const s = spy((a: string) => a)
   assert.wasCalledWith(s, [1])
   assert.wasCalledTimes(() => {}, 1)
+  const cb = (a: string) => a.length
+  assert.wasCalledWith(s, ['a', cb])
+  assert.match([cb] as unknown, [cb, cb] as ((a: string) => number)[])
 })

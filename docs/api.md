@@ -77,6 +77,7 @@ the order of the alphabet.
     - [`TestOptions.fails`](#testoptions-fails), [`TestOptions.skip`](#testoptions-skip), [`TestOptions.timeout`](#testoptions-timeout)
 - [Types of the signatures](#types-of-the-signatures)
   - [`AnyFn`](#anyfn)
+  - [`ArgsPattern`](#argspattern)
   - [`Arr`](#arr)
   - [`BrowserLaunch`](#browserlaunch-1)
   - [`BrowserName`](#browsername-1)
@@ -84,6 +85,7 @@ the order of the alphabet.
     - [`BrowserOptions.launch`](#browseroptions-launch-1), [`BrowserOptions.pageErrors`](#browseroptions-pageerrors-1)
   - [`Checked`](#checked)
   - [`CheckedError`](#checkederror)
+  - [`CheckedFn`](#checkedfn)
   - [`CleanupFn`](#cleanupfn)
   - [`Describe`](#describe-1)
   - [`Equal`](#equal)
@@ -522,7 +524,7 @@ assert.wasCalledWith(send, ['ann', { id: any.number }])
 ```
 
 ```ts
-assert.wasCalledWith<F extends AnyFn, const P extends Pattern<Parameters<F>> = Pattern<Parameters<F>>>(spy: Spy<F>, args: P & Checked<P>, message?: string): void;
+assert.wasCalledWith<A extends unknown[], const P extends ArgsPattern<A> = ArgsPattern<A>>(spy: Spy & ((...args: A) => unknown), args: P & Checked<P>, message?: string): void;
 ```
 
 #### Names that `assert` does not have
@@ -1423,8 +1425,23 @@ use them, so a reader needs them.
 
 ### `AnyFn`
 
+A function with any arguments and any result.
+
 ```ts
 type AnyFn = (...args: any[]) => any;
+```
+
+### `ArgsPattern`
+
+The pattern of the arguments of a call: a pattern for each
+parameter of the function. A call can pass more arguments than
+the function has parameters, so each value can follow them, if
+the function has no rest parameter.
+
+```ts
+type ArgsPattern<A extends readonly unknown[]> = number extends A['length'] ? Pattern<A> : readonly [...{
+    [K in keyof A]: Pattern<A[K]>;
+}, ...unknown[]] | Predicate;
 ```
 
 ### `Arr`
@@ -1436,7 +1453,7 @@ it, as a JSON type does.
 
 ```ts
 type Arr<A> = A extends readonly unknown[] ? number extends A['length'] ? PatternList<A[number]> : {
-    [K in keyof A]: Pattern<A[K]>;
+    readonly [K in keyof A]: Pattern<A[K]>;
 } : never;
 ```
 
@@ -1485,12 +1502,14 @@ pageErrors?: 'allow';
 
 The pattern `P`, with a function that is not a predicate made a
 compile error. This check does not use the type of the value, so
-it works for a value of type `unknown` too. It goes into arrays,
+it works for a value of type `unknown` too. It goes into tuples,
 and into objects where each key is readonly: an object literal in
-the call is such an object, and a `Date` or a `Map` is not.
+the call is such an object, and a `Date` or a `Map` is not. For an
+array of any length, it reads the type of the elements, and does
+not go into them: such a type can be large.
 
 ```ts
-type Checked<P> = P extends (...args: never[]) => unknown ? P extends Predicate ? P : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use any.deepEqual(fn)'> : P extends readonly unknown[] ? {
+type Checked<P> = P extends (...args: never[]) => unknown ? CheckedFn<P> : P extends readonly unknown[] ? number extends P['length'] ? readonly CheckedFn<P[number]>[] : {
     [K in keyof P]: Checked<P[K]>;
 } : P extends object ? Same<P, Readonly<P>> extends true ? {
     [K in keyof P]: Checked<P[K]>;
@@ -1503,6 +1522,14 @@ At the top level, a RegExp or a class is not a pattern.
 
 ```ts
 type CheckedError<P> = P extends RegExp | (abstract new (...args: any[]) => unknown) ? unknown : Checked<P>;
+```
+
+### `CheckedFn`
+
+A function that is not a predicate is a compile error.
+
+```ts
+type CheckedFn<P> = P extends (...args: never[]) => unknown ? P extends Predicate ? P : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use any.deepEqual(fn)'> : P;
 ```
 
 ### `CleanupFn`

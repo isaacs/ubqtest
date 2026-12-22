@@ -12,8 +12,6 @@ import { counted } from './counted.ts'
 
 /** The count of `isDeepEqual`, `isMatch`, and `isMatchOnly` calls that a failure of `assert` shows. */
 const MAX_COMPARED = 8
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyFn = (...args: any[]) => any
 /** The lines of a value of one of these calls in a report: a report can have 16 such values. */
 const MAX_COMPARED_LINES = 12
 
@@ -58,19 +56,27 @@ type ErrorMatch = RegExp | (abstract new (...args: any[]) => unknown) | Record<s
 type Predicate = (value: unknown) => boolean
 /** True if `A` and `B` are the same type. */
 type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false
-/**
- * The pattern `P`, with a function that is not a predicate made a
- * compile error. This check does not use the type of the value, so
- * it works for a value of type `unknown` too. It goes into arrays,
- * and into objects where each key is readonly: an object literal in
- * the call is such an object, and a `Date` or a `Map` is not.
- */
-type Checked<P> = P extends (...args: never[]) => unknown
+/** A function that is not a predicate is a compile error. */
+type CheckedFn<P> = P extends (...args: never[]) => unknown
   ? P extends Predicate
     ? P
     : Hint<'A function in a pattern must be (value: unknown) => boolean. To compare a function as a value, use any.deepEqual(fn)'>
+  : P
+/**
+ * The pattern `P`, with a function that is not a predicate made a
+ * compile error. This check does not use the type of the value, so
+ * it works for a value of type `unknown` too. It goes into tuples,
+ * and into objects where each key is readonly: an object literal in
+ * the call is such an object, and a `Date` or a `Map` is not. For an
+ * array of any length, it reads the type of the elements, and does
+ * not go into them: such a type can be large.
+ */
+type Checked<P> = P extends (...args: never[]) => unknown
+  ? CheckedFn<P>
   : P extends readonly unknown[]
-    ? { [K in keyof P]: Checked<P[K]> }
+    ? number extends P['length']
+      ? readonly CheckedFn<P[number]>[]
+      : { [K in keyof P]: Checked<P[K]> }
     : P extends object
       ? Same<P, Readonly<P>> extends true
         ? { [K in keyof P]: Checked<P[K]> }
@@ -103,7 +109,7 @@ type Obj<O> = Arr<Extract<O, readonly unknown[]>> | Keyed<Exclude<O, readonly un
 type Arr<A> = A extends readonly unknown[]
   ? number extends A['length']
     ? PatternList<A[number]>
-    : { [K in keyof A]: Pattern<A[K]> }
+    : { readonly [K in keyof A]: Pattern<A[K]> }
   : never
 /** An interface: the checker reads it only when it needs it. */
 interface PatternList<E> extends ReadonlyArray<Pattern<E>> {}
@@ -113,6 +119,16 @@ type Keyed<O> = [O] extends [never] ? never : { [K in Keys<O>]?: Pattern<Val<O, 
  * and a function is a predicate for the value at its place.
  */
 export type Pattern<T> = Prim<Exclude<T, object>> | Obj<Extract<T, object>> | Predicate
+
+/**
+ * The pattern of the arguments of a call: a pattern for each
+ * parameter of the function. A call can pass more arguments than
+ * the function has parameters, so each value can follow them, if
+ * the function has no rest parameter.
+ */
+type ArgsPattern<A extends readonly unknown[]> = number extends A['length']
+  ? Pattern<A>
+  : readonly [...{ [K in keyof A]: Pattern<A[K]> }, ...unknown[]] | Predicate
 
 /** True if `A` and `B` are the same type. */
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -269,8 +285,8 @@ export interface Assert {
    * assert.wasCalledWith(send, ['ann', { id: any.number }])
    * ```
    */
-  wasCalledWith<F extends AnyFn, const P extends Pattern<Parameters<F>> = Pattern<Parameters<F>>>(
-    spy: Spy<F>,
+  wasCalledWith<A extends unknown[], const P extends ArgsPattern<A> = ArgsPattern<A>>(
+    spy: Spy & ((...args: A) => unknown),
     args: P & Checked<P>,
     message?: string,
   ): void
