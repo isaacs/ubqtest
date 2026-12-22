@@ -61,6 +61,12 @@ export type MockOf<T> = { [K in keyof T]?: MockValue<T[K]> }
 
 /** Set while a mock loader runs: the resolve hook writes the URL of the dependency. */
 let capture: { url?: string } | undefined
+/**
+ * The file that `require` gets for a package, then the file that
+ * `import` gets, if a mock loader named the package and the two
+ * files are different. A mock of the package is for the two files.
+ */
+const twins = new Map<string, string>()
 /** Set while the first module under test loads: the number of the mock, and each module under test. */
 let pending: { id: string; subjects: string[] } | undefined
 /** Mock number, then URL of the dependency, then the exports that replace it. */
@@ -455,10 +461,11 @@ const mockRequire = (id: string, real: Require, self?: string): Require => {
     }
     // A module of the runtime has a name, and not a path.
     const url = isAbsolute(file) ? pathToFileURL(file).href : file.startsWith('node:') ? file : `node:${file}`
-    const mock = file === self ? undefined : mocks.get(url)
+    const key = mocks.has(url) ? url : (twins.get(url) ?? url)
+    const mock = file === self ? undefined : mocks.get(key)
     const project = isAbsolute(file) && CODE.test(file) && ownCode(url)
     if (!mock) return project && fresh.get(id)!.has(url) ? instance(file) : real(name)
-    used.get(id)?.add(url)
+    used.get(id)?.add(key)
     // An empty mock: the value of the module can be a function or a Set.
     if (!Object.keys(mock).length) return project ? instance(file) : real(name)
     // An export that the mock does not have is the real one. The
@@ -612,6 +619,16 @@ const register = (): void => {
         // Deno gives the URL of a file that does not exist for a
         // name that it cannot resolve.
         capture.url = url !== undefined && (PATH.test(specifier) || canLoad(url)) ? url : NONE + specifier
+        if (!deno && url?.startsWith('file:') && !PATH.test(specifier) && context.parentURL) {
+          // `require.resolve` calls this hook again.
+          capture = undefined
+          try {
+            const twin = pathToFileURL(nodeModule.createRequire(context.parentURL).resolve(specifier)).href
+            if (twin !== url) twins.set(twin, url)
+          } catch {
+            // The package has no file for `require`.
+          }
+        }
         return { url: `${STUB}${++count}`, shortCircuit: true }
       }
       const parent = context.parentURL

@@ -580,7 +580,20 @@ test('an empty mock of a CommonJS module whose export is a Set or a function', {
   const p = project()
   cleanup(() => remove(p.dir))
   mkdirSync(join(p.dir, 'old'))
+  mkdirSync(join(p.dir, 'node_modules/dual'))
+  mkdirSync(join(p.dir, 'node_modules/only'))
   for (const [file, source] of Object.entries({
+    // A package with a file for `import` and a different file for `require`.
+    'node_modules/dual/package.json':
+      '{ "name": "dual", "exports": { "import": "./index.mjs", "require": "./index.cjs" } }',
+    'node_modules/dual/index.mjs': "export const who = () => 'the file for import'\n",
+    'node_modules/dual/index.cjs': "exports.who = () => 'the file for require'\n",
+    // A package with no file for `require`.
+    'node_modules/only/package.json': '{ "name": "only", "exports": { "import": "./index.mjs" } }',
+    'node_modules/only/index.mjs': "export const who = () => 'real'\n",
+    'src/dual.cjs': "const dual = require('dual')\nexports.who = () => dual.who()\n",
+    'src/dual.mjs':
+      "import { who as a } from 'dual'\nimport { who as b } from 'only'\nexport const who = () => [a(), b()]\n",
     // A package with no "type": Node finds the format of a `.js`
     // file from its syntax.
     'old/package.json': '{}',
@@ -615,6 +628,16 @@ test('require in a .js file of a package with no "type"', async () => {
   const { all } = await mockImport(() => import('./old/top.js'), mocks)
   assert.deepEqual(all(), [true, 'b'])
 })
+test('a package with a different file for require', async () => {
+  const mocks = [
+    // @ts-expect-error: the packages have no types
+    [() => import('dual'), { who: () => 'mock' }],
+    // @ts-expect-error: the packages have no types
+    [() => import('only'), { who: () => 'mock 2' }],
+  ] as const
+  const [cjs, esm] = await mockImport([() => import('./src/dual.cjs'), () => import('./src/dual.mjs')], mocks)
+  assert.deepEqual([cjs.who(), esm.who()], ['mock', ['mock', 'mock 2']])
+})
 test('require of a name that the runtime cannot resolve', async () => {
   const { all } = await mockImport(() => import('./src/none.cjs'), [
     [() => import('./src/two.cjs'), { a: 5 }],
@@ -631,5 +654,5 @@ test('import', async () => {
   }))
     writeFileSync(join(p.dir, file), source)
   const r = p.ubq('cjs.test.ts')
-  assert.equal(r.out, 'pass: 5 tests (run 1)\n', r.out)
+  assert.equal(r.out, 'pass: 6 tests (run 1)\n', r.out)
 })

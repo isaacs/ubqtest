@@ -758,7 +758,9 @@ ones.
   replaces the imports of the modules under test. An empty mock of
   a module under test gives a new instance of it.
 - **`require`.** On Node, a mock also replaces a module that the
-  code loads with `require`. On Bun, it replaces one that an ES
+  code loads with `require`. For a package with one file for
+  `import` and a different file for `require`, one mock replaces
+  the two files. On Bun, it replaces one that an ES
   module loads with `require('./name')`. On Bun and Deno, a
   module that a CommonJS file loads with `require` is the real
   one, and on Deno so is one that an ES module loads with
