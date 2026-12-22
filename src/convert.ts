@@ -3596,7 +3596,8 @@ export const convertSource = (
           e.type === 'ObjectExpression' || (!matcherOf(e) && !exactPattern(e) && !usesExpect(e))
         const open = '(item: unknown) => isMatchOnly(item, '
         if (elements.some(whole)) used.add('isMatchOnly')
-        for (const e of elements.slice(1)) if (whole(e)) edits.push({ start: e.start, end: e.start, text: open })
+        // The function is around each other insert at the element.
+        for (const e of elements.slice(1)) if (whole(e)) edits.unshift({ start: e.start, end: e.start, text: open })
         for (const e of elements.slice(0, -1)) if (whole(e)) edits.push({ start: e.end, end: e.end, text: ')' })
         if (elements.length) {
           replace(node.start, elements[0]!.start, `any.arrayWith(${whole(elements[0]!) ? open : ''}`)
