@@ -465,6 +465,77 @@ test('sum', () => assert.equal(sum(), 1000 + (79 * 80) / 2))
   }
 })
 
+/** The exit text of a test file of project `p` on each runtime that the machine has. */
+const onEach = (p: ReturnType<typeof project>, file: string): string[] => [
+  p.ubq(file).out,
+  ...(bun ? [spawnSync('bun', [cli, file], { cwd: p.dir, encoding: 'utf8' })] : []).map(r => r.stdout + r.stderr),
+  ...(deno ? [spawnSync('deno', ['run', '-A', cli, file], { cwd: p.dir, encoding: 'utf8' })] : []).map(
+    r => r.stdout + r.stderr,
+  ),
+]
+
+test('a mock of a name that the runtime cannot resolve or load is the full module, on Node, Bun, and Deno', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  for (const [file, source] of Object.entries({
+    'src/named.ts': "import { env } from 'cloudflare:workers'\nexport const dsn = () => env.DSN\n",
+    'src/ns.ts':
+      "import * as cf from 'cloudflare:workers'\nexport const dsn = () => [cf.env.DSN, cf.other, Object.keys(cf).sort()]\n",
+    'src/stores.ts':
+      "import stores, { page } from '$app/stores'\nexport const read = () => [page(), stores.page === page]\n",
+    'src/lazy.ts': "export const read = async () => (await import('$app/stores')).page()\n",
+    'src/more.ts':
+      "import { page, navigating, updated } from '$app/stores'\nexport const all = [page, navigating, updated]\n",
+    'src/one.ts': "import { page, navigating } from '$app/stores'\nexport const all = [page, navigating]\n",
+    'src/config.ts': "import config from 'virtual:config'\nexport const read = () => config\n",
+    'src/typo.ts': "import { x } from './nope.ts'\nexport const y = x\n",
+    'none.test.ts': `import { assert, mockImport, spyOn, stub, test } from 'ubqtest'
+const workers = [() => import('cloudflare:workers'), { env: { DSN: 'x' } }] as const
+const app = { page: () => 'a page' }
+const stores = [() => import('$app/stores'), app] as const
+test('a named import', async () => {
+  const { dsn } = await mockImport(() => import('./src/named.ts'), [workers])
+  assert.equal(dsn(), 'x')
+})
+test('a namespace import has only the exports of the mock', async () => {
+  const { dsn } = await mockImport(() => import('./src/ns.ts'), [workers])
+  assert.deepEqual(dsn(), ['x', undefined, ['default', 'env']])
+})
+test('a name that does not resolve, with a default import, and spyOn on the mock', async () => {
+  const { read } = await mockImport(() => import('./src/stores.ts'), [stores])
+  assert.deepEqual(read(), ['a page', true])
+  spyOn(app, 'page', () => 'other')
+  assert.deepEqual(read(), ['other', true])
+})
+test('an import in a function', async () => {
+  const { read } = await mockImport(() => import('./src/lazy.ts'), [stores])
+  assert.equal(await read(), 'a page')
+})
+test('a mock with a default export, and stub on the mock', async () => {
+  const config = { default: 1 }
+  const { read } = await mockImport(() => import('./src/config.ts'), [[() => import('virtual:config'), config]])
+  stub(config, 'default', 2)
+  assert.equal(read(), 2)
+})
+test('a path with no file is not such a name', async () => {
+  await assert.rejects(mockImport(() => import('./src/typo.ts'), [[() => import('./src/nope.ts'), {}]]), /nope/)
+})
+test('names that the mock does not have', async () => {
+  await assert.rejects(mockImport(() => import('./src/more.ts'), [stores]), {
+    message:
+      'the code under test imports "navigating", "updated" from $app/stores. The mock does not have them, and no real module has them: the runtime cannot resolve or load $app/stores, so the mock is the full module.',
+  })
+  await assert.rejects(mockImport(() => import('./src/one.ts'), [stores]), {
+    message:
+      'the code under test imports "navigating" from $app/stores. The mock does not have it, and no real module has it: the runtime cannot resolve or load $app/stores, so the mock is the full module.',
+  })
+})
+`,
+  }))
+    writeFileSync(join(p.dir, file), source)
+  for (const out of onEach(p, 'none.test.ts')) assert.match(out, /^pass: 7 tests /, out)
+})
+
 /** A runtime that does not give a CommonJS module to an instance. */
 const noCjs = (process.versions.bun || process.versions.deno) && 'mockImport of a CommonJS module is for Node'
 
@@ -478,6 +549,7 @@ test('an empty mock of a CommonJS module whose export is a Set or a function', {
     'src/sum.cjs': "const two = require('./two.cjs')\nexports.sum = () => two.a + two.b\n",
     'src/uses.cjs':
       "const set = require('./set.cjs')\nconst fn = require('./fn.cjs')\nconst posix = require('node:path/posix')\nexports.all = () => [...set, fn(), posix.sep]\n",
+    'src/none.cjs': "const two = require('./two.cjs')\nexports.all = () => [two.a, require('virtual:x').b]\n",
     'src/uses.mjs': "import set from './set.cjs'\nimport fn from './fn.cjs'\nexport const all = () => [...set, fn()]\n",
     'cjs.test.ts': `import { assert, mockImport, test } from 'ubqtest'
 const mocks = [[() => import('./src/set.cjs'), {}], [() => import('./src/fn.cjs'), {}]] as const
@@ -492,6 +564,14 @@ test('require of a partial mock', async () => {
   const { sum } = await mockImport(() => import('./src/sum.cjs'), [[() => import('./src/two.cjs'), { a: 5 }]])
   assert.equal(sum(), 7)
 })
+test('require of a name that the runtime cannot resolve', async () => {
+  const { all } = await mockImport(() => import('./src/none.cjs'), [
+    [() => import('./src/two.cjs'), { a: 5 }],
+    // @ts-expect-error: no module has the name
+    [() => import('virtual:x'), { b: 6 }],
+  ])
+  assert.deepEqual(all(), [5, 6])
+})
 test('import', async () => {
   const { all } = await mockImport(() => import('./src/uses.mjs'), mocks)
   assert.deepEqual(all(), [4, 5])
@@ -500,5 +580,5 @@ test('import', async () => {
   }))
     writeFileSync(join(p.dir, file), source)
   const r = p.ubq('cjs.test.ts')
-  assert.equal(r.out, 'pass: 3 tests (run 1)\n', r.out)
+  assert.equal(r.out, 'pass: 4 tests (run 1)\n', r.out)
 })

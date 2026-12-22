@@ -73,6 +73,18 @@ let registered = false
 
 const STUB = 'ubqstub:'
 const MOCK = 'ubqmock:'
+/**
+ * The start of the key of a mock of a name that the runtime cannot
+ * resolve or cannot load, such as `$app/stores`. The rest of the key
+ * is the name, as the import has it. No real module exists, so the
+ * mock is the full module.
+ */
+const NONE = 'ubqnone:'
+/** A name that is a path. A path with no file is a mistake, and not a module to replace. */
+const PATH = /^(?:\.\.?)?[\\/]|^file:|^[A-Za-z]:[\\/]/
+/** The key of the mock of a name with no real module, if the mock list of `id` has one. */
+const noneOf = (id: string, specifier: string): string | undefined =>
+  table.get(id)?.has(NONE + specifier) ? NONE + specifier : undefined
 
 /** Project code that a mock reaches gets a new instance. Packages and builtins do not. */
 /** The folder of this library. With a link to the package, it is not in `node_modules`. */
@@ -231,7 +243,7 @@ const plan = (
   const nodes = [...subjects]
   for (const key of nodes)
     for (const { specifier } of importsOf(key)) {
-      const dep = resolve(specifier, key)
+      const dep = noneOf(id, specifier) ?? resolve(specifier, key)
       if (dep === undefined) continue
       importers.set(dep, [...(importers.get(dep) ?? []), key])
       if (!seen.has(dep) && own(dep)) {
@@ -294,8 +306,29 @@ const mockSource = (id: string, dep: string, part: string, real: string): string
   const keys = Object.keys(table.get(id)!.get(dep)!)
   const named = keys.filter(k => k !== 'default' && NAME.test(k))
   const missing = need === '*' ? [] : need.split(',').filter(k => k && k !== 'default' && NAME.test(k))
-  const realDefault = !keys.includes('default') && (need === '*' || need.split(',').includes('default'))
   const mocks = `globalThis[Symbol.for('ubq.mocks')]`
+  if (dep.startsWith(NONE)) {
+    const name = dep.slice(NONE.length)
+    return [
+      // The import statement needs each name, so each one is an
+      // export. The module throws before the code under test runs.
+      ...missing.map(k => `export let ${k}`),
+      ...(missing.length
+        ? [
+            `throw new Error(${JSON.stringify(`the code under test imports ${missing.map(k => `"${k}"`).join(', ')} from ${name}. The mock does not have ${missing.length === 1 ? 'it' : 'them'}, and no real module has ${missing.length === 1 ? 'it' : 'them'}: the runtime cannot resolve or load ${name}, so the mock is the full module.`)})`,
+          ]
+        : []),
+      `const __ubq_m = ${mocks}.get(${JSON.stringify(id)}).get(${JSON.stringify(dep)})`,
+      ...named.map(k => `export let ${k} = __ubq_m.${k}`),
+      `let __ubq_d = ${keys.includes('default') ? '__ubq_m.default' : '__ubq_m'}`,
+      'export { __ubq_d as default }',
+      `${mocks}.watch(__ubq_m, k => {`,
+      ...named.map(k => `  if (k === ${JSON.stringify(k)}) ${k} = __ubq_m.${k}`),
+      keys.includes('default') ? "  if (k === 'default') __ubq_d = __ubq_m.default" : '',
+      '})',
+    ].join('\n')
+  }
+  const realDefault = !keys.includes('default') && (need === '*' || need.split(',').includes('default'))
   return [
     `const __ubq_m = ${mocks}.get(${JSON.stringify(id)}).get(${JSON.stringify(dep)})`,
     ...(realDefault ? [`import * as __ubq_real from ${JSON.stringify(real)}`] : []),
@@ -390,8 +423,11 @@ const mockRequire = (id: string, real: Require, self?: string): Require => {
     try {
       file = real.resolve(name)
     } catch {
+      const none = mocks.get(NONE + name)
       // The error of Node for a name that is no file.
-      return real(name)
+      if (!none) return real(name)
+      used.get(id)?.add(NONE + name)
+      return none
     }
     // A module of the runtime has a name, and not a path.
     const url = isAbsolute(file) ? pathToFileURL(file).href : file.startsWith('node:') ? file : `node:${file}`
@@ -469,9 +505,9 @@ const registerBun = (): void => {
         const id = path.slice(at + 6)
         /** The name in the instance of the module that `specifier` names, or undefined for the same name. */
         const renamed = (specifier: string): string | undefined => {
-          let dep: string
+          let dep = noneOf(id, specifier)
           try {
-            dep = Bun.resolveSync(specifier, dirname(file))
+            dep ??= Bun.resolveSync(specifier, dirname(file))
             // ubq: not measured: Bun resolves each import of the tests
           } catch {
             return undefined
@@ -516,8 +552,18 @@ const registerBun = (): void => {
  */
 const bare = (load: Loader<unknown>, from: string): string | undefined => {
   const m = /import\((['"])([^'"]+)\1\)/.exec(String(load))
-  return m ? Bun.resolveSync(m[2]!, from) : undefined
+  if (!m) return undefined
+  try {
+    return Bun.resolveSync(m[2]!, from)
+  } catch (error) {
+    if (PATH.test(m[2]!)) throw error
+    return NONE + m[2]!
+  }
 }
+
+/** True if the runtime can load the module at `url`: a file that exists, or a kind of URL that the runtime reads. */
+const canLoad = (url: string): boolean =>
+  url.startsWith('file:') ? isFile(url) : /^(?:node|data|https?|npm|jsr):/.test(url)
 
 const register = (): void => {
   if (registered) return
@@ -530,12 +576,29 @@ const register = (): void => {
   if (bun) return registerBun()
   nodeModule.registerHooks({
     resolve(specifier, context, next) {
-      const result = next(specifier, context)
       if (capture) {
         // A loader names its module, and must not load it.
-        capture.url = result.url
+        let url: string | undefined
+        try {
+          url = next(specifier, context).url
+        } catch (error) {
+          // A path with no file is a mistake.
+          if (PATH.test(specifier)) throw error
+        }
+        // Deno gives the URL of a file that does not exist for a
+        // name that it cannot resolve.
+        capture.url = url !== undefined && (PATH.test(specifier) || canLoad(url)) ? url : NONE + specifier
         return { url: `${STUB}${++count}`, shortCircuit: true }
       }
+      const parent = context.parentURL
+      const id = !pending && parent?.includes('?mock=') ? new URL(parent).searchParams.get('mock') : null
+      const none = id ? noneOf(id, specifier) : undefined
+      if (none) {
+        used.get(id!)?.add(none)
+        const need = needOf(id!, none, parent!.slice(0, parent!.lastIndexOf('?')), specifier)
+        return { url: `${MOCK}${id}:${need}:${none}`, shortCircuit: true }
+      }
+      const result = next(specifier, context)
       if (pending) {
         const { id, subjects } = pending
         pending = undefined
@@ -565,8 +628,6 @@ const register = (): void => {
         plan(id, subjects, find, ownCode)
         return fresh.get(id)!.has(result.url) ? { ...result, url: `${result.url}?mock=${id}` } : result
       }
-      const parent = context.parentURL
-      const id = parent?.includes('?mock=') ? new URL(parent).searchParams.get('mock') : null
       if (!id) return result
       if (table.get(id)?.has(result.url)) {
         used.get(id)?.add(result.url)
@@ -628,7 +689,13 @@ const notFound = (name: string, path: string): Error => {
 
 /** The name of a mocked dependency, as a person wrote it: a module of the runtime, or a path of the project. */
 const nameOfMock = (url: string): string =>
-  url.startsWith('file:') ? rel(fileURLToPath(url)) : isAbsolute(url) ? rel(url) : url
+  url.startsWith(NONE)
+    ? url.slice(NONE.length)
+    : url.startsWith('file:')
+      ? rel(fileURLToPath(url))
+      : isAbsolute(url)
+        ? rel(url)
+        : url
 
 const SHAPE = "must be an arrow function of the form () => import('...')"
 
@@ -665,7 +732,9 @@ type Loaded<S> = S extends Loader<infer M> ? M : { -readonly [K in keyof S]: S[K
  * new instance. Each other module, also a module under test, is the
  * one that the test file has, with the same state. For a new
  * instance of a module with no mock, give it an empty mock:
- * `[() => import('../src/a.ts'), {}]`.
+ * `[() => import('../src/a.ts'), {}]`. The mock of a name that the
+ * runtime cannot resolve or cannot load, such as `$app/stores`, is
+ * the full module.
  *
  * ```ts
  * const { greet } = await mockImport(() => import('../src/greet.ts'), [

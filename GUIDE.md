@@ -720,7 +720,7 @@ whole guide.
 
 | Topic | Section | Read it for |
 | --- | --- | --- |
-| `ubq guide mock` | Mocks | a mock that fails the type check, a module that a package imports, "replaced no import" |
+| `ubq guide mock` | Mocks | a mock that fails the type check, a module that a package imports, a name that the runtime cannot find, "replaced no import" |
 | `ubq guide types` | Type checks | a `TYPE` block, a tsconfig with `references`, a monorepo |
 | `ubq guide stored` | Questions about stored runs | an earlier run, a flaky or slow test, coverage, SQL, a run that does not end |
 | `ubq guide ci` | CI | GitHub Actions: annotations, the cache, the summary, a review comment. JUnit XML. Shards |
@@ -760,6 +760,33 @@ ones.
   module that a CommonJS file loads with `require` is the real
   one, and on Deno so is one that an ES module loads with
   `require`.
+- **A name that the runtime cannot find.** A mock can replace a
+  module that the runtime cannot resolve or cannot load: a virtual
+  module of a build tool (`$app/stores`), a name of an alias, a
+  package that is not installed, or `cloudflare:workers` on Node.
+  No real module exists, so the mock is the full module: the code
+  under test gets only the exports of the mock. The name in the
+  loader must be the name in the import of the code under test.
+
+  ```ts
+  const stores = { page: () => 'a page' }
+  // @ts-expect-error: only the build tool knows the name
+  const { read } = await mockImport(() => import('../src/read.ts'), [[() => import('$app/stores'), stores]])
+  ```
+
+  - If an import statement of the code under test has a name that
+    the mock does not have, `mockImport` fails: "the code under
+    test imports "navigating" from $app/stores. The mock does not
+    have it, and no real module has it". Add the name to the mock.
+  - A namespace import (`import * as stores`) and an `import()`
+    get `undefined` for a name that the mock does not have. A
+    default import gets the `default` key of the mock, or the mock
+    object if it has no such key.
+  - On Node, a `require` of the name in a CommonJS file of the
+    instance gives the mock object.
+  - A path with no file (`'./nope.ts'`) is not such a name.
+  - The type check does not know the name. Declare the module in a
+    `.d.ts` file, or put `// @ts-expect-error` above the loader.
 - **A dependency of a dependency.** A mock replaces a module in
   the project modules of the new instance. It does not go into a
   package of `node_modules`. If a package imports the module that
@@ -1728,7 +1755,9 @@ Deno, ubq gives each condition of that value to the test process
 in the form of that runtime.
 
 A test file that imports the name of an alias does not load. The
-failure has a hint that names the config with the alias.
+failure has a hint that names the config with the alias. To
+replace a module with such a name for the code under test, see "A
+name that the runtime cannot find" in `ubq guide mock`.
 
 ## Requirements
 
