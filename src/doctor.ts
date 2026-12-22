@@ -76,8 +76,27 @@ const BUN_CODE = /\bBun\.[A-Za-z]|(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\
  * The choice for a project with source that Node cannot run with
  * only its types removed. The person who owns the project makes it.
  */
-export const HARD_CHOICE =
-  'Do not choose for the person who owns the project. Ask them to choose one of three. (1) Compile with the typescript package of the project (version 5 or 6): ubq convert --transform=typescript. A file of 10 KB then costs about 4 ms, one time for each change of the file. (2) Compile with swc, which is about 10 times faster: ubq convert --transform=swc, which installs @swc/core as a devDependency. (3) Run the tests on Bun (bun node_modules/ubqtest/cli.js). Coverage on Bun has gaps that coverage on Node does not have, and on Bun a class with decorators does not load if a parameter of its constructor has a type that the file imports with no "import type". With each of the three, tsconfig.json does not set "erasableSyntaxOnly".'
+const hardChoice = (root: string): string => {
+  const swc = 'Compile with swc: ubq convert --transform=swc, which installs @swc/core as a devDependency.'
+  const bun =
+    'Run the tests on Bun (bun node_modules/ubqtest/cli.js). Coverage on Bun has gaps that coverage on Node does not have, and on Bun a class with decorators does not load if a parameter of its constructor has a type that the file imports with no "import type".'
+  const version = tsVersion(root)
+  const start = 'Do not choose for the person who owns the project. Ask them to choose one of'
+  // "transform": "typescript" needs version 5 or 6.
+  return version && !/^[56]\./.test(version)
+    ? `${start} two. (1) ${swc} (2) ${bun} With each of the two, tsconfig.json does not set "erasableSyntaxOnly". The typescript package of the project (version ${version}) cannot compile for the tests: that needs version 5 or 6.`
+    : `${start} three. (1) Compile with the typescript package of the project (version 5 or 6): ubq convert --transform=typescript. A file of 10 KB then costs about 4 ms, one time for each change of the file. (2) ${swc.replace('swc:', 'swc, which is about 10 times faster:')} (3) ${bun} With each of the three, tsconfig.json does not set "erasableSyntaxOnly".`
+}
+
+/** The version of the typescript package of the project. Undefined if it has none. */
+const tsVersion = (root: string): string | undefined => {
+  try {
+    const file = createRequire(join(root, 'package.json')).resolve('typescript/package.json')
+    return (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * False if the tsconfig file names its files, and the test file is
@@ -439,7 +458,7 @@ export const doctor = (out: (text: string) => void): number => {
   // also runs its tests on Node gets the question too.
   if (hard.length)
     fix(
-      counted`${hard.length} file|files has|have syntax that Node cannot run (enum, namespace, a parameter property, a decorator, or the JSX of a .tsx or .jsx file): ${some(hard)}.${which} Node runs only TypeScript syntax that it can erase. ${HARD_CHOICE}`,
+      counted`${hard.length} file|files has|have syntax that Node cannot run (enum, namespace, a parameter property, a decorator, or the JSX of a .tsx or .jsx file): ${some(hard)}.${which} Node runs only TypeScript syntax that it can erase. ${hardChoice(root)}`,
     )
 
   // A call of passes() is a question. With no use of the result, it
@@ -599,7 +618,7 @@ export const doctor = (out: (text: string) => void): number => {
       if (defines === false && !transform && !v.bun && !fieldNote) {
         fieldNote = true
         out(
-          `note ${name} has ${options.useDefineForClassFields === false ? '"useDefineForClassFields": false' : `"target": "${String(options.target)}"`}. Code that tsc makes with it has a class field with no value only after code assigns the field. Node keeps the declaration of the field, so in a test the field is there after "new", with the value undefined. A test that reads the keys of such an object ('x' in object, Object.keys), or a class that has a field with the name of a field of its base class, gets a different result from the built code. Few tests see this. If one does: the "transform" key compiles with the options of the tsconfig (ubq convert --transform=typescript).`,
+          `note ${name} has ${options.useDefineForClassFields === false ? '"useDefineForClassFields": false' : `"target": "${String(options.target)}"`}. Code that tsc makes with it has a class field with no value only after code assigns the field. Node keeps the declaration of the field, so in a test the field is there after "new", with the value undefined. A test that reads the keys of such an object ('x' in object, Object.keys), or a class that has a field with the name of a field of its base class, gets a different result from the built code. Few tests see this. If one does: the "transform" key compiles with the options of the tsconfig (ubq convert --transform=${/^[56]\./.test(tsVersion(root) ?? '5.') ? 'typescript' : 'swc'}).`,
         )
       }
     }

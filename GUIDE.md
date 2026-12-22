@@ -1896,7 +1896,8 @@ maintainer.
    project then makes the JavaScript of each TypeScript file, one
    file at a time, as `ts-jest` with `isolatedModules` does. It
    needs TypeScript 5 or 6: TypeScript 7 has no function that
-   compiles one file. The cost is about 4 ms for a file of 10 KB,
+   compiles one file. For a project with a different version,
+   `ubq doctor` does not offer this choice. The cost is about 4 ms for a file of 10 KB,
    one time for each change of the file: the result is in
    `.ubq/`. A process that must compile a file also loads the
    compiler, which is about 110 ms.

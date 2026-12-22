@@ -838,3 +838,51 @@ test('doctor: a file of type tests with no assertion is for the type check', () 
   )
   assert.match(doctor()[3]!, /^FIX  1 test file is in no tsconfig\.json: types\.test-d\.ts\. /)
 })
+
+test('doctor offers the typescript compiler only for a version that can compile one file', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const file of globSync('*.ts', { cwd: p.dir })) rmSync(join(p.dir, file))
+  rmSync(join(p.dir, 'src'), { recursive: true })
+  writeFileSync(join(p.dir, 'kind.ts'), 'export enum Kind {\n  A,\n}\n')
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { Kind } from './kind.ts'\ntest('a', () => assert.equal(Kind.A, 0))\n",
+  )
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    '{ "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true, "target": "es2020" } }',
+  )
+  mkdirSync(join(p.dir, 'node_modules/typescript'))
+  const choice = (version: string) => {
+    writeFileSync(join(p.dir, 'node_modules/typescript/package.json'), JSON.stringify({ version }))
+    return p
+      .ubq('doctor')
+      .out.split('\n')
+      .find(line => line.startsWith('FIX  1 file has syntax'))!
+  }
+  assert.match(
+    choice('6.0.2'),
+    /one of three\. \(1\) .* ubq convert --transform=typescript\. .* \(2\) .*--transform=swc/,
+  )
+  for (const version of ['7.0.1', '4.9.5']) {
+    const line = choice(version)
+    assert.match(
+      line,
+      new RegExp(
+        `one of two\\. \\(1\\) Compile with swc: ubq convert --transform=swc, .* \\(2\\) Run the tests on Bun .* The typescript package of the project \\(version ${version.replaceAll('.', '\\.')}\\) cannot compile for the tests: that needs version 5 or 6\\.$`,
+      ),
+    )
+    assert.notContains(line, '--transform=typescript')
+  }
+  // The note on class fields names a compiler that the project can use.
+  writeFileSync(join(p.dir, 'kind.ts'), 'export const Kind = { A: 0 }\n')
+  const note = () =>
+    p
+      .ubq('doctor')
+      .out.split('\n')
+      .find(line => line.startsWith('note tsconfig.json has "target"'))!
+  assert.match(note(), /\(ubq convert --transform=swc\)\.$/)
+  rmSync(join(p.dir, 'node_modules/typescript'), { recursive: true })
+  assert.match(note(), /\(ubq convert --transform=typescript\)\.$/)
+})
