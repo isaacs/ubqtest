@@ -72,8 +72,8 @@ export interface FakeClockOptions {
   /**
    * `true`: a `setTimeout` of 0 ms is due at the current time of the
    * clock, as in vitest, jest, and sinon, so `tick(0)` runs it. One
-   * that starts while the clock moves waits 1 ms, as in those tools:
-   * a timer that starts itself again has an end. The default is the
+   * that a timer function starts waits 1 ms, as in those tools: a
+   * timer that starts itself again has an end. The default is the
    * behavior of Node: a time of 0 is 1 ms.
    */
   runZeroSync?: boolean
@@ -145,7 +145,7 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   // number, is 1 ms. A time that is text, from code with no types, is
   // its number.
   const time = (ms?: number): number => (+ms! >= 1 && +ms! <= 2 ** 31 - 1 ? +ms! : 1)
-  /** The count of calls that move the clock now. */
+  /** The count of timer functions that run now. */
   let moving = 0
   /** The time of a `setTimeout`. */
   const timeout = (ms?: number): number => (options.runZeroSync && !moving && !(+ms! >= 1) ? 0 : time(ms))
@@ -313,21 +313,21 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     now = Math.max(now, timer.at)
     if (timer.every === undefined) timers.delete(timer.id)
     else timer.at += timer.every
-    timer.fn(...timer.args)
+    moving++
+    try {
+      timer.fn(...timer.args)
+    } finally {
+      moving--
+    }
   }
 
   /** Moves the clock to `target`. Returns the count of timers that ran. */
   const moveTo = async (target: number): Promise<number> => {
     let count = 0
-    moving++
-    try {
-      for (let timer = next(target); timer; timer = next(target)) {
-        run(timer)
-        count++
-        await settle()
-      }
-    } finally {
-      moving--
+    for (let timer = next(target); timer; timer = next(target)) {
+      run(timer)
+      count++
+      await settle()
     }
     now = target
     return count
@@ -335,14 +335,9 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   /** As `moveTo`, with no wait. */
   const moveToSync = (target: number): number => {
     let count = 0
-    moving++
-    try {
-      for (let timer = next(target); timer; timer = next(target)) {
-        run(timer)
-        count++
-      }
-    } finally {
-      moving--
+    for (let timer = next(target); timer; timer = next(target)) {
+      run(timer)
+      count++
     }
     now = target
     return count
@@ -402,23 +397,13 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     },
     async runAll() {
       await settle()
-      moving++
-      try {
-        for (const timer of all()) {
-          run(timer)
-          await settle()
-        }
-      } finally {
-        moving--
+      for (const timer of all()) {
+        run(timer)
+        await settle()
       }
     },
     runAllSync() {
-      moving++
-      try {
-        for (const timer of all()) run(timer)
-      } finally {
-        moving--
-      }
+      for (const timer of all()) run(timer)
     },
     runPending() {
       return clock.tick(last())

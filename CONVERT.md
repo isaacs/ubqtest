@@ -1236,6 +1236,8 @@ Things to check by hand:
   steps (call `clock.next()` one time for each step), and
   `advanceTimersToNextTimer` of Bun, which runs one timer. `clock.next()` runs each timer that is due at the time of
   the next one, as vitest and jest do, and returns their count.
+  One difference: a `setImmediate` that one of these timers starts
+  runs in the same step. In vitest, it runs in the next step.
 
   `vi.useRealTimers()` becomes `clock.restore()` at each place
   where the name `clock` is a clock. With no clock there, the

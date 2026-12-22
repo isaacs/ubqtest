@@ -112,7 +112,7 @@ test('runZeroSync: a setTimeout of 0 ms is due at the current time', async () =>
   await clock.tick(1)
   assert.deepEqual(log.slice(5), ['promise', '1 at 1', 'Infinity at 1'])
 
-  // A timer that starts while the clock moves waits 1 ms. So a timer
+  // A timer that a timer function starts waits 1 ms. So a timer
   // that starts itself again has an end.
   const times: number[] = []
   const again = (): void => {
@@ -127,6 +127,21 @@ test('runZeroSync: a setTimeout of 0 ms is due at the current time', async () =>
   assert.deepEqual(times, [1, 2, 3])
   clock.runAllSync()
   assert.deepEqual(times, [1, 2, 3, 4, 5])
+
+  // A timer that a promise callback starts, after a timer function
+  // returns, does not wait.
+  const at: number[] = []
+  const first = Date.now()
+  for (const move of [() => clock.next(), () => clock.runAll(), () => clock.tick(0)]) {
+    at.length = 0
+    setTimeout(() => {
+      at.push(Date.now() - first)
+      void Promise.resolve().then(() => setTimeout(() => at.push(Date.now() - first), 0))
+    }, 0)
+    await move()
+    await move()
+    assert.deepEqual(at, [0, 0])
+  }
 
   // An interval of 0 is 1 ms. A callback that throws does not change
   // what comes after.

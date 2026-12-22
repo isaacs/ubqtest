@@ -1230,8 +1230,8 @@ now?: number | Date;
 
 `true`: a `setTimeout` of 0 ms is due at the current time of the
 clock, as in vitest, jest, and sinon, so `tick(0)` runs it. One
-that starts while the clock moves waits 1 ms, as in those tools:
-a timer that starts itself again has an end. The default is the
+that a timer function starts waits 1 ms, as in those tools: a
+timer that starts itself again has an end. The default is the
 behavior of Node: a time of 0 is 1 ms.
 
 ```ts
