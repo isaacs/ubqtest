@@ -55,7 +55,7 @@ test('any.deepEqual', () => assert.wasCalledWith(s, [any.deepEqual({ id: 1 }), '
     'added 16 keys to keys.test.ts',
     'not added: 4 keys. At each place, the expected value is not an object literal in the call of assert.deepEqual, assert.matchOnly, assert.wasCalledWith, isDeepEqual, or isMatchOnly, or the file changed after run 3: keys.test.ts:14 .a, keys.test.ts:15 [1].a, keys.test.ts:21 .a, keys.test.ts:26 .a',
     'note: this command did not format the code: prettier is not installed. To format the changed files: npx prettier --write keys.test.ts',
-    'convert: 16 keys with the value undefined added in 1 file, with 2 runs of the failed tests. In run 3, 6 tests failed: ubq failures 3',
+    'convert: 16 keys with the value undefined added in 1 file, with 2 runs of the failed tests. In run 3, 6 tests failed for an other cause: ubq failures 3',
     '',
   ])
   assert.deepEqual(readFileSync(file, 'utf8').split('\n').slice(3, 19), [

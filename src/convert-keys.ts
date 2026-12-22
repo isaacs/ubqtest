@@ -206,7 +206,7 @@ export const undefinedKeysCommand = (args: string[], out: (text: string) => void
   const left = runRow(db, last)!.fail
   out(
     total
-      ? counted`convert: ${total} key|keys with the value undefined added in ${added.size} file|files, with ${runs} run|runs of the failed tests. ${left ? counted`In run ${last}, ${left} test|tests failed: ubq failures ${last}` : `Each of them passes in run ${last}.`}`
+      ? counted`convert: ${total} key|keys with the value undefined added in ${added.size} file|files, with ${runs} run|runs of the failed tests. ${left ? counted`In run ${last}, ${left} test|tests failed for an other cause: ubq failures ${last}` : `Each of them passes in run ${last}.`}`
       : `convert: no failure of run ${last} names a key that this command can add`,
   )
   return 0
