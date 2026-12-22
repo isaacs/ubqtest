@@ -159,10 +159,17 @@ test('a mock that no import of the instance gets, and the form for a dependency 
     join(p.dir, 'src/find.ts'),
     "import { has } from 'reader'\nexport const find = (): boolean => has('/no/such/file')\n",
   )
+  // The import is in a function that the test does not call.
+  writeFileSync(
+    join(p.dir, 'src/later.ts'),
+    "export const later = async (): Promise<unknown> => (await import('mini')).has\n",
+  )
   writeFileSync(
     join(p.dir, 'unused.ts'),
     `import { assert, mockImport, test } from 'ubqtest'
 const fs = { existsSync: () => true }
+// The message of a mock at the top level is the error of the file.
+await mockImport(() => import('./src/find.ts'), [[() => import('mini'), {}]])
 test('the mock does not get to the package', async () => {
   const { find } = await mockImport(() => import('./src/find.ts'), [[() => import('fs'), fs as never]])
   assert.equal(find(), false)
@@ -175,6 +182,14 @@ test('two mocks of project files that the instance does not import', async () =>
   await mockImport(() => import('./src/find.ts'), [
     [() => import('./pass.ts'), {}],
     [() => import('./fix.ts'), {}],
+  ])
+  assert(true)
+})
+test('a package and a name that the runtime cannot resolve have the name of the loader', async () => {
+  await mockImport(() => import('./src/later.ts'), [
+    [() => import('mini'), {}],
+    [() => import('reader'), {}],
+    [() => import('virtual:none'), {}],
   ])
   assert(true)
 })
@@ -196,13 +211,18 @@ test('an instance of a minified package', async () => {
     blocks.map(block => block.split('\n').slice(0, 2)),
     [
       // 'fs' and 'node:fs' are one module.
-      ['FAIL unused.ts > the mock does not get to the package', `  a cleanup function failed: Error: ${hint}`],
+      ['FAIL unused.ts > the mock does not get to the package', `  ${hint}`],
       ['FAIL unused.ts > a failure of the test gets the cause', '  expected values to be equal'],
       [
         'FAIL unused.ts > two mocks of project files that the instance does not import',
-        '  a cleanup function failed: Error: the mock of pass.ts, fix.ts replaced no import. No project module of the new instance imports them. A mock does not go into a package of node_modules: if a package imports the module, make an instance of the package with the mock, and give that instance as the mock of the package. See "A dependency of a dependency" in ubq guide mock.',
+        `  ${hint.replace('node:fs', 'pass.ts, fix.ts').replace('imports it', 'imports them')}`,
       ],
-      ['fail: 3 failed, 2 passed (run 1: ubq failures 1)', ''],
+      [
+        'FAIL unused.ts > a package and a name that the runtime cannot resolve have the name of the loader',
+        `  the mock of mini, reader, virtual:none replaced no import. src/later.ts names mini, and the import got no mock. The import is in code that did not run, or the runtime did not give it to the mock. ${hint.slice(hint.indexOf('No project')).replace('imports it', 'imports reader, virtual:none')}`,
+      ],
+      ['ERROR unused.ts', `  ${hint.replace('node:fs', 'mini')}`],
+      ['fail: 1 error, 4 failed, 2 passed (run 1: ubq failures 1)', ''],
     ],
   )
   assert(blocks[1]!.includes(`\n  hint: ${hint}\n`), blocks[1])
@@ -572,6 +592,36 @@ test('names that the mock does not have', async () => {
     writeFileSync(join(p.dir, file), source)
   for (const out of onEach(p, 'none.test.ts')) assert.match(out, /^pass: 7 tests /, out)
 })
+
+test(
+  'on Deno, the message of a mock that a require did not get names the cause',
+  { skip: !deno && 'needs Deno' },
+  () => {
+    const p = project()
+    cleanup(() => remove(p.dir))
+    mkdirSync(join(p.dir, 'node_modules/dual'))
+    for (const [file, source] of Object.entries({
+      'node_modules/dual/package.json':
+        '{ "name": "dual", "exports": { "import": "./index.mjs", "require": "./index.cjs" } }',
+      'node_modules/dual/index.mjs': "export const who = () => 'the file for import'\n",
+      'node_modules/dual/index.cjs': "exports.who = () => 'the file for require'\n",
+      'src/dual.cjs': "const dual = require('dual')\nexports.who = () => dual.who()\n",
+      'dual.test.ts': `import { assert, mockImport, test } from 'ubqtest'
+test('require', async () => {
+  // @ts-expect-error: the package has no types
+  await mockImport(() => import('./src/dual.cjs'), [[() => import('dual'), { who: () => 'mock' }]])
+  assert(true)
+})
+`,
+    }))
+      writeFileSync(join(p.dir, file), source)
+    const r = spawnSync('deno', ['run', '-A', cli, 'dual.test.ts'], { cwd: p.dir, encoding: 'utf8' })
+    assert.equal(
+      r.stdout.split('\n')[1],
+      '  the mock of dual replaced no import. src/dual.cjs names dual, and the import got no mock. On Deno, a mock does not replace a module that the code loads with require: see "require" in ubq guide mock.',
+    )
+  },
+)
 
 /** A runtime that does not give a CommonJS module to an instance. */
 const noCjs = (process.versions.bun || process.versions.deno) && 'mockImport of a CommonJS module is for Node'

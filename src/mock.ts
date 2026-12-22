@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { AssertionFailure } from './assert.ts'
 import { SOURCE } from './counters.ts'
 import { cleanup, watch } from './fixtures.ts'
 import { current } from './state.ts'
@@ -67,6 +68,10 @@ let capture: { url?: string } | undefined
  * files are different. A mock of the package is for the two files.
  */
 const twins = new Map<string, string>()
+/** The file of a package, then the name of the package as a mock loader has it. */
+const written = new Map<string, string>()
+/** Mock number, then a mocked dependency, then the first project file with text that imports it. */
+const readers = new Map<string, Map<string, string>>()
 /** Set while the first module under test loads: the number of the mock, and each module under test. */
 let pending: { id: string; subjects: string[] } | undefined
 /** Mock number, then URL of the dependency, then the exports that replace it. */
@@ -275,8 +280,11 @@ const plan = (
   const nodes = [...subjects]
   for (const key of nodes)
     for (const { specifier, first } of importsOf(key)) {
-      const dep = noneOf(id, specifier) ?? resolve(specifier, key)
-      if (dep === undefined) continue
+      const found = noneOf(id, specifier) ?? resolve(specifier, key)
+      if (found === undefined) continue
+      // The file that `require` gets for a mocked package.
+      const twin = mocks.has(found) ? undefined : twins.get(found)
+      const dep = twin !== undefined && mocks.has(twin) ? twin : found
       importers.set(dep, [...(importers.get(dep) ?? []), [key, specifier, first]])
       if (!seen.has(dep) && own(dep)) {
         seen.add(dep)
@@ -293,8 +301,14 @@ const plan = (
         set.add(importer)
         queue.push(importer)
       }
+  const read = new Map<string, string>()
   // The real exports of a mocked module are those of a new instance.
-  for (const key of mocks.keys()) set.add(key)
+  for (const key of mocks.keys()) {
+    set.add(key)
+    const reader = importers.get(key)?.[0]?.[0]
+    if (reader) read.set(key, reader)
+  }
+  readers.set(id, read)
   fresh.set(id, set)
 }
 
@@ -585,7 +599,9 @@ const bare = (load: Loader<unknown>, from: string): string | undefined => {
   const m = /import\((['"])([^'"]+)\1\)/.exec(String(load))
   if (!m) return undefined
   try {
-    return Bun.resolveSync(m[2]!, from)
+    const found = Bun.resolveSync(m[2]!, from)
+    if (isAbsolute(found) && !PATH.test(m[2]!)) written.set(found, m[2]!)
+    return found
   } catch (error) {
     if (PATH.test(m[2]!)) throw error
     return NONE + m[2]!
@@ -618,12 +634,14 @@ const register = (): void => {
         }
         // Deno gives the URL of a file that does not exist for a
         // name that it cannot resolve.
-        capture.url = url !== undefined && (PATH.test(specifier) || canLoad(url)) ? url : NONE + specifier
-        if (!deno && url?.startsWith('file:') && !PATH.test(specifier) && context.parentURL) {
+        if (url === undefined || !(PATH.test(specifier) || canLoad(url))) capture.url = NONE + specifier
+        else capture.url = url
+        if (capture.url === url && url.startsWith('file:') && !PATH.test(specifier)) {
+          written.set(url, specifier)
           // `require.resolve` calls this hook again.
           capture = undefined
           try {
-            const twin = pathToFileURL(nodeModule.createRequire(context.parentURL).resolve(specifier)).href
+            const twin = pathToFileURL(nodeModule.createRequire(context.parentURL!).resolve(specifier)).href
             if (twin !== url) twins.set(twin, url)
           } catch {
             // The package has no file for `require`.
@@ -734,13 +752,15 @@ const notFound = (name: string, path: string): Error => {
 
 /** The name of a mocked dependency, as a person wrote it: a module of the runtime, or a path of the project. */
 const nameOfMock = (url: string): string =>
-  url.startsWith(NONE)
-    ? url.slice(NONE.length)
-    : url.startsWith('file:')
-      ? rel(fileURLToPath(url))
-      : isAbsolute(url)
-        ? rel(url)
-        : url
+  written.has(url)
+    ? written.get(url)!
+    : url.startsWith(NONE)
+      ? url.slice(NONE.length)
+      : url.startsWith('file:')
+        ? rel(fileURLToPath(url))
+        : isAbsolute(url)
+          ? rel(url)
+          : url
 
 const SHAPE = "must be an arrow function of the form () => import('...')"
 
@@ -838,14 +858,36 @@ export async function mockImport(
   used.set(id, got)
   if (wanted.length)
     cleanup(() => {
-      const unused = wanted.filter(url => !got.has(url)).map(nameOfMock)
+      const unused = wanted.filter(url => !got.has(url))
       if (!unused.length) return
-      const hint = `the mock of ${unused.join(', ')} replaced no import. No project module of the new instance imports ${unused.length === 1 ? 'it' : 'them'}. A mock does not go into a package of node_modules: if a package imports the module, make an instance of the package with the mock, and give that instance as the mock of the package. See "A dependency of a dependency" in ubq guide mock.`
+      const read = readers.get(id)
+      // A mock that a project file names has a different cause.
+      const far = unused.filter(url => !read?.has(url)).map(nameOfMock)
+      const hint = [
+        `the mock of ${unused.map(nameOfMock).join(', ')} replaced no import.`,
+        ...unused.flatMap(url => {
+          const file = read?.get(url)
+          if (!file) return []
+          // ubq: not measured: on Bun, a file that loads marks each mock that it names as used
+          const path = file.startsWith('file:') ? fileURLToPath(file) : file
+          const cause =
+            deno && /\brequire\s*\(/.test(readFileSync(path, 'utf8'))
+              ? // ubq: not measured: only Deno has this limit with this message
+                'On Deno, a mock does not replace a module that the code loads with require: see "require" in ubq guide mock.'
+              : 'The import is in code that did not run, or the runtime did not give it to the mock.'
+          return [`${rel(path)} names ${nameOfMock(url)}, and the import got no mock. ${cause}`]
+        }),
+        ...(far.length
+          ? [
+              `No project module of the new instance imports ${far.length === unused.length ? (far.length === 1 ? 'it' : 'them') : far.join(', ')}. A mock does not go into a package of node_modules: if a package imports the module, make an instance of the package with the mock, and give that instance as the mock of the package. See "A dependency of a dependency" in ubq guide mock.`,
+            ]
+          : []),
+      ].join(' ')
       // The test can have a failure from the code that ran with no
       // mock, such as a time limit. That failure gets the cause.
       const failure = current.getStore()?.failure
       if (failure) failure.message += `\nhint: ${hint}`
-      else throw new Error(hint)
+      else throw new AssertionFailure({ kind: 'cleanup', message: hint })
     })
   const one = typeof subject === 'function'
   try {

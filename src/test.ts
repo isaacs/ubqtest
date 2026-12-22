@@ -567,7 +567,12 @@ const runCleanups = async <F extends CleanupFn | ((ctx: TestContext) => unknown)
         // An assertion in a cleanup function: its values and its diff.
         ...cause,
         kind: 'cleanup',
-        message: cause ? `${what} failed: ${cause.message}` : `${what} did not end in ${limit} ms`,
+        // A failure of the kind `cleanup` has its full message.
+        message: !cause
+          ? `${what} did not end in ${limit} ms`
+          : cause.kind === 'cleanup'
+            ? cause.message
+            : `${what} failed: ${cause.message}`,
         ...(cause?.at && { at: cause.at, stack: cause.stack }),
       }
     }

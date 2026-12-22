@@ -808,7 +808,10 @@ ones.
 - A mock that no import of the new instance got is a failure of
   the test, when the test ends: "the mock of node:fs replaced no
   import". If the test has a different failure, that failure has
-  the text as a `hint:` line.
+  the text as a `hint:` line. A package has the name that the
+  loader has. If a project file of the instance names the module,
+  the message has that file: the import is in code that did not
+  run, or, on Deno, the file loads the module with `require`.
 
 ## Type checks
 
