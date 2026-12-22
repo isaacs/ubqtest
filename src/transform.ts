@@ -113,9 +113,10 @@ export const transformer = (
       `"transform": "${compiler}" in the ubq configuration needs the package ${name}, and the project does not have it. Install it as a devDependency.`,
     )
   }
-  if (compiler === 'typescript' && +version.split('.')[0]! >= 7)
+  const major = +version.split('.')[0]!
+  if (compiler === 'typescript' && (major >= 7 || major < 5))
     throw new Error(
-      `"transform": "typescript" in the ubq configuration needs typescript 5 or 6. The project has typescript ${version}, which has no function that compiles one file. Use "transform": "swc", with the package @swc/core.`,
+      `"transform": "typescript" in the ubq configuration needs typescript 5 or 6. The project has typescript ${version}, which ${major >= 7 ? 'has no function that compiles one file' : 'does not read each form of the syntax that a test file of ubq can have'}. Use "transform": "swc", with the package @swc/core.`,
     )
 
   // A stack trace then has the places of the source.

@@ -484,6 +484,19 @@ test('a project that does not have the compiler, and a typescript with no functi
     p.ubq('convert', '--transform=typescript').err,
     /^ubq: "transform": "typescript" in the ubq configuration needs typescript 5 or 6\./,
   )
+  // No other argument: the option writes package.json.
+  assert.match(
+    p.ubq('convert', '--dry-run', '--transform=typescript').err,
+    /^ubq: ubq convert --transform=<name> takes no other argument/,
+  )
+  // TypeScript 4 does not read `satisfies`, which `ubq convert` writes.
+  rmSync(join(p.dir, 'node_modules/typescript'), { recursive: true })
+  mkdirSync(join(p.dir, 'node_modules/typescript'))
+  writeFileSync(join(p.dir, 'node_modules/typescript/package.json'), '{ "version": "4.6.4" }')
+  assert.match(
+    p.ubq('convert', '--transform=typescript').err,
+    /^ubq: "transform": "typescript" in the ubq configuration needs typescript 5 or 6\. The project has typescript 4\.6\.4, which does not read each form of the syntax that a test file of ubq can have\. Use "transform": "swc"/,
+  )
   p.configure({ transform: 'babel' })
   assert.equal(p.ubq('pass.ts').err, 'ubq: "ubq.transform" in package.json must be "typescript" or "swc"\n')
 })

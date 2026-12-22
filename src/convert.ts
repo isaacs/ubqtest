@@ -5923,7 +5923,14 @@ const tapBefore = (root: string): string | undefined => {
 /** `ubq convert <files or folders>`. Prints the report with `out`. Returns the exit code. */
 export const convertCommand = async (args: string[], out: (text: string) => void): Promise<number> => {
   const compiler = args.find(a => a.startsWith('--transform'))
-  if (compiler !== undefined) return setupTransform(compiler.slice('--transform='.length), out)
+  if (compiler !== undefined) {
+    // The option changes package.json, also with `--dry`.
+    if (args.length > 1)
+      throw new UsageError(
+        'ubq convert --transform=<name> takes no other argument: it sets the "transform" key in package.json. Then convert the files: ubq convert <files or folders>',
+      )
+    return setupTransform(compiler.slice('--transform='.length), out)
+  }
   const dry = args.includes('--dry')
   const at = args.indexOf('--from')
   const from = at === -1 ? undefined : (args[at + 1] as GlobalsTool | undefined)
