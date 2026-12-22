@@ -627,8 +627,34 @@ export const doctor = (out: (text: string) => void): number => {
       const defines = options.useDefineForClassFields ?? (target === undefined ? undefined : !old)
       if (defines === false && !transform && !v.bun && !fieldNote) {
         fieldNote = true
+        // The first such field of each file: a class that extends
+        // a class, and declares a field with no value and with no
+        // `declare`.
+        const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
+        const fields = code.flatMap(file => {
+          if (!/(?<!\.d)\.[cm]?tsx?$/.test(file) || isBuild(file)) return []
+          let source = ''
+          let at: number | undefined
+          const find = (node: Node): boolean => {
+            const field =
+              node.type.startsWith('Class') && node.superClass
+                ? ((node.body as Node).body as Node[]).find(
+                    m => m.type === 'PropertyDefinition' && m.value === null && !m.declare,
+                  )
+                : undefined
+            at ??= field?.start
+            return at !== undefined || children(node).some(find)
+          }
+          try {
+            source = readFileSync(join(root, file), 'utf8')
+            if (/\bextends\b/.test(source)) find(parse(source, file))
+          } catch {
+            // A file that does not parse: the run reports it.
+          }
+          return at === undefined ? [] : [`${file}:${source.slice(0, at).split('\n').length}`]
+        })
         out(
-          `note ${name} has ${options.useDefineForClassFields === false ? '"useDefineForClassFields": false' : `"target": "${String(options.target)}"`}. Code that tsc makes with it has a class field with no value only after code assigns the field. Node keeps the declaration of the field, so in a test the field is there after "new", with the value undefined. A test that reads the keys of such an object ('x' in object, Object.keys), or a class that has a field with the name of a field of its base class, gets a different result from the built code. Few tests see this. If one does: the "transform" key compiles with the options of the tsconfig (ubq convert --transform=${/^[56]\./.test(tsVersion(root) ?? '5.') ? 'typescript' : 'swc'}).`,
+          `note ${name} has ${options.useDefineForClassFields === false ? '"useDefineForClassFields": false' : `"target": "${String(options.target)}"`}. Code that tsc makes with it has a class field with no value only after code assigns the field. Node keeps the declaration of the field, so in a test the field is there after "new", with the value undefined. A test that reads the keys of such an object ('x' in object, Object.keys), or a class that has a field with the name of a field of its base class, gets a different result from the built code. Few tests see this. ${fields.length ? counted`${fields.length} file|files has|have a class that extends a class and declares a field with no value: ${some(fields)}. With "declare" before the field, Node does not keep the declaration.` : 'No file of the project has a class that extends a class and declares a field with no value.'} If a test sees this: the "transform" key compiles with the options of the tsconfig (ubq convert --transform=${/^[56]\./.test(tsVersion(root) ?? '5.') ? 'typescript' : 'swc'}).`,
         )
       }
     }

@@ -899,6 +899,25 @@ test('doctor offers the typescript compiler only for a version that can compile 
       .out.split('\n')
       .find(line => line.startsWith('note tsconfig.json has "target"'))!
   assert.match(note(), /\(ubq convert --transform=swc\)\.$/)
+  // The note names each file with a subclass that declares a field
+  // with no value.
+  assert.contains(
+    note(),
+    ' Few tests see this. No file of the project has a class that extends a class and declares a field with no value. If a test sees this: ',
+  )
+  writeFileSync(
+    join(p.dir, 'sub.ts'),
+    'class Base {\n  a = 1\n}\nexport class Sub extends Base {\n  declare c: number\n  b = 2\n  a!: number\n}\n',
+  )
+  writeFileSync(join(p.dir, 'expr.ts'), 'export const E = class extends Object {\n  x?: string\n}\n')
+  // No base class, a file of types, and a file that does not parse.
+  writeFileSync(join(p.dir, 'plain.ts'), '// extends\nexport class P {\n  a!: number\n}\n')
+  writeFileSync(join(p.dir, 'types.d.ts'), 'export class D extends Object {\n  a: number\n}\n')
+  writeFileSync(join(p.dir, 'bad.ts'), 'class B extends Object {\n')
+  assert.contains(
+    note(),
+    ' Few tests see this. 2 files have a class that extends a class and declares a field with no value: expr.ts:2, sub.ts:7. With "declare" before the field, Node does not keep the declaration. If a test sees this: ',
+  )
   rmSync(join(p.dir, 'node_modules/typescript'), { recursive: true })
   assert.match(note(), /\(ubq convert --transform=typescript\)\.$/)
 })
