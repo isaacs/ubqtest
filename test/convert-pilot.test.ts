@@ -34,3 +34,17 @@ test('arrayContaining of values in a spy check: each element has one form', () =
     ],
   )
 })
+
+test('a call on the result of a timer function of vi stays, with a TODO', () => {
+  const code = convert([
+    "import { beforeEach, it, vi } from 'vitest'",
+    'beforeEach(() => { vi.useFakeTimers() })',
+    "it('a', () => {",
+    '  vi.advanceTimersToNextTimer().runAllTimers()',
+    '  vi.runAllTimers()',
+    '})',
+  ])!
+  assert(code.includes('  vi.advanceTimersToNextTimer().runAllTimers()'), code.join('\n'))
+  assert(code.includes('  // TODO(ubq): Use clock.nextSync(), with the clock of fakeClock(). It'))
+  assert(code.includes('  clock.runAllSync()'))
+})

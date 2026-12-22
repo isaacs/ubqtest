@@ -3718,6 +3718,9 @@ export const convertSource = (
         CLOCK[method] &&
         hasClock(path) &&
         clockArgs(method, args) &&
+        // The call gives `vi`, and a clock function does not give
+        // the clock: a call on the result has no direct form.
+        path.at(-2)?.object !== node &&
         // In Bun, it runs one timer, and not each one of that time.
         !(framework === 'bun:test' && method.startsWith('advanceTimersToNext'))
       ) {
