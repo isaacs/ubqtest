@@ -722,6 +722,7 @@ gets a TODO too.
 | `toHaveBeenLastCalledWith(...args)` | `assert.deepEqual(s.calls.at(-1)?.args, [...args])` |
 | `not.toHaveBeenCalledWith(...args)` | `assert(!s.calls.some(call => isDeepEqual(call.args, [...args])))` |
 | `toHaveBeenNthCalledWith(2, ...args)` | `assert.deepEqual(s.calls[1]?.args, [...args])` |
+| `toHaveBeenNthCalledWith(n, ...args)` | `assert.deepEqual(s.calls[n - 1]?.args, [...args])` |
 | `toHaveBeenCalledExactlyOnceWith(handler)` | `assert.wasCalledTimes(s, 1)`, then `assert.wasCalledWith(s, [any.deepEqual(handler)])` |
 | `toBeCalled`, `toBeCalledTimes`, `toBeCalledWith`, `lastCalledWith`, `nthCalledWith` | as `toHaveBeenCalled` and the others |
 | `toBeTypeOf('string')` | `assert.equal(typeof a, 'string')` |

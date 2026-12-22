@@ -611,6 +611,61 @@ test('a second test with the name of a test above it, in the same groups, gets a
   )
 })
 
+test('no TODO for a name that is no value, for a name that is gone, and for calls that end a test', () => {
+  const r = convert([
+    "import { expect, it, vi } from 'vitest'",
+    'type Handler = (context: unknown, suite: string) => void',
+    'interface Opts { run(context: string): void; require?: string }',
+    "it('a', () => {",
+    "  const spy = vi.spyOn(o, 'a').mockReturnValue('cdn')",
+    '  init()',
+    '  expect(o.x).toBe(1)',
+    '  spy.mockRestore()',
+    '})',
+    "it('b', () => {",
+    "  const one = vi.spyOn(o, 'a')",
+    "  const two = vi.spyOn(o, 'b')",
+    '  run()',
+    '  expect(one).toHaveBeenCalled()',
+    '  one.mockRestore()',
+    '  two.mockRestore()',
+    '})',
+    "it('c', () => {",
+    '  const s = vi.fn()',
+    '  s(1)',
+    '  expect(s).toHaveBeenNthCalledWith(n, 1)',
+    '  expect(s).toHaveBeenNthCalledWith(o.n, 1)',
+    '  expect(s).toHaveBeenNthCalledWith(f(), 1)',
+    '})',
+  ])
+  assert.deepEqual(r, [
+    "import { assert, spy, spyOn, test } from 'ubqtest'",
+    "import { expect } from 'vitest'",
+    'type Handler = (context: unknown, suite: string) => void',
+    'interface Opts { run(context: string): void; require?: string }',
+    "test('a', () => {",
+    "  spyOn(o, 'a', () => 'cdn')",
+    '  init()',
+    '  assert.equal(o.x, 1)',
+    '})',
+    "test('b', () => {",
+    "  const one = spyOn(o, 'a')",
+    "  spyOn(o, 'b')",
+    '  run()',
+    '  assert(one.calls.length > 0)',
+    '})',
+    "test('c', () => {",
+    '  const s = spy()',
+    '  s(1)',
+    '  assert.deepEqual(s.calls[n - 1]?.args, [1])',
+    '  assert.deepEqual(s.calls[o.n - 1]?.args, [1])',
+    '  // TODO(ubq): ubq has no toHaveBeenNthCalledWith. Write an assertion with',
+    '  // assert, assert.equal, assert.deepEqual, or assert.match.',
+    '  expect(s).toHaveBeenNthCalledWith(f(), 1)',
+    '})',
+  ])
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))

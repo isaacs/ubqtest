@@ -1158,7 +1158,7 @@ it('a', () => {
   expect(s).lastCalledWith(1)
   expect(s).toHaveBeenNthCalledWith(2, 'b', 3)
   expect(s).nthCalledWith(1)
-  expect(s).toHaveBeenNthCalledWith(n, 1)
+  expect(s).toHaveBeenNthCalledWith(f(), 1)
   expect(s).toHaveBeenCalledExactlyOnceWith('a')
   expect(s()).toHaveBeenCalledExactlyOnceWith('a')
   expect(s).not.toHaveBeenCalled()
@@ -1198,7 +1198,7 @@ describe.runIf(a)('c', () => {})
       'ubq has no toHaveBeenNthCalledWith. Write an assertion with assert, assert.equal, assert.deepEqual, or assert.match.',
       '  ',
     ),
-    '  expect(s).toHaveBeenNthCalledWith(n, 1)',
+    '  expect(s).toHaveBeenNthCalledWith(f(), 1)',
     '  assert.wasCalledTimes(s, 1)',
     "  assert.wasCalledWith(s, ['a'])",
     // The subject would run two times.

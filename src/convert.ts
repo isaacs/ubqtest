@@ -1854,7 +1854,10 @@ export const convertSource = (
       !!fn &&
       FUNCTION.has(fn.type) &&
       block?.type === 'BlockStatement' &&
-      (block.body as unknown as Node[]).at(-1) === statement
+      // Each statement after it is also a call that puts a spy back.
+      (block.body as unknown as Node[])
+        .slice((block.body as unknown as Node[]).indexOf(statement!) + 1)
+        .every(next => /^\w+\.mockRestore\(\);?$/.test(text(next)))
     )
   }
   // A file with an import is an ES module, on each runtime, and a
@@ -3029,7 +3032,7 @@ export const convertSource = (
     const reference =
       node.type === 'Identifier' &&
       !(parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
-      !(parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand)
+      !(parent?.key === node && !parent.computed && !parent.shorthand)
     if (esm && reference && nameOf(node) === 'require' && !declares('require')) todo(path, TODO.require)
     if (node.type === 'TryStatement' && node.handler && hasAssertion(node.block as Node)) todo(path, TODO.caught)
     // `waitFor(() => expect(...))` of Testing Library.
@@ -4297,14 +4300,20 @@ export const convertSource = (
     }
     if (method === 'toHaveBeenNthCalledWith' && !not && !promise) {
       const n = args[0]
-      if (n?.type !== 'Literal' || typeof n.value !== 'number' || !Number.isInteger(n.value) || n.value < 1)
+      // A name or a member has a number at run time: `calls[n - 1]`.
+      const name = n?.type === 'Identifier' || (n?.type === 'MemberExpression' && plainPath(n))
+      if (
+        !n ||
+        (!name && (n.type !== 'Literal' || typeof n.value !== 'number' || !Number.isInteger(n.value) || n.value < 1))
+      )
         return fail()
       changes++
       used.add('assert')
+      const index = name ? `${text(n)} - 1` : (n.value as number) - 1
       replace(node.start, subject.start, `assert.${patternArgs(node, args.slice(1)) ?? 'deepEqual'}(`)
-      if (args.length === 1) replace(subject.end, node.end, `.calls[${n.value - 1}]?.args, [])`)
+      if (args.length === 1) replace(subject.end, node.end, `.calls[${index}]?.args, [])`)
       else {
-        replace(subject.end, args[1]!.start, `.calls[${n.value - 1}]?.args, [`)
+        replace(subject.end, args[1]!.start, `.calls[${index}]?.args, [`)
         replace(args.at(-1)!.end, node.end, '])')
       }
       return [subject, ...args.slice(1)]
@@ -5747,6 +5756,10 @@ export const convertSource = (
     for (const [name, binding] of names) {
       if (!used.has(name) || binding.keep || aliases.has(name)) continue
       const places = [...binding.places]
+      // The changes of the command removed each use of the name.
+      const mention = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`)
+      if (places.every(([at]) => edits.some(e => e.start <= at && e.end >= at + name.length && !mention.test(e.text))))
+        continue
       if (scopes.get(program)?.get(name)?.keep || places.some(([at]) => changed(at, name))) {
         todos.set(
           binding.at,
@@ -6025,7 +6038,9 @@ export const convertSource = (
         !(parent.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
         !(parent.key === node && !parent.computed && !parent.shorthand) &&
         !/^(Im|Ex)portSpecifier$/.test(parent.type) &&
-        parent.type !== 'LabeledStatement'
+        parent.type !== 'LabeledStatement' &&
+        // A parameter of a function type is no value.
+        !(parent.type.startsWith('TS') && (parent.parameters as Node[] | undefined)?.includes(node))
       ) {
         const scope = chain.findLast(s => scopes.get(s)!.has(name))
         const old = scope ? scope === after && oldStarts.has(top!.get(name)!.at) : watched.has(name)
