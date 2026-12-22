@@ -526,3 +526,83 @@ test('a file that imports some names of vitest and uses the others as globals', 
     ],
   )
 })
+
+test('a name from a row of each with the mark of an ID in it gets a different mark', () => {
+  assert.deepEqual(
+    convert([
+      "import { describe, expect, it } from 'vitest'",
+      "it.each(['> 2', '1'])('parses %s', v => {})",
+      "it.each([['a > b', 1]])('q %j', (a, b) => {})",
+      "describe.each([{ n: 'a > b' }])('$n', ({ n }) => {})",
+      "it.each(['>2', '1'])('parses %s', v => {})",
+    ]),
+    [
+      "import { describe, test } from 'ubqtest'",
+      "for (const v of ['> 2', '1']) test(`parses ${v}`.replaceAll(' > ', ' - '), () => {})",
+      "for (const [a, b] of [['a > b', 1]] as const) test(`q ${JSON.stringify(a)}`.replaceAll(' > ', ' - '), () => {})",
+      "for (const { n } of [{ n: 'a > b' }]) describe(`${n}`.replaceAll(' > ', ' - '), () => {})",
+      "for (const v of ['>2', '1']) test(`parses ${v}`, () => {})",
+    ],
+  )
+})
+
+test('a second test with the name of a test above it, in the same groups, gets a TODO', () => {
+  const DUPLICATE = [
+    '// TODO(ubq): A test above this one has the same name, in groups with the',
+    '// same names. ubq does not load a file with two tests of one name in a',
+    '// group. Give this test a different name, or delete it if it is a copy.',
+  ]
+  assert.deepEqual(
+    convert([
+      "import { describe, it, test } from 'vitest'",
+      "it('a', () => {})",
+      "it.skip('a', () => {})",
+      "describe('g', () => {",
+      "  it('a', () => {})",
+      "  it('b', () => {})",
+      '})',
+      "describe('g', () => {",
+      "  test('b', () => {})",
+      '})',
+      "describe('h', () => {",
+      "  test('b', () => {})",
+      '})',
+      "describe.each([1, 2])('n %s', n => {",
+      "  test('b', () => {})",
+      '})',
+      "for (const n of [1, 2]) describe(`${n}`, () => { it('a', () => {}) })",
+      "if (x) it('c', () => {})",
+      "else it('c', () => {})",
+      "const make = () => it('d', () => {})",
+      'make()',
+      "it('d', () => {})",
+    ]),
+    [
+      "import { describe, test } from 'ubqtest'",
+      "test('a', () => {})",
+      "// TODO(ubq): Give the reason: { skip: 'the reason' }.",
+      ...DUPLICATE,
+      "test('a', { skip: 'TODO(ubq): the reason' }, () => {})",
+      "describe('g', () => {",
+      "  test('a', () => {})",
+      "  test('b', () => {})",
+      '})',
+      "describe('g', () => {",
+      ...DUPLICATE.map(line => `  ${line}`),
+      "  test('b', () => {})",
+      '})',
+      "describe('h', () => {",
+      "  test('b', () => {})",
+      '})',
+      'for (const n of [1, 2]) describe(`n ${n}`, () => {',
+      "  test('b', () => {})",
+      '})',
+      "for (const n of [1, 2]) describe(`${n}`, () => { test('a', () => {}) })",
+      "if (x) test('c', () => {})",
+      "else test('c', () => {})",
+      "const make = () => test('d', () => {})",
+      'make()',
+      "test('d', () => {})",
+    ],
+  )
+})

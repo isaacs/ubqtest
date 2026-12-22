@@ -366,6 +366,8 @@ const TODO = {
     "ubq has no types of jest or vitest. A spy has the type Spy<F> of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of spies, give each key its type: { load: Spy<Service['load']> }. A function that returns the object gives the types with no annotation: const make = () => ({ load: spy(async () => user) }).",
   envFirst:
     'The imports of an ES module run before this line, also the imports below it. If a module reads this value while it loads, load that module after this line: const { name } = await import(path). If no module reads it while it loads, this line is correct.',
+  duplicate:
+    'A test above this one has the same name, in groups with the same names. ubq does not load a file with two tests of one name in a group. Give this test a different name, or delete it if it is a copy.',
   asyncGroup:
     'The function of describe must not be async in ubq. Await at the top level of the file, before describe().',
   separator:
@@ -1688,6 +1690,8 @@ export const convertSource = (
     })
     let template = pieces.join('')
     const joined = names.map(list => list.join(''))
+    // " > " is the mark between the names in the ID of a test.
+    const marked = joined.some(name => name.includes(' > '))
     if (new Set(joined).size < joined.length) {
       index = true
       template += ' (${i})'
@@ -1775,7 +1779,11 @@ export const convertSource = (
     if (bound.some(name => read.has(name)) || (index && mentions(fn, 'i'))) return false
     const wrap = (cast || (given!.type !== table.type && given!.type !== 'Identifier')) && index
     replace(node.start, given!.start, `for (const ${index ? `[i, ${binding}]` : binding} of ${wrap ? '(' : ''}`)
-    replace(given!.end, title.end, `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\``)
+    replace(
+      given!.end,
+      title.end,
+      `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\`${marked ? ".replaceAll(' > ', ' - ')" : ''}`,
+    )
     const span = paramSpan(fn)!
     replace(span[0], span[1], '()')
     return true
@@ -5509,6 +5517,45 @@ export const convertSource = (
   if (roles.size) planMocks()
 
   walk(program, [])
+
+  // --- Two tests with one name ---
+  {
+    const seen = new Set<string>()
+    /** `groups` has the names of the groups around the node, if the file shows each one. */
+    const visit = (node: Node, groups: string[] | undefined, path: Node[]): void => {
+      path = [...path, node]
+      // In a loop or a branch, the names of the run are not certain.
+      if (LOOP.test(node.type) || /^((If|Switch)Statement|(Conditional|Logical)Expression)$/.test(node.type))
+        groups = undefined
+      const args = node.type === 'CallExpression' ? (node.arguments as Node[]) : []
+      let base = node.type === 'CallExpression' ? (node.callee as Node) : undefined
+      let group = false
+      while (base?.type === 'MemberExpression' && !base.computed) {
+        group ||= nameOf(base.property as Node) === 'describe'
+        base = base.object as Node
+      }
+      const role = roleOf(base)
+      const name = args[0]?.type === 'Literal' && typeof args[0].value === 'string' ? args[0].value : undefined
+      const fn = args.find(arg => FUNCTION.has(arg.type))
+      const kind = role === 'describe' || (role === 'test' && group) ? 'describe' : role === 'test' ? 'test' : undefined
+      if (kind === 'test' && groups && name !== undefined) {
+        const id = [...groups, name].join(' > ')
+        if (seen.has(id)) todo(path, TODO.duplicate)
+        seen.add(id)
+      }
+      for (const child of children(node))
+        visit(
+          child,
+          !FUNCTION.has(child.type) && child.type !== 'FunctionDeclaration'
+            ? groups
+            : groups && kind === 'describe' && child === fn && name !== undefined
+              ? [...groups, name]
+              : undefined,
+          path,
+        )
+    }
+    if (framework !== 'tap') visit(program, [], [])
+  }
 
   // --- The test object as an argument ---
   /** The names of the functions whose parameter for the test object goes away. */
