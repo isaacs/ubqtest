@@ -492,7 +492,9 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 
   - **Which modules are new.** Only what a mock reaches: each
     mocked project module, and each project module that imports a
-    mock, directly or through other project modules. Each other
+    mock, directly or through other project modules. A linked
+    package of the workspace is project code: see `ubq guide
+    mock`. Each other
     module, also a module under test, is the one that the test
     file has: its state, its classes (`instanceof`), and its
     objects, such as a React context, are the same in the test and
@@ -720,7 +722,7 @@ whole guide.
 
 | Topic | Section | Read it for |
 | --- | --- | --- |
-| `ubq guide mock` | Mocks | a mock that fails the type check, a module that a package imports, a name that the runtime cannot find, "replaced no import" |
+| `ubq guide mock` | Mocks | a mock that fails the type check, a module that a package imports, a package of the workspace, a name that the runtime cannot find, "replaced no import" |
 | `ubq guide types` | Type checks | a `TYPE` block, a tsconfig with `references`, a monorepo |
 | `ubq guide stored` | Questions about stored runs | an earlier run, a flaky or slow test, coverage, SQL, a run that does not end |
 | `ubq guide ci` | CI | GitHub Actions: annotations, the cache, the summary, a review comment. JUnit XML. Shards |
@@ -793,10 +795,12 @@ ones.
   - The type check does not know the name. Declare the module in a
     `.d.ts` file, or put `// @ts-expect-error` above the loader.
 - **A dependency of a dependency.** A mock replaces a module in
-  the project modules of the new instance. It does not go into a
-  package of `node_modules`. If a package imports the module that
-  you want to replace, make an instance of the package with the
-  mock, and give that instance as the mock of the package:
+  the project modules of the new instance. A project module is a
+  code file whose real path has no `node_modules` folder. A mock
+  does not go into a package of `node_modules`. If a package
+  imports the module that you want to replace, make an instance of
+  the package with the mock, and give that instance as the mock of
+  the package:
 
   ```ts
   const reader = await mockImport(() => import('reader'), [[() => import('node:fs'), fs]])
@@ -805,6 +809,35 @@ ones.
 
   On Node, `'fs'` and `'node:fs'` are one module: one mock is
   enough. `'node:fs/promises'` is a different module.
+- **A package of the workspace.** A link in `node_modules` to a
+  package of the workspace (pnpm, npm, and yarn make such links)
+  has its real path outside `node_modules`. So the files of that
+  package are project modules: a mock goes into them, and a file
+  of the package that imports a mock is a new instance. A mock of
+  `@acme/core` thus also replaces the import of `@acme/core` in
+  the files of `@acme/utils`, with no second `mockImport`.
+
+  The cost: a test file with a static import of such a package
+  has a different instance of it than the code under test. State
+  of the package, such as a `WeakMap` or a list of handlers, is
+  not the same in the two. The symptom is a call in the test that
+  the code under test does not see:
+
+  ```ts
+  import { addHandler } from '@acme/utils' // imports @acme/core
+  const { run } = await mockImport(() => import('../src/run.ts'), [[() => import('@acme/core'), core]])
+  ```
+
+  Put the package in the list of modules under test, and use that
+  result:
+
+  ```ts
+  const [{ run }, { addHandler }] = await mockImport(
+    [() => import('../src/run.ts'), () => import('@acme/utils')],
+    [[() => import('@acme/core'), core]],
+  )
+  ```
+
 - A mock that no import of the new instance got is a failure of
   the test, when the test ends: "the mock of node:fs replaced no
   import". If the test has a different failure, that failure has

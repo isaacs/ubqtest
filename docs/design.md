@@ -386,18 +386,23 @@ knows.
 replaced. It uses the module hooks of the runtime
 (`module.registerHooks` on Node and Deno, `Bun.plugin` on Bun),
 with no change to the source and no hoisting. A mock is partial:
-each export that it does not name is the real one. Only the
+each export that it does not name is the real one. The mock of a
+name that the runtime cannot resolve or load is the full module.
+Only the
 mocked modules and the modules on a path of imports to a mock are
 new instances. A module under test that imports no mock is the
 one that the test file has. ubq finds those paths from the text
-of the imports, which is fast, and can find an import in a
-string: the cost is a new instance that was not
-necessary. For the few files of an instance, the parser gives the
-imports, so a string there stays as it is.
+of the imports, which is fast. An import statement that starts a
+line counts as it is. Each other text that looks like an import,
+such as `import('x')` in a type or a comment, counts only if the
+parser finds the import. For the few files of an instance, the
+parser gives the imports, so a string there stays as it is.
 
 Two limits are on purpose. A mock does not go into a package of
 `node_modules`: a test that needs that makes an instance of the
-package with the mock, and gives it as the mock of the package.
+package with the mock, and gives it as the mock of the package. A
+linked package of a workspace has its real path outside
+`node_modules`, so it is project code, and a mock goes into it.
 The hooks stay for the life of the test process: the process runs
 one test file, and an instance can import a module at any time.
 
