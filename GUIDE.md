@@ -708,6 +708,12 @@ calls. Review does not follow a function that the wrapper calls.
 At the base commit, the wrapper of a converted file can call the
 `test` of the old tool.
 
+A call of an assertion helper is one assertion: a function at
+the top level of the test file, or one that the file imports from
+a path, with a call of `assert` in its body. For a module that the
+file loads with `import()`, such as an argument of `mockImport`, a
+call of the name of the export counts.
+
 Review does not compare a test that it cannot find this way, such
 as a test of a wrapper that makes the name at run time, or that
 takes its arguments as `...rest`. For the changed test files, a

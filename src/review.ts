@@ -171,11 +171,19 @@ const parsed = (
   /**
    * The functions of a module that call `test` with a name and a
    * function from their own arguments, by name. Not the functions
-   * that they call.
+   * that they call. `helpers` are the names of its other functions
+   * that have an assertion: a call of one is an assertion.
    */
-  const wrappersOf = (root: Node): Map<string, Wrapped[]> => {
+  const wrappersOf = (root: Node): { found: Map<string, Wrapped[]>; helpers: Set<string> } => {
     const roleIn = rolesOf(root)
     const found = new Map<string, Wrapped[]>()
+    const helpers = new Set<string>()
+    const asserts = (n: Node): boolean => {
+      const callee = n.callee as Node
+      const kind =
+        n.type === 'CallExpression' && roleIn(callee.type === 'MemberExpression' ? (callee.object as Node) : callee)
+      return kind === 'assert' || kind === 'expect' || children(n).some(asserts)
+    }
     for (let node of children(root)) {
       if (node.type === 'ExportNamedDeclaration' && node.declaration) node = node.declaration as Node
       const pairs: [Node, Node | undefined][] =
@@ -219,27 +227,40 @@ const parsed = (
         }
         find(fn.body as Node)
         if (calls.length) found.set(id.name as string, calls)
+        else if (asserts(fn.body as Node)) helpers.add(id.name as string)
       }
     }
-    return found
+    return { found, helpers }
   }
-  // The wrappers of the file, and those that it imports from a path.
-  const wrappers = wrappersOf(tree)
-  for (const node of children(tree)) {
-    const from = (node.source as (Node & { value: string }) | undefined)?.value
-    if (node.type !== 'ImportDeclaration' || !from!.startsWith('.')) continue
-    const path = posix.join(posix.dirname(file), from!)
-    const ext = ['', '.ts', '.js'].find(e => load(path + e) !== undefined)
-    if (ext === undefined) continue
-    let found: Map<string, Wrapped[]>
-    try {
-      found = wrappersOf(parse(load(path + ext)!, path))
-    } catch {
-      continue
+  // The wrappers and the assertion helpers of the file, and those
+  // that it imports from a path. A helper of `import()` is known by
+  // the name of its export.
+  const { found: wrappers, helpers } = wrappersOf(tree)
+  const imports = (node: Node): void => {
+    const from = (node.source as (Node & { value?: unknown }) | undefined)?.value
+    if (node.type === 'ImportDeclaration' || node.type === 'ImportExpression') {
+      if (typeof from !== 'string' || !from.startsWith('.')) return
+      const path = posix.join(posix.dirname(file), from)
+      const ext = ['', '.ts', '.js'].find(e => load(path + e) !== undefined)
+      if (ext === undefined) return
+      let of: ReturnType<typeof wrappersOf>
+      try {
+        of = wrappersOf(parse(load(path + ext)!, path))
+      } catch {
+        return
+      }
+      if (node.type === 'ImportExpression') for (const name of of.helpers) helpers.add(name)
+      else
+        for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[]) {
+          const name = spec.imported?.name as string
+          if (of.found.has(name)) wrappers.set(spec.local.name, of.found.get(name)!)
+          if (of.helpers.has(name)) helpers.add(spec.local.name)
+        }
+      return
     }
-    for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[])
-      if (found.has(spec.imported?.name as string)) wrappers.set(spec.local.name, found.get(spec.imported!.name)!)
+    for (const child of children(node)) imports(child)
   }
+  imports(tree)
   const skipOf = (options: Node | undefined): string | undefined => {
     if (options?.type !== 'ObjectExpression') return undefined
     for (const p of options.properties as (Node & { key: Node; value: Node })[]) {
@@ -270,7 +291,11 @@ const parsed = (
       const callee = node.callee as Node
       const target = callee.type === 'MemberExpression' ? (callee.object as Node) : callee
       // An assertion inside this one is a part of it.
-      if (role(target) === 'assert' || expects(node)) {
+      if (
+        role(target) === 'assert' ||
+        (callee.type === 'Identifier' && helpers.has(callee.name as string)) ||
+        expects(node)
+      ) {
         found.push(node)
         return found
       }

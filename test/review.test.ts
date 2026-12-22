@@ -450,6 +450,49 @@ test('keys and more', () => {
   ])
 })
 
+test('ubq review: a call of a function with an assertion is an assertion', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/h.ts'),
+    `import { assert } from 'ubqtest'
+export const same = (a: unknown, b: unknown) => assert.equal(a, b)
+export function late(a: unknown) {
+  if (a) assert(a)
+}
+export const none = (a: unknown) => a
+`,
+  )
+  const FILE = `import { assert, test } from 'ubqtest'
+import { none, same as alike } from './h.ts'
+const name = './h.ts'
+const { late } = await import('./h.ts')
+await import(name)
+const local = (a: number) => assert(a > 0)
+test('helpers', () => {
+  alike(1, 1)
+  late(2)
+  local(3)
+  none(4)
+})
+`
+  writeFileSync(p.file('test/helpers.test.ts'), FILE)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'helpers')
+  writeFileSync(
+    p.file('test/helpers.test.ts'),
+    FILE.replace('  late(2)\n', '').replace('local(3)', 'local(4)').replace('  none(4)\n', ''),
+  )
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'fewer assertions: test/helpers.test.ts > helpers (test/helpers.test.ts:7), 3 before, 2 now',
+    '  - late(2)',
+    '  - local(3)',
+    '  + local(4)',
+    'review: 1 change to review, since the last commit',
+    '',
+  ])
+})
+
 test('ubq review: an assertion that moved into passes() is weaker', () => {
   const p = setup()
   writeFileSync(
