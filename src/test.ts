@@ -432,9 +432,15 @@ const start = (): void => {
       // With stderr closed after the last exit listener, the line
       // goes nowhere. On Windows, Node still writes it, so the
       // listener ends the process there. The exit code of such an
-      // end is 1 on Windows.
+      // end is 1 on Windows. With no listener of the signal, Node
+      // runs the steps of an exit before it ends the process, and
+      // one of them writes the line.
       // ubq: not measured: the process ends here, before it writes coverage
-      process.on('exit', () => (process.platform === 'win32' ? process.kill(process.pid) : closeSync(2)))
+      process.on('exit', () => {
+        if (process.platform !== 'win32') return closeSync(2)
+        process.on('SIGTERM', () => {})
+        process.kill(process.pid)
+      })
       process.exit()
     }
   }
@@ -964,6 +970,9 @@ const stray = (error: unknown): void => {
   start()
   failedOutside = true
   emit({ type: 'file-error', file: file!, failure: errorFailure(error) })
+  // A file that throws while it loads starts no test, and a timer
+  // or a server that it opened before can keep the process alive.
+  if (!workerd()) idle ??= setTimeout(leaked, IDLE_MS).unref()
 }
 process.on('uncaughtException', stray)
 process.on('unhandledRejection', stray)

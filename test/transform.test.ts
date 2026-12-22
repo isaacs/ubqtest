@@ -319,13 +319,17 @@ export class Log {
 }
 `,
     )
+    p.write('src/data.json', '{ "n": 1 }\n')
     p.write(
       'spec/log.spec.ts',
       `import { assert, mockImport, test } from 'ubqtest'
 import { Level, Log } from '../src/log.ts'
 import type { Level as OnlyType } from '../src/log.ts'
+import data from '../src/data.json' with { type: 'json' }
 
 test('the code runs', async () => {
+  // The import attribute stays in the JavaScript.
+  assert.deepEqual(data, { n: 1 })
   const level: OnlyType = Level.Info
   const log = new Log(level)
   assert.equal(log.write('a'), 'info: a')

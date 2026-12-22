@@ -187,6 +187,25 @@ test('a failed test shows its console output, and a passed test shows the output
   ])
 })
 
+test('a file that throws while it loads, with a timer open, ends', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  writeFileSync(
+    join(p.dir, 'load.ts'),
+    `import { assert, test } from 'ubqtest'
+setInterval(() => {}, 60_000)
+throw new Error('load failed')
+test('never registered', () => assert(true))
+`,
+  )
+  const r = ubqIn(p.dir)(['load.ts'])
+  assert.equal(r.code, 1)
+  assert.match(
+    r.out.join('\n'),
+    /ERROR load\.ts\n  Error: load failed\n(.*\n)*ERROR load\.ts\n  the tests ended, but the process did not exit\./,
+  )
+})
+
 test('a plain program keeps its console', () => {
   const r = spawnSync('node', ['output.ts'], { cwd, encoding: 'utf8' })
   assert.deepEqual(r.stdout.split('\n').slice(0, 3), [
@@ -499,10 +518,13 @@ test('a test that emits beforeExit or a signal goes on, and a last test that nev
     `import { assert, test } from 'ubqtest'
 test('emits beforeExit', async () => {
   let n = 0
-  process.once('beforeExit', () => n++)
+  const listener = () => n++
+  process.on('beforeExit', listener)
   process.emit('beforeExit', 0)
+  process.emit('beforeExit', 0)
+  process.off('beforeExit', listener)
   await new Promise(done => setTimeout(done, 1))
-  assert.equal(n, 1)
+  assert.equal(n, 2)
 })
 test('emits a signal', () => {
   let n = 0
@@ -525,6 +547,8 @@ test('never settles', async () => {
     ['deno', ['run', '-A']],
   ] as const) {
     if (spawnSync(runtime, ['--version']).status !== 0) continue
+    // Deno on Windows does not call a listener of an emitted signal.
+    if (runtime === 'deno' && process.platform === 'win32') continue
     const r = spawnSync(runtime, [...args, cli, 'exit.test.ts'], { cwd: p.dir, encoding: 'utf8' })
     assert.match(
       r.stdout,

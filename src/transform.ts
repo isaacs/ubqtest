@@ -206,6 +206,8 @@ export const transformer = (
               : { syntax: 'typescript', tsx: path.endsWith('.tsx'), decorators: true },
             target: 'es2022',
             keepClassNames: true,
+            // Node needs the attribute of a JSON import.
+            experimental: { keepImportAttributes: true },
             transform: {
               legacyDecorator: o.legacy,
               decoratorMetadata: o.metadata,
