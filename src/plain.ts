@@ -5,7 +5,15 @@ import { writeSync } from 'node:fs'
 import { CHANNEL } from './emit.ts'
 import { headCommit } from './git.ts'
 import { hangReruns } from './hang.ts'
-import { EVENT_VERSION, type FileEvent, type RunStart, type Sink, type TestId, type TypeCheckError } from './events.ts'
+import {
+  DID_NOT_EXIT,
+  EVENT_VERSION,
+  type FileEvent,
+  type RunStart,
+  type Sink,
+  type TestId,
+  type TypeCheckError,
+} from './events.ts'
 import { textSink } from './sink-text.ts'
 import { uncoveredRanges } from './query.ts'
 import { openStore, type Store } from './store.ts'
@@ -76,6 +84,8 @@ export const startPlain = (): void => {
   let errors = 0
   /** Tests that timed out with something open. */
   const hung: TestId[] = []
+  /** Files whose process did not exit. */
+  const open: string[] = []
   let noTests = false
   let begun = false
   let store: Store | undefined
@@ -136,13 +146,14 @@ export const startPlain = (): void => {
     else if (event.type === 'file-error') {
       if (event.failure.kind === 'no-tests') noTests = true
       else errors++
+      if (event.failure.message.startsWith(DID_NOT_EXIT)) open.push(event.file)
     } else if (event.type === 'file-end') {
       const count = (s: string): number => [...status.values()].filter(v => v === s).length
       const fail = count('fail')
       const code = fail || errors ? 1 : noTests || status.size === 0 ? 2 : 0
       process.exitCode = code
       send({ type: 'exit', file: event.file, code, signal: null })
-      for (const hang of hangReruns(hung)) send(hang)
+      for (const hang of hangReruns(hung, open)) send(hang)
       end = types => {
         end = undefined
         const all = types

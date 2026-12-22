@@ -24,6 +24,7 @@ import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
 import { coveredFiles, uncoveredRanges } from './query.ts'
 import {
+  DID_NOT_EXIT,
   EVENT_VERSION,
   type Failure,
   type FileEvent,
@@ -1412,6 +1413,8 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   let flaky = 0
   /** Tests that timed out with something open. */
   const hung: string[] = []
+  /** Files whose process did not exit. */
+  const open: string[] = []
   /** The test files of the run, and the files that their tests ran. */
   const used = new Set(files.map(f => f.file))
   const send = (event: UbqEvent): void => {
@@ -1424,6 +1427,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     else if (event.type === 'file-error') {
       errors++
       errorFiles.add(event.file)
+      if (event.failure.message.startsWith(DID_NOT_EXIT)) open.push(event.file)
     } else if (event.type === 'file-end') unselected += event.unselected
     else if (event.type === 'coverage') for (const { file } of event.files) used.add(file)
     if (store && start.run !== undefined) event = withSince(store.db, start.run, event)
@@ -1484,7 +1488,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   } else {
     await runAll(send)
     // A hang rerun waits for the time limit of each test again.
-    if (!limit.signal.aborted) for (const hang of hangReruns(hung)) send(hang)
+    if (!limit.signal.aborted) for (const hang of hangReruns(hung, open)) send(hang)
   }
   clearTimeout(deadline)
   const allTypes = (await checking?.errors) ?? []

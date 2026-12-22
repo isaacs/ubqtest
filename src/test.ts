@@ -10,7 +10,7 @@ import { COLUMN, COUNTER_NAME } from './counters.ts'
 import { type Collector, mergeRanges } from './coverage.ts'
 import { emit } from './emit.ts'
 import { type CleanupFn, fileCleanups, fileState } from './fixtures.ts'
-import { EVENT_VERSION, type Failure, type Location, type UbqEvent } from './events.ts'
+import { DID_NOT_EXIT, EVENT_VERSION, type Failure, type Location, type UbqEvent } from './events.ts'
 import { trackOpened } from './hang.ts'
 import { type Hint, hint } from './hint.ts'
 import { LOADED, STUCK } from './probe.ts'
@@ -513,7 +513,9 @@ const LIMIT = +(process.env.UBQ_LIMIT ?? Infinity)
 const TIMEOUT = Symbol('timeout')
 
 /** In a hang rerun: gives the places that opened what is still open. */
-const opened = process.env.UBQ_HANG ? trackOpened(process.env.UBQ_HANG) : undefined
+const opened = process.env.UBQ_HANG ? trackOpened(process.env.UBQ_HANG, process.env.UBQ_IDS === '[]') : undefined
+/** True in the hang rerun of a file whose process did not exit. */
+const wholeFile = !!opened && process.env.UBQ_IDS === '[]'
 
 /** Counts of what keeps the process alive now, by type. */
 const openNow = (): Map<string, number> => {
@@ -752,7 +754,7 @@ const runOne = async (entry: Entry): Promise<void> => {
   } catch (error) {
     if (error === TIMEOUT) {
       const pending = stillOpen(openBefore)
-      opened?.(pending)
+      if (!wholeFile) opened?.(pending)
       state.failure ??= {
         kind: 'timeout',
         message: `the test did not end in ${entry.timeout} ms`,
@@ -934,14 +936,14 @@ const leaked = (): void => {
     idle = setTimeout(leaked, IDLE_MS).unref()
     return
   }
+  if (wholeFile) opened!(pending)
   finished = true
   emit({
     type: 'file-error',
     file: file!,
     failure: {
       kind: 'error',
-      message:
-        'the tests ended, but the process did not exit. Something that a test or the file opened is still open. Close it in the test that opened it.',
+      message: `${DID_NOT_EXIT} Something that a test or the file opened is still open. Close it in the test that opened it.`,
       ...(pending.length && { pending }),
     },
   })

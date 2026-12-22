@@ -348,9 +348,12 @@ Async tracking gives the line that opened a timer or a socket,
 but it makes code with many promises about 5 times slower. So it
 is off in a normal run. After a run, ubq runs a test that timed
 out with something open one more time, alone, with tracking on,
-and prints a `HANG` block with the lines. It does this for 3
-tests of a run at most. The `hangRerun` key turns it off. Bun has
-no async tracking, so it has no such rerun.
+and prints a `HANG` block with the lines. A file whose process
+did not exit after its tests runs one more time in the same way,
+with all of its tests, and each line has the name of its test. A
+timer with `unref()` is not in the block. ubq does this for 3
+tests or files of a run at most. The `hangRerun` key turns it
+off. Bun has no async tracking, so it has no such rerun.
 
 ### Output
 

@@ -258,6 +258,55 @@ test('hangs: a promise that never settles, a timeout, a process that stays alive
   )
 })
 
+test('a process that stays alive: the rerun of the file names each place and its test', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // The timer of the file is in the counts of the start of the
+  // file, and a timer with unref() does not keep the process alive.
+  writeFileSync(
+    join(p.dir, 'open.ts'),
+    `import { connect, createServer } from 'node:net'
+import { assert, test } from 'ubqtest'
+const atLoad = setInterval(() => {}, 60_000)
+test('opens a timer', () => {
+  setTimeout(() => {}, 120_000).unref()
+  assert(atLoad)
+})
+test('opens a server and a socket', async () => {
+  const server = createServer().listen(0)
+  await new Promise(done => server.on('listening', done))
+  const socket = connect((server.address() as { port: number }).port)
+  await new Promise(done => socket.on('connect', done))
+  assert(true)
+})
+`,
+  )
+  const own = ubqIn(p.dir)
+  const r = own(['open.ts'])
+  const places = [
+    '  Timeout opened at open.ts:3:16',
+    '  TCPServerWrap opened at open.ts:9:33, in test: open.ts > opens a server and a socket',
+    '  TCPSocketWrap opened at open.ts:11:18, in test: open.ts > opens a server and a socket',
+  ] as const
+  assert.deepEqual(r.out, [
+    'ERROR open.ts',
+    '  the tests ended, but the process did not exit. Something that a test or the file opened is still open. Close it in the test that opened it.',
+    '  still open: TCPServerWrap, TCPSocketWrap x2',
+    '',
+    'HANG open.ts',
+    places[0],
+    '  > const atLoad = setInterval(() => {}, 60_000)',
+    places[1],
+    '  > const server = createServer().listen(0)',
+    places[2],
+    '  > const socket = connect((server.address() as { port: number }).port)',
+    '',
+    'fail: 1 error, 0 failed, 2 passed',
+  ])
+  // The store has the places too.
+  assert.deepEqual(own(['failures']).out.slice(3, 6), [...places])
+})
+
 test('the hangRerun switch turns the rerun off', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))

@@ -1497,8 +1497,9 @@ Things to check by hand:
 - **Something still open at the end of a file.** Playwright Test
   ends its workers with a connection or a timer still open. ubq
   reports a file error: "the tests ended, but the process did not
-  exit", with the kind of thing that is open. Close it in the
-  test or the helper that opened it, with `cleanup()`.
+  exit", with the kind of thing that is open, and a `HANG` block
+  that names the line that opened it and the test. Close it in
+  the test or the helper that opened it, with `cleanup()`.
 - **Tests run one at a time in a file**, and each test has a new
   context. Test files run at the same time, as the workers of
   Playwright do, but for `"parallel": false`.
@@ -1678,6 +1679,7 @@ Find the kind of the failure before you change a line.
 | after the test ended: ... | The test starts work and does not wait for it. | `await` the work. This was a defect in the old test. |
 | the test changed the environment variable ... | The test sets `process.env` and does not put it back. | `env({ NAME: 'value' })`. |
 | the test did not end in 5000 ms, with `still open: ...` | The test leaves a server, a timer, or a process open. | Close it with `cleanup`. The `HANG` block names the line that opened it. |
+| the tests ended, but the process did not exit | A test or the code under test leaves a timer, a server, or a socket open. The old tool stopped its workers. | The `HANG` block names the line that opened it, and the test. Close it with `cleanup`, or use `fakeClock()` for a timer of the code under test. |
 | an assertion fails in a helper that catches it, such as a search for the item that fits | ubq records a failed assertion before the throw, so a `try`, a `.catch`, or `assert.throws` around it does not hide the failure. In the old tool, a caught assertion was only an error. The command writes a TODO at a `try` around an assertion of the old tool. | Try the assertions with `passes(fn)`: `items.find(item => passes(() => check(item)))`. For one value, `isMatch` or `isDeepEqual` is enough. Then assert on the result. |
 | `duplicate test name` | Two tests of one group have one name. | Make the names different. |
 | test name must be a string that is not empty | tap permits an empty name. | Give each test a name. A name from data can be empty, or two can be the same: use `JSON.stringify(value)`, and add ` #2` to a repeat. |

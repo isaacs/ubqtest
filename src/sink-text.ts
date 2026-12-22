@@ -130,7 +130,8 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
     }
     if (failure.diff) lines.push(indent(failure.diff))
     if (failure.pending) lines.push(`  still open: ${failure.pending.join(', ')}`)
-    for (const o of failure.opened ?? []) lines.push(`  ${o.type} opened at ${loc(o.at)}`)
+    for (const o of failure.opened ?? [])
+      lines.push(`  ${o.type} opened at ${loc(o.at)}${o.test ? `, in test: ${o.test}` : ''}`)
     const text = id === undefined ? undefined : output.get(id)?.trimEnd()
     if (text) {
       // In CI, stdout is all that a reader has, so nothing is cut.
@@ -228,7 +229,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
       case 'hang': {
         const lines = [`HANG ${event.id}`]
         for (const o of event.opened) {
-          lines.push(`  ${o.type} opened at ${loc(o.at)}`)
+          lines.push(`  ${o.type} opened at ${loc(o.at)}${o.test ? `, in test: ${o.test}` : ''}`)
           const source = sourceLine(o.at)
           // ubq: not measured: no hang of the tests has a long line
           if (source) lines.push(`  > ${source.length > 100 ? source.slice(0, 100) + '…' : source}`)

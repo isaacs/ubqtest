@@ -4,6 +4,9 @@
 /** Changes when an event loses a field or a field changes meaning. */
 export const EVENT_VERSION = 1
 
+/** The start of the error of a file whose process stays alive after its tests. */
+export const DID_NOT_EXIT = 'the tests ended, but the process did not exit.'
+
 /** `test/parse.ts > parse > circle` */
 export type TestId = string
 
@@ -89,6 +92,8 @@ export interface Opened {
   /** `TCPServerWrap`, `Timeout` */
   type: string
   at: Location
+  /** In the rerun of a file: the test that opened it. Absent for the code of the file. */
+  test?: TestId
 }
 
 /** First event of a run. The runner role writes it. */
@@ -265,6 +270,7 @@ export interface TypeCheckError {
  */
 export interface Hang {
   type: 'hang'
+  /** The test that timed out, or the file whose process did not exit. */
   id: TestId
   opened: Opened[]
 }

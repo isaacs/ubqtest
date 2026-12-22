@@ -206,6 +206,14 @@ with the `ubq show` command.
   lists what the test left open. Then, on Node and Deno, ubq runs
   that test one more time, and a `HANG` block names the line that opened each thing:
   `Timeout opened at test/a.test.ts:18:32`.
+- A test file whose process stays alive after its tests is an
+  error: "the tests ended, but the process did not exit". A timer,
+  a server, or a socket is still open. On Node and Deno, ubq runs
+  the file one more time, and a `HANG` block names the line that
+  opened each thing, and the test that ran the line:
+  `Timeout opened at src/poll.ts:94:5, in test: test/a.test.ts > polls`.
+  The line can be in a package: then close what the package opened,
+  or use `fakeClock()` so that its timers do not start.
 - Two tests with the same name in one group are an error. The
   other tests run, and the run shows each duplicate.
 - The name of a test or of a group must not have ` > ` in it: the
@@ -1579,7 +1587,7 @@ Most projects need none. The keys of the `ubq` key of
 | `helpers` | Glob patterns for test helpers: see below. |
 | `build` | Glob patterns for build output and build tools: see below. |
 | `timeout` | The time limit of a test, in milliseconds. |
-| `hangRerun` | `false` turns off the rerun of a test that timed out. |
+| `hangRerun` | `false` turns off the rerun of a test that timed out, and of a file whose process did not exit. |
 | `bunInspectorCoverage` | `true` records coverage for a plain `bun <test file>`, with places that can be wrong. If the Bun version gives no places, the run says so on stderr. `ubq <test file>` on Bun does not need it. |
 | `dom` | The DOM of jsdom or of happy-dom: `ubq guide dom`. |
 | `browser` | `ubq guide browser`. |

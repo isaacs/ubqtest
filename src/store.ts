@@ -3,7 +3,7 @@ import { clearTimeout, setTimeout } from './real.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
-import type { Failure, RunStart, Sink, TestId, UbqEvent } from './events.ts'
+import { DID_NOT_EXIT, type Failure, type RunStart, type Sink, type TestId, type UbqEvent } from './events.ts'
 import { projectRoot, stateDir } from './project.ts'
 import { checkConfig, config, entryConfig, runName } from './config.ts'
 
@@ -365,6 +365,8 @@ export const openStore = (): Store => {
       const failTest = db.prepare("update test set status = 'fail', failure = ? where run = ? and id = ?")
       const getFailure = db.prepare('select failure from test where run = ? and id = ?')
       const addError = db.prepare('insert into file_error (run, file, failure) values (?, ?, ?)')
+      const errorsOf = db.prepare('select rowid, failure from file_error where run = ? and file = ?')
+      const setError = db.prepare('update file_error set failure = ? where rowid = ?')
       // The rows of the last state of a file are for the entry of
       // the `runs` key of this run.
       const entry = runName()
@@ -537,6 +539,10 @@ export const openStore = (): Store => {
             const row = getFailure.get(run, event.id) as { failure: string | null } | undefined
             if (row?.failure)
               failTest.run(JSON.stringify({ ...JSON.parse(row.failure), opened: event.opened }), run, event.id)
+            // The hang of a file: the error of its process has the places.
+            for (const { rowid, failure } of errorsOf.all(run, event.id) as { rowid: number; failure: string }[])
+              if ((JSON.parse(failure) as Failure).message.startsWith(DID_NOT_EXIT))
+                setError.run(JSON.stringify({ ...JSON.parse(failure), opened: event.opened }), rowid)
             break
           }
           case 'file-error':
