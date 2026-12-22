@@ -429,3 +429,24 @@ test('waitFor with an assertion in its function gets a TODO', () => {
     polled,
   )
 })
+
+test('forms with no type error: not.toBeUndefined, and the length of a match', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, it } from 'vitest'",
+      "it('a', () => {",
+      '  expect(a.b).not.toBeUndefined()',
+      '  expect(text.match(/a/g)).toHaveLength(1)',
+      '  expect(list()).toHaveLength(1)',
+      '})',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "test('a', () => {",
+      '  assert(a.b !== undefined)',
+      '  assert.equal(text.match(/a/g)?.length, 1)',
+      '  assert.equal(list().length, 1)',
+      '})',
+    ],
+  )
+})

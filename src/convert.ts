@@ -232,7 +232,9 @@ const NOT_MATCHERS: Record<string, Rule> = {
   toStrictEqual: 'assert(!isDeepEqual($0, $1))',
   toContain: 'assert.notContains($0, $1)',
   toBeNull: 'assert.notEqual($0, null)',
-  toBeUndefined: 'assert.notEqual($0, undefined)',
+  // Not `assert.notEqual(a, undefined)`: it is a type error for a
+  // value whose type does not have undefined.
+  toBeUndefined: 'assert(<$0> !== undefined)',
   toBeDefined: 'assert.equal($0, undefined)',
   toBeTruthy: 'assert(!<$0>)',
   toBeFalsy: 'assert($0)',
@@ -4379,7 +4381,10 @@ export const convertSource = (
       !promise &&
       (subject.type === 'ChainExpression' ||
         (method === 'toHaveLength' &&
-          (subject.type === 'MemberExpression' || (subject.type === 'Identifier' && optionalName()))))
+          (subject.type === 'MemberExpression' ||
+            (subject.type === 'Identifier' && optionalName()) ||
+            // `text.match(re)` can give null.
+            (subject.type === 'CallExpression' && nameOf((subject.callee as Node).property as Node) === 'match'))))
     )
       rule = rule.replace('<$0>.', '<$0>?.')
     // vitest reads the size of a Set and of a Map.
