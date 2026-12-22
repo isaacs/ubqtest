@@ -11,10 +11,18 @@ const { parse, children }: typeof import('../src/instrument.ts') = process.versi
   : createRequire(import.meta.url)('../src/instrument.ts')
 
 /** The lines of the converted code. */
-const convert = (source: string[], file = 'a.test.ts'): string[] | undefined =>
-  fullTodos(convertSource(source.join('\n') + '\n', file, parse, children))
+const convert = (
+  source: string[],
+  file = 'a.test.ts',
+  reaches?: (specifier: string, mocks: string[]) => boolean,
+): string[] | undefined =>
+  fullTodos(
+    convertSource(source.join('\n') + '\n', file, parse, children, [], new Set(), undefined, new Set(), {}, reaches),
+  )
     ?.code.trimEnd()
     .split('\n')
+/** The lines with no comment. */
+const code = (lines: string[] | undefined): string[] => (lines ?? []).filter(line => !/^\s*\/\//.test(line))
 
 test('arrayContaining of values in a spy check: each element has one form', () => {
   assert.deepEqual(
@@ -90,5 +98,102 @@ test('toEqual with a matcher: a value that can be a function is in any.deepEqual
       '  assert.matchOnly(list, [any.function, any.deepEqual(handler)])',
       '})',
     ],
+  )
+})
+
+test('a statement that reads a mock object before its line: the mocks stay, with a TODO', () => {
+  // The namespace of a spy, and the namespace of a vi.mock call.
+  for (const [module, key] of [
+    ['../src/dep', 'run'],
+    ['../src/dep2', 'two'],
+  ])
+    assert.deepEqual(
+      code(
+        convert([
+          "import { expect, it, vi } from 'vitest'",
+          `import * as dep from '${module}'`,
+          "import { go } from '../src/sub'",
+          `const runSpy = vi.spyOn(dep, '${key}').mockImplementation(() => 'fake')`,
+          "vi.mock('../src/dep2', () => ({ two: () => '2' }))",
+          "it('a', () => {",
+          '  expect(go()).toBe(1)',
+          '})',
+        ]),
+      ),
+      [
+        "import { assert, test } from 'ubqtest'",
+        "import { vi } from 'vitest'",
+        `import * as dep from '${module}'`,
+        "import { go } from '../src/sub'",
+        `const runSpy = vi.spyOn(dep, '${key}').mockImplementation(() => 'fake')`,
+        "vi.mock('../src/dep2', () => ({ two: () => '2' }))",
+        "test('a', () => {",
+        '  assert.equal(go(), 1)',
+        '})',
+      ],
+    )
+  // A function reads the object after the line.
+  assert.deepEqual(
+    convert([
+      "import { expect, it, vi } from 'vitest'",
+      "import * as dep from '../src/dep'",
+      "import { go } from '../src/sub'",
+      "const setup = () => vi.spyOn(dep, 'run')",
+      "vi.mock('../src/dep2', () => ({ two: () => '2' }))",
+      "it('a', () => {",
+      '  setup()',
+      '  expect(go()).toBe(1)',
+      '})',
+    ]),
+    [
+      "import { assert, mockImport, spy, spyOn, test } from 'ubqtest'",
+      "import * as depReal from '../src/dep'",
+      "const setup = () => spyOn(dep, 'run')",
+      "const dep2Mock = { two: () => '2' }",
+      '',
+      'const dep = { run: spy(depReal.run) }',
+      "const { go } = await mockImport(() => import('../src/sub'), [[() => import('../src/dep'), dep], [() => import('../src/dep2'), dep2Mock]])",
+      "test('a', () => {",
+      '  setup()',
+      '  assert.equal(go(), 1)',
+      '})',
+    ],
+  )
+})
+
+test('a mock object that reads an import: the import stays, if its module imports no other mock', () => {
+  const source = [
+    "import { expect, it, vi } from 'vitest'",
+    "import { count, mockDep } from './mocks'",
+    "import { run } from './src'",
+    "vi.mock('./dep', () => ({ dep: mockDep }))",
+    "vi.mock('./other', () => ({ other: () => 1 }))",
+    "it('a', () => {",
+    '  expect(run()).toBe(count())',
+    '})',
+  ]
+  assert.deepEqual(
+    convert(source, 'a.test.ts', (specifier, mocks) => specifier !== './mocks' || mocks.includes('./dep')),
+    [
+      "import { assert, mockImport, test } from 'ubqtest'",
+      "import { count, mockDep } from './mocks'",
+      'const depMock = { dep: mockDep }',
+      'const otherMock = { other: () => 1 }',
+      '',
+      "const { run } = await mockImport(() => import('./src'), [[() => import('./dep'), depMock], [() => import('./other'), otherMock]])",
+      "test('a', () => {",
+      '  assert.equal(run(), count())',
+      '})',
+    ],
+  )
+  // The module of the import can import the other mock.
+  assert(convert(source)!.includes("vi.mock('./dep', () => ({ dep: mockDep }))"))
+  // Each module under test gives a value to a mock object.
+  assert(
+    convert(
+      source.filter(line => !line.includes('./src')),
+      'a.test.ts',
+      () => false,
+    )!.includes("vi.mock('./dep', () => ({ dep: mockDep }))"),
   )
 })

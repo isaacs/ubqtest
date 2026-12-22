@@ -5076,7 +5076,23 @@ export const convertSource = (
     // mockImport makes a new instance only of a module that imports
     // a mock: each other module stays a plain import.
     const reached = loaded.filter(n => reaches?.(moduleOf(n), [...modules] as string[]) ?? true)
-    const subjects = reached.length ? reached : loaded
+    /** True if the code reads the name when it runs: not in a function. */
+    const runs = (n: Node, name: string): boolean =>
+      nameOf(n) === name ||
+      (!FUNCTION.has(n.type) && n.type !== 'FunctionDeclaration' && children(n).some(child => runs(child, name)))
+    // A mock object that reads a name of a module when it is made:
+    // the module loads before the mocks. It stays a plain import
+    // if it imports no other mock.
+    const feeds = new Set<Node>()
+    const candidates = reached.length ? reached : loaded
+    for (const n of candidates) {
+      const fed = factories.filter(f => specifiers(n).some(one => runs(f.object, local(one)))).map(f => f.module)
+      if (!fed.length) continue
+      const others = ([...modules] as string[]).filter(module => !fed.includes(module))
+      if (others.length && (reaches?.(moduleOf(n), others) ?? true)) return
+      feeds.add(n)
+    }
+    const subjects = candidates.filter(n => !feeds.has(n))
     if (
       !modules.size ||
       !(subjects.length || dynamic.size) ||
@@ -5140,6 +5156,21 @@ export const convertSource = (
       )
       if (between.some(n => late.some(name => new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`).test(text(n))))) return
     }
+    // A statement that reads a mock object when it runs, before the
+    // line that makes the object.
+    const made: [string, number][] = [
+      ...spied.map(([name]): [string, number] => [name, ready]),
+      ...factories.filter(f => namespaces.get(f.name) === f.module).map((f): [string, number] => [f.name, f.statement.start]),
+    ]
+    if (
+      (program.body as Node[]).some(
+        n =>
+          n.type !== 'ImportDeclaration' &&
+          !factories.some(f => f.statement === n) &&
+          made.some(([name, at]) => n.start < at && runs(n, name)),
+      )
+    )
+      return
 
     // --- The edits ---
     const lines: string[] = []
