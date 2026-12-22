@@ -497,3 +497,32 @@ test('getMockImplementation, an async describe, and a spy on the namespace of im
     ],
   )
 })
+
+test('a file that imports some names of vitest and uses the others as globals', () => {
+  assert.deepEqual(
+    convert([
+      "import { afterEach, vi } from 'vitest'",
+      "import { it } from './cases'",
+      "describe('g', () => {",
+      '  afterEach(() => {})',
+      "  test('a', () => {",
+      '    const s = vi.fn()',
+      '    expect(s).toHaveBeenCalledTimes(0)',
+      '    it(1)',
+      '  })',
+      '})',
+    ]),
+    [
+      "import { afterEach, assert, describe, spy, test } from 'ubqtest'",
+      "import { it } from './cases'",
+      "describe('g', () => {",
+      '  afterEach(() => {})',
+      "  test('a', () => {",
+      '    const s = spy()',
+      '    assert.wasCalledTimes(s, 0)',
+      '    it(1)',
+      '  })',
+      '})',
+    ],
+  )
+})

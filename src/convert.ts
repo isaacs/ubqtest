@@ -1024,6 +1024,31 @@ export const convertSource = (
       }
     })
 
+  // A file that imports some names of jest, vitest, or bun:test
+  // can use the other names as globals.
+  if (framework && framework !== 'mocha' && GLOBAL_TOOLS.has(framework)) {
+    /** True if a function of the file has a parameter with the name. */
+    const parameter = (node: Node, name: string): boolean =>
+      ((FUNCTION.has(node.type) || node.type === 'FunctionDeclaration') &&
+        (node.params as Node[]).some(p => p.type === 'Identifier' && p.name === name)) ||
+      children(node).some(child => parameter(child, name))
+    const free = (name: string): boolean =>
+      !roles.has(name) &&
+      !imported.has(name) &&
+      !namespaces.has(name) &&
+      new RegExp(`(?<![\\w$.])${name}\\s*[.(]`).test(source) &&
+      !new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`).test(source) &&
+      !parameter(program, name)
+    const globalRoles: [string, Role][] = [
+      ['test', 'test'],
+      ['it', 'test'],
+      ['describe', 'describe'],
+      ['expect', 'expect'],
+      [framework === 'jest' ? 'jest' : 'vi', 'vi'],
+      ...['beforeEach', 'afterEach', 'beforeAll', 'afterAll'].map((hook): [string, Role] => [hook, 'hook']),
+    ]
+    for (const [name, role] of globalRoles) if (free(name)) roles.set(name, role)
+  }
   if (!framework) {
     // jest and mocha give their functions as globals. mocha has no
     // assertions of its own: a file can use node:assert with it.
