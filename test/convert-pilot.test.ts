@@ -450,3 +450,50 @@ test('forms with no type error: not.toBeUndefined, and the length of a match', (
     ],
   )
 })
+
+test('getMockImplementation, an async describe, and a spy on the namespace of import()', () => {
+  assert.deepEqual(
+    convert([
+      "import { describe, it, vi } from 'vitest'",
+      "describe('g', async () => {",
+      "  it('a', async () => {",
+      '    const s = vi.fn()',
+      '    s.getMockImplementation()?.(1)',
+      "    const ns = await import('../src/ns')",
+      "    vi.spyOn(ns, 'run')",
+      '    const other = await load()',
+      "    vi.spyOn(other, 'run')",
+      '  })',
+      "  it('b', async () => {",
+      '    const other = 1',
+      '  })',
+      '})',
+    ]),
+    [
+      "import { describe, spy, spyOn, test } from 'ubqtest'",
+      "import { vi } from 'vitest'",
+      '// TODO(ubq): The function of describe must not be async in ubq. Await at',
+      '// the top level of the file, before describe().',
+      "describe('g', async () => {",
+      "  test('a', async () => {",
+      '    const s = spy()',
+      '    s.impl?.(1)',
+      "    const ns = await import('../src/ns')",
+      '    // TODO(ubq): spyOn cannot replace an export of a module: ns is the',
+      "    // module '../src/ns', and the code under test has its own import of",
+      '    // it. Use mockImport: const subject = await mockImport(() =>',
+      "    // import('<the module under test>'), [[() => import('../src/ns'), {",
+      '    // run: spy(impl) }]]). The other exports of the module are the real',
+      '    // ones. Then call the code of subject, not of the import at the top of',
+      '    // the file, and assert on the spy.',
+      "    vi.spyOn(ns, 'run')",
+      '    const other = await load()',
+      "    spyOn(other, 'run')",
+      '  })',
+      "  test('b', async () => {",
+      '    const other = 1',
+      '  })',
+      '})',
+    ],
+  )
+})

@@ -366,6 +366,8 @@ const TODO = {
     "ubq has no types of jest or vitest. A spy has the type Spy<F> of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of spies, give each key its type: { load: Spy<Service['load']> }. A function that returns the object gives the types with no annotation: const make = () => ({ load: spy(async () => user) }).",
   envFirst:
     'The imports of an ES module run before this line, also the imports below it. If a module reads this value while it loads, load that module after this line: const { name } = await import(path). If no module reads it while it loads, this line is correct.',
+  asyncGroup:
+    'The function of describe must not be async in ubq. Await at the top level of the file, before describe().',
   separator:
     'The name of a test or of a group must not have " > " in it: ubq puts it between the names of the groups in the ID of a test. Use a different mark, such as " - ".',
   eventually:
@@ -1906,11 +1908,35 @@ export const convertSource = (
    * as ns`. The exports of a module cannot change, so the spy of
    * ubq cannot replace one.
    */
+  /**
+   * The names whose each declaration in the file has the value
+   * `await import('module')`, and the module.
+   */
+  let loaded: Map<string, string | undefined> | undefined
+  const loadedModules = (): Map<string, string | undefined> => {
+    if (loaded) return loaded
+    const found = new Map<string, string | undefined>()
+    const find = (node: Node): void => {
+      const name = node.type === 'VariableDeclarator' ? nameOf(node.id as Node) : undefined
+      if (name !== undefined) {
+        const init = node.init as Node | null
+        const call = init?.type === 'AwaitExpression' ? (init.argument as Node) : undefined
+        const module = call?.type === 'ImportExpression' ? (call.source as Node).value : undefined
+        found.set(
+          name,
+          typeof module === 'string' && found.get(name) === (found.has(name) ? module : undefined) ? module : undefined,
+        )
+      }
+      children(node).forEach(find)
+    }
+    find(program)
+    return (loaded = found)
+  }
   const namespaceSpy = (node: Node): string | undefined => {
     if (makes(node) !== 'spyOn') return undefined
     const [object, key] = node.arguments as Node[]
     const name = nameOf(object)
-    const module = namespaces.get(name!)
+    const module = namespaces.get(name!) ?? (name === undefined ? undefined : loadedModules().get(name))
     if (!module || mockObjects.has(name!)) return undefined
     const k = key?.type === 'Literal' && typeof key.value === 'string' ? key.value : 'name'
     return `spyOn cannot replace an export of a module: ${name} is the module '${module}', and the code under test has its own import of it. Use mockImport: const subject = await mockImport(() => import('<the module under test>'), [[() => import('${module}'), { ${k}: spy(impl) }]]). The other exports of the module are the real ones. Then call the code of subject, not of the import at the top of the file, and assert on the spy.`
@@ -2775,6 +2801,7 @@ export const convertSource = (
       (title?.type === 'TemplateLiteral' && text(title).includes(' > '))
     )
       todo(path, TODO.separator)
+    if (kind === 'describe' && fn?.async && !fromTap) todo(path, TODO.asyncGroup)
     // ava: test(name, macro, value)
     if (!fn && framework === 'ava' && args.length > 1) todo(path, TODO.macro)
     if (fn) {
@@ -3811,6 +3838,12 @@ export const convertSource = (
         )
       }
       return undefined
+    }
+    // `s.getMockImplementation()` is `s.impl`.
+    if (method === 'getMockImplementation' && !args.length && /^(vitest|jest|bun:test)$/.test(framework ?? '')) {
+      replace((callee.property as Node).start, node.end, 'impl')
+      changes++
+      return [object]
     }
     if (/^mock(Implementation|ReturnValue|ResolvedValue|RejectedValue|Reset|Clear|Restore)(Once)?$/.test(method)) {
       // `vi.spyOn(o, 'k', 'get').mockReturnValue(v)` as a statement:

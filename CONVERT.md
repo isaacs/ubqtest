@@ -1192,6 +1192,7 @@ Things to check by hand:
   | `s.mockImplementationOnce(f)` | `s.next.push(f)` |
   | `const s = vi.fn().mockReturnValueOnce(a).mockReturnValue(b)` | `const s = spy()`, `s.next.push(() => a)`, `s.impl = () => b` |
   | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0` (for `mockReset`, also `s.impl = undefined`), or a new spy in each test |
+  | `s.getMockImplementation()` | `s.impl` |
   | `vi.clearAllMocks()` | `spy.clear()` |
 
   A spy from a shared helper, or at the top level of a file, lives
