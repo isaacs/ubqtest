@@ -253,7 +253,7 @@ assert.lessThan(value, target)     // value < target
 assert.greaterThanOrEqual(value, target)   // value >= target
 assert.lessThanOrEqual(value, target)      // value <= target
 assert.close(value, target, precision?)   // the difference is less than 10 ** -precision / 2. The default precision is 2: less than 0.005.
-assert.wasCalledTimes(spy, n)      // the spy has n calls. A failure shows the arguments of each call.
+assert.wasCalledTimes(spy, n)      // the spy has n calls. A failure shows the arguments of each call, one line for each.
 assert.wasCalledWith(spy, [a, b])  // a call of the spy has the arguments, as matchOnly. A failure shows the differences from the nearest call.
 assert.throws(fn, expected)        // expected is required. Returns the error.
 await assert.rejects(promise, expected)   // resolves to the error

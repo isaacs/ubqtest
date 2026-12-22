@@ -29,6 +29,12 @@ export const show = (value: unknown, maxLines = MAX_LINES): string => {
       : text
 }
 
+/** A value as one line of text, with a limit of characters. */
+export const showLine = (value: unknown, max = 200): string => {
+  const text = show(value).replace(/\s*\n\s*/g, ' ')
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
 /** One difference between an actual value and an expected value. */
 export interface Diff {
   /** `.items[3].id`, or an empty string for the root. */

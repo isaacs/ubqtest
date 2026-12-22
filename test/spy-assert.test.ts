@@ -25,6 +25,13 @@ test('times', () => {
   s({ b: 2 })
   assert.wasCalledTimes(s, 1)
 })
+test('times, one line for each call', () => {
+  const s = spy()
+  s()
+  s(new Error('boom'), { a: { b: { c: [1, 2, 3], d: 'x'.repeat(60) } }, e: 1 })
+  s('y'.repeat(300))
+  assert.wasCalledTimes(s, 1)
+})
 test('many', () => {
   const s = spy()
   for (let i = 0; i < 10; i++) s(i)
@@ -69,6 +76,13 @@ test('not a spy', () => assert.wasCalledWith((() => {}) as never, []))
       '  expected 1 call of the spy, it has 2 calls. The calls:',
       "    1: [ 'a', 1 ]",
       '    2: [ { b: 2 } ]',
+    ],
+    [
+      'FAIL s.test.ts > times, one line for each call',
+      '  expected 1 call of the spy, it has 3 calls. The calls:',
+      '    1: []',
+      `    2: [ Error: boom, { a: { b: { c: [ 1, 2, 3 ], d: '${'x'.repeat(60)}' } }, e: 1 } ]`,
+      `    3: [ '${'y'.repeat(199)}… ]`,
     ],
     [
       'FAIL s.test.ts > many',

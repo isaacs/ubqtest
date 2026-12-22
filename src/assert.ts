@@ -1,7 +1,7 @@
 // The assertion functions.
 import { emit } from './emit.ts'
 import type { Failure } from './events.ts'
-import { type Diff, diffDeep, diffEqual, equalDeep, show, showDiffs } from './format.ts'
+import { type Diff, diffDeep, diffEqual, equalDeep, show, showDiffs, showLine } from './format.ts'
 import { type Hint, hint } from './hint.ts'
 import { now, setTimeout } from './real.ts'
 import { checkSnapshot } from './snapshot.ts'
@@ -717,7 +717,10 @@ const showCalls = (calls: Spy['calls']): string =>
   calls.length
     ? `. The calls:${calls
         .slice(0, MAX_COMPARED)
-        .map((call, i) => `\n  ${i + 1}: ${show(call.args, MAX_COMPARED_LINES)}`)
+        .map(
+          (call, i) =>
+            `\n  ${i + 1}: ${call.args.length ? `[ ${call.args.map(arg => showLine(arg)).join(', ')} ]` : '[]'}`,
+        )
         .join('')}${calls.length > MAX_COMPARED ? `\n  and ${calls.length - MAX_COMPARED} more` : ''}`
     : '\nhint: if the code under test imports the function from a module, check that it uses the same instance of the module as the test. With mockImport, give the spy in the mock of the module.'
 
