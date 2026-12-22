@@ -1343,6 +1343,15 @@ Things to check by hand:
   `await vi.waitFor(() => expect(list).toHaveLength(1))` becomes
   `await assert.eventually(() => list.length, 1)`. For the other
   forms, it writes a TODO.
+- **`waitFor(fn)` of Testing Library.** `waitFor` calls the
+  function again after it throws. In ubq, a failed assertion
+  fails the test also if other code catches its error, so an
+  assertion in the function fails the test at the first call
+  where it fails. The command writes a TODO at a `waitFor` or
+  `vi.waitFor` call with an assertion in its function. Use
+  `await assert.eventually(() => value, pattern)`, or a function
+  with no assertion: `if (!isMatch(value, pattern)) throw new
+  Error('not yet')`.
 - **`vi.resetModules()` with a dynamic import.** `await
   mockImport(() => import('../src/a.ts'), [[() =>
   import('../src/a.ts'), {}]])` gives a new instance of the

@@ -370,6 +370,8 @@ const TODO = {
     "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
   caught:
     'In ubq, a failed assertion fails the test also if a catch runs. To try assertions and get true or false: passes(() => check(value)). To test a value with no assertion: isMatch(value, pattern).',
+  polled:
+    "waitFor calls the function again after it throws. In ubq, a failed assertion fails the test also if other code catches its error: the first call with a failed assertion fails the test. Use await assert.eventually(() => value, pattern): it calls the function until its value matches the pattern, for 2000 ms at most. Or use no assertion in the function: if (!isMatch(value, pattern)) throw new Error('not yet').",
   accessor:
     'ubq has no spy on a getter or a setter. For a getter that gives one value: stub(object, key, value). It puts the old property back when the test ends. For other work: Object.defineProperty(object, key, { get: spy(() => value), configurable: true }), and put the old property back with cleanup(fn).',
   getter:
@@ -2966,6 +2968,15 @@ export const convertSource = (
       !(parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand)
     if (esm && reference && nameOf(node) === 'require' && !declares('require')) todo(path, TODO.require)
     if (node.type === 'TryStatement' && node.handler && hasAssertion(node.block as Node)) todo(path, TODO.caught)
+    // `waitFor(() => expect(...))` of Testing Library.
+    const waits = node.type === 'CallExpression' ? nameOf(node.callee as Node) : undefined
+    if (
+      waits !== undefined &&
+      (importedAs.get(waits) ?? waits) === 'waitFor' &&
+      imported.get(waits)?.startsWith('@testing-library/') &&
+      (node.arguments as Node[]).some(hasAssertion)
+    )
+      todo(path, TODO.polled)
     if (realTypes.has(node)) {
       replace(node.start, node.end, `${nameOf(node)!}Real`)
       changes++
@@ -3789,7 +3800,7 @@ export const convertSource = (
           !/^(test|describe|hook)$/.test(roleOf(base) ?? '')
         todo(
           path,
-          (VI[method] ??
+          ((method === 'waitFor' && args.some(hasAssertion) ? TODO.polled : VI[method]) ??
             (/mock|Mock|module/.test(method)
               ? TODO.mock
               : /[Tt]imer|Time/.test(method)

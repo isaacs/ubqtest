@@ -401,3 +401,31 @@ test('a vi.mock call that gives only the real module goes away', () => {
     ],
   )
 })
+
+test('waitFor with an assertion in its function gets a TODO', () => {
+  const lines = convert([
+    "import { expect, it, vi } from 'vitest'",
+    "import { waitFor as wait } from '@testing-library/react'",
+    "import { waitFor } from './other'",
+    "it('a', async () => {",
+    '  await wait(() => expect(n).toBe(1))',
+    "  await wait(() => screen.getByText('x'))",
+    '  await waitFor(() => expect(n).toBe(2))',
+    '  await vi.waitFor(() => { expect(n).toEqual(o); expect(m).toBe(3) })',
+    '})',
+  ])!
+  const polled = '  // TODO(ubq): waitFor calls the function again after it throws. In ubq, a'
+  assert.equal(lines[lines.indexOf('  await wait(() => assert.equal(n, 1))') - 7], polled)
+  assert.equal(
+    lines[lines.indexOf("  await wait(() => screen.getByText('x'))") - 1],
+    '  await wait(() => assert.equal(n, 1))',
+  )
+  assert.equal(
+    lines[lines.indexOf('  await waitFor(() => assert.equal(n, 2))') - 1],
+    "  await wait(() => screen.getByText('x'))",
+  )
+  assert.equal(
+    lines[lines.indexOf('  await vi.waitFor(() => { assert.deepEqual(n, o); assert.equal(m, 3) })') - 7],
+    polled,
+  )
+})
