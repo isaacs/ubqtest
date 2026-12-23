@@ -694,6 +694,7 @@ gets a TODO too.
 | `toBeNull()`, `toBeUndefined()`, `toBeDefined()` | `assert.equal(a, null)`, `assert.equal(a, undefined)`, `assert(a !== undefined)` |
 | `not.toBeUndefined()` | `assert(a !== undefined)` |
 | `toContain(b)`, `not.toContain(b)`, `toHaveLength(n)` | `assert.contains(a, b)`, `assert.notContains(a, b)`, `assert.equal(a.length, n)` (`a.b?.length` for a property, which can be optional, and for a name whose value comes from `x?.y`) |
+| `not.toHaveLength(2)` | `assert.notEqual(a.length ?? 2, 2)`: as the old check, it fails for a value with no length |
 | `toMatch(/re/)`, `toMatch('text')` | `assert.match(a, /re/)`, `assert.contains(a, 'text')` |
 | `toMatchObject(o)` | `assert.match(a, o)` |
 | `toBeInstanceOf(C)` | `assert(a instanceof C)` |

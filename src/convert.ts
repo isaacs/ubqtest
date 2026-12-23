@@ -365,6 +365,10 @@ const TODO = {
     'ubq has no t.context. Keep the values in a variable of the file, and assign it in a beforeEach hook: let db: Db; beforeEach(() => { db = open() }).',
   macro: 'ubq has no macros. Give test() a function that calls the macro function, with assert of ubqtest in it.',
   testTimeout: 'Use the option of test(): test(name, { timeout: ms }, fn).',
+  contextType:
+    "ubq has no types of jest or vitest. The parameter of a test function has the type TestContext of 'ubqtest': { signal, skip(reason) }. It has no other key of the context of the old tool.",
+  vitestContext:
+    'The parameter of a test function of ubq is its context: { signal, skip(reason) }. It has no other key of the context of vitest. Use the functions of ubqtest in place of the other keys. If the code reads only signal and skip, delete this comment.',
   mockType:
     "ubq has no types of jest or vitest. A spy has the type Spy<F> of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of spies, give each key its type: { load: Spy<Service['load']> }. A function that returns the object gives the types with no annotation: const make = () => ({ load: spy(async () => user) }).",
   envFirst:
@@ -946,7 +950,13 @@ export const convertSource = (
           one => source.split(new RegExp(`\\b${(one.local as { name: string }).name}\\b`)).length > 2,
         )
       ) {
-        todos.set(node.start, new Set([/^(tap|ava|tape)$/.test(module) ? TODO.tapType : TODO.mockType]))
+        const context = (node.specifiers as Node[]).some(
+          one => (one.imported as { name?: string }).name === 'TestContext',
+        )
+        todos.set(
+          node.start,
+          new Set([/^(tap|ava|tape)$/.test(module) ? TODO.tapType : context ? TODO.contextType : TODO.mockType]),
+        )
         if (/^(tap|ava|tape)$/.test(module)) typeImports.push(node)
         else {
           keptTypeImports.push(node)
@@ -2988,7 +2998,14 @@ export const convertSource = (
       } else if (param && kind === 'test') {
         // The test object of node:test, or the done callback of jest.
         if (mentions(body, param))
-          todo(path, framework === 'node:test' || framework === 'bun:test' ? TODO.context : TODO.done)
+          todo(
+            path,
+            framework === 'node:test' || framework === 'bun:test'
+              ? TODO.context
+              : framework === 'vitest'
+                ? TODO.vitestContext
+                : TODO.done,
+          )
         else {
           const span = paramSpan(fn)
           if (span) replace(span[0], span[1], '()')
@@ -4542,6 +4559,23 @@ export const convertSource = (
       return [args[1]!]
     }
     if (method === 'toMatchInlineSnapshot' && args[0] && staticText(args[0]) === undefined) return fail()
+    // not.toHaveLength(2) fails for a value with no length: then the
+    // length in the new check is 2.
+    if (method === 'toHaveLength' && not && !promise) {
+      // A Set and a Map have a size.
+      if (
+        typeof args[0]?.value !== 'number' ||
+        subject.type === 'ChainExpression' ||
+        constantOf(subject).type === 'NewExpression'
+      )
+        return fail()
+      const wrap = !SIMPLE.has(subject.type)
+      replace(node.start, subject.start, `assert.notEqual(${wrap ? '(' : ''}`)
+      replace(subject.end, node.end, `${wrap ? ')' : ''}.length ?? ${text(args[0])}, ${text(args[0])})`)
+      used.add('assert')
+      changes++
+      return [subject]
+    }
     // toHaveProperty(['a.b']): a list with one key is that key, with
     // its dots.
     const listed =

@@ -1003,3 +1003,44 @@ test('a spy on a namespace, with a second import of the module', () => {
     "  const s = vi.spyOn(Dep, 'fn').mockReturnValue(1)",
   )
 })
+
+test('not.toHaveLength, and the TODO texts for the context of a test', () => {
+  assert.deepEqual(
+    convert([
+      "import { expect, test } from 'vitest'",
+      "import type { TestContext } from 'vitest'",
+      'const list = [1]',
+      "test('len', () => {",
+      '  expect(list).not.toHaveLength(0)',
+      '  expect(f()).not.toHaveLength(2)',
+      '  expect(new Set([1])).not.toHaveLength(0)',
+      '})',
+      'export function wrap(name: string, cb: (p: { ctx: TestContext }) => void) {',
+      '  test(`w ${name}`, ctx => cb({ ctx }))',
+      '}',
+    ]),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      '// TODO(ubq): ubq has no types of jest or vitest. The parameter of a test',
+      "// function has the type TestContext of 'ubqtest': { signal, skip(reason)",
+      '// }. It has no other key of the context of the old tool.',
+      "import type { TestContext } from 'vitest'",
+      'const list = [1]',
+      "test('len', () => {",
+      '  assert.notEqual(list.length ?? 0, 0)',
+      '  assert.notEqual(f().length ?? 2, 2)',
+      '  // TODO(ubq): ubq has no not.toHaveLength. Write an assertion with',
+      '  // assert, assert.equal, assert.deepEqual, or assert.match.',
+      '  expect(new Set([1])).not.toHaveLength(0)',
+      '})',
+      'export function wrap(name: string, cb: (p: { ctx: TestContext }) => void) {',
+      '  // TODO(ubq): The parameter of a test function of ubq is its context: {',
+      '  // signal, skip(reason) }. It has no other key of the context of vitest.',
+      '  // Use the functions of ubqtest in place of the other keys. If the code',
+      '  // reads only signal and skip, delete this comment.',
+      '  test(`w ${name}`, ctx => cb({ ctx }))',
+      '}',
+    ],
+  )
+})
