@@ -4216,7 +4216,9 @@ export const convertSource = (
     // expect(() => f(x)).not.toThrow() becomes f(x), and
     // expect(f).not.toThrow() becomes f(), if the test has a
     // different assertion. A test with no assertion fails.
-    if (method === 'toThrow' && not && !promise && !args.length && path.at(-2)?.type === 'ExpressionStatement') {
+    // toThrowError is an other name of toThrow.
+    const throws = method === 'toThrow' || method === 'toThrowError'
+    if (throws && not && !promise && !args.length && path.at(-2)?.type === 'ExpressionStatement') {
       const body = subject.body as Node | undefined
       const code =
         subject.type === 'ArrowFunctionExpression' && !subject.async && !(subject.params as Node[]).length
@@ -4236,7 +4238,7 @@ export const convertSource = (
       const others = (n: Node): number =>
         (n.type === 'CallExpression' && roleOf(n.callee as Node) === 'expect' ? 1 : 0) -
         (n.type === 'MemberExpression' &&
-        nameOf(n.property as Node) === 'toThrow' &&
+        /^toThrow(Error)?$/.test(nameOf(n.property as Node) ?? '') &&
         (n.object as Node).type === 'MemberExpression' &&
         nameOf((n.object as Node).property as Node) === 'not'
           ? 1
@@ -4253,7 +4255,7 @@ export const convertSource = (
     const fail = (): undefined => {
       todo(
         path,
-        method === 'toThrow' && not && !promise
+        throws && not && !promise
           ? TODO.notThrow
           : method === 'toMatchInlineSnapshot'
             ? TODO.inline

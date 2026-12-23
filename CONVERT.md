@@ -1027,7 +1027,7 @@ Things to check by hand:
   becomes `assert.match(a, name)`, and text becomes
   `assert.contains(a, name)`. For an imported name or a `let`, a
   TODO stays.
-- **`not.toThrow()`.** In a test with a different assertion,
+- **`not.toThrow()`, `not.toThrowError()`.** In a test with a different assertion,
   `ubq convert` makes `expect(() => f(x)).not.toThrow()` the call
   `f(x)`, and `expect(f).not.toThrow()` the call `f()`: the test
   fails if the call throws. In other tests, and for a function

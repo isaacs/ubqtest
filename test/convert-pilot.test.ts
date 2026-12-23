@@ -1069,3 +1069,19 @@ test('a type of the module under test above a vi.mock call does not stop the cha
   // A value of the module under test: the line of mockImport is below.
   assert.contains(convert(source('run() as Options')), "vi.mock('../src/b', () => ({ b: () => release }))")
 })
+
+test('not.toThrowError() is not.toThrow()', () => {
+  assert.deepEqual(
+    code(
+      convert([
+        "import { expect, it } from 'vitest'",
+        "it('a', () => {",
+        '  expect(fn).not.toThrowError()',
+        '  expect(() => fn(1)).not.toThrowError()',
+        '  expect(1).toBe(1)',
+        '})',
+      ]),
+    ),
+    ["import { assert, test } from 'ubqtest'", "test('a', () => {", '  fn()', '  fn(1)', '  assert.equal(1, 1)', '})'],
+  )
+})
