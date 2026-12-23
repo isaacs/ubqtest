@@ -139,6 +139,10 @@ an object pattern. An Error instance is not permitted: it would be a
 fourth meaning for one parameter. The two assertions return the
 error, so more assertions can follow. `rejects` must be awaited: a
 check that nothing awaits has no result when the test ends.
+`rejects` with no expected value gives the reason as `unknown`.
+It is for a reason that is not an Error, such as text or a Symbol,
+which a class or a message cannot name. The type `unknown` makes
+the test assert on the reason.
 
 **Assertions that show values.** `assert(text.includes(x))` and
 `assert(a > b)` are correct, but a failure shows only `false`. So
@@ -250,6 +254,8 @@ each spy.
 **`spyOn` and `stub` put the old value back.** They are fixtures:
 the old property comes back when the test ends, with no call in the
 test. The key of `spyOn` must name a function of the object.
+`restore()` of a `spyOn` spy puts the method back before the test
+ends, for the few tests where later code needs the original.
 
 **`mockImport` gives a new instance of each module that a mock
 reaches.** The mock exists only in those instances. Nothing moves

@@ -42,7 +42,7 @@ import { counted } from './counted.ts'
 import { type Checking, ownTypeErrors, TYPES } from './plain.ts'
 import { startBrowserServer } from './browser-server.ts'
 import { OWN_CONFIG, tsOptions } from './tsconfig.ts'
-import { typeCheck } from './typecheck.ts'
+import { TYPE_TEST_FILE, typeCheck } from './typecheck.ts'
 import { compare, runBaseline, type Baseline } from './baseline.ts'
 import { headCommit, ignoredOf } from './git.ts'
 import { hangReruns } from './hang.ts'
@@ -1273,7 +1273,15 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
       )
     : undefined
   if (checking && mode === 'warn')
-    checking.errors = checking.errors.then(list => list.map(error => ({ ...error, warn: true as const })))
+    checking.errors = checking.errors.then(list => {
+      // A file of type tests checks only types: its errors fail
+      // the run. They come first: a run prints the first 20.
+      const hard = list.filter(error => TYPE_TEST_FILE.test(String(error.at?.file)))
+      return [
+        ...hard.map(error => ({ ...error, warn: false as const })),
+        ...list.filter(error => !hard.includes(error)).map(error => ({ ...error, warn: true as const })),
+      ]
+    })
   // The user named what to run. The type errors of files that the
   // run does not use are counted, and do not fail it.
   if (checking) checking.partial = rest.length > 0 || flags.length > 0

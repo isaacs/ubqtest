@@ -258,6 +258,7 @@ assert.wasCalledTimes(spy, n)      // the spy has n calls. A failure shows the a
 assert.wasCalledWith(spy, [a, b])  // a call of the spy has the arguments, as matchOnly. A failure shows the differences from the nearest call.
 assert.throws(fn, expected)        // expected is required. Returns the error.
 await assert.rejects(promise, expected)   // resolves to the error
+await assert.rejects(promise)      // passes for each rejection. Resolves to the reason, as unknown: for a reason that is not an Error
 await assert.eventually(fn, pattern)      // as match. Calls fn again until it matches, 2000 ms at most.
 await assert.eventually(fn, pattern, { timeout: 10_000 })   // a different time limit
 assert.snapshot(value)             // compares with saved text
@@ -277,7 +278,7 @@ isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
 passes(() => check(item))          // true if no assertion in the function failed. A failed one does not fail the test. Async function: a promise
 
 spy(impl?)                         // records calls in spy.calls: { args, result, error, this }. args has the types of the parameters of impl, and is unknown[] with no impl or with overloads. this is not enumerable: deepEqual of a call does not see it
-spyOn(object, key, impl?)          // replaces a method until the test ends. A second spyOn on the key wraps the first: with no impl, the first spy also records the call.
+spyOn(object, key, impl?)          // replaces a method until the test ends. A second spyOn on the key wraps the first: with no impl, the first spy also records the call. s.restore() puts the method back before the test ends.
 await mockImport(() => import('../src/a.ts'), [
   [() => import('../src/dep.ts'), { fn: replacement }],
 ])                                 // a new instance of a.ts. In it, fn of dep.ts is the replacement, and each other export of dep.ts is the real one
@@ -297,7 +298,11 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   the current time, as in vitest, jest, and sinon.
 - `expected` of `throws` and `rejects` is a `RegExp` for the
   message, an error class, or a partial object. An Error instance
-  is not permitted: use `{ message: error.message }`.
+  is not permitted: use `{ message: error.message }`. `rejects`
+  with no `expected` passes for each rejection, and gives the
+  reason as `unknown`. Use it only for a reason that is not an
+  Error, and assert on the reason: `assert.equal(await
+  assert.rejects(stop()), 'stopped')`. `throws` has no such form.
 - An object pattern of `match` permits extra keys in the value, at
   each depth. `matchOnly` permits none: use it for an exact
   comparison of a value with a part that changes. An array pattern
@@ -333,6 +338,14 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   `assert.wasCalledTimes(s, n)`. A failure shows the calls. If a
   spy has no calls, the failure has a hint: the code under test
   can use a different instance of the module of the spy.
+- A call of a spy has no order number. To test the order of the
+  calls of two spies, give each one an implementation that adds a
+  name to one list: `const a = spy(() => order.push('a'))`. Then
+  `assert.deepEqual(order, ['a', 'b'])`.
+- A `spyOn` spy puts its method back when the test ends. For code
+  in the test that needs the original method before that:
+  `s.restore()`. The spy keeps its calls. A spy of `spy()` has no
+  `restore`, and `stub` has no such call.
 - "The list has an element of this shape": `assert(list.some(item
   => isMatch(item, pattern)))`. `isDeepEqual` and `isMatchOnly` are
   the same with the rules of `deepEqual` and of `matchOnly`. If the
@@ -777,6 +790,26 @@ ones.
   cast (TS2352). A function with properties, such as
   `realpathSync` with `.native`, needs `as unknown as typeof
   fs.realpathSync`.
+- **A fake that has a part of a large type.** A mock function
+  that returns an object with 2 of the 40 methods of a `Client`
+  fails the type check, and the check is correct. Cast the fake,
+  one time, where the test makes it. The mock object then needs
+  no cast, and the test keeps the types of its spies:
+
+  ```ts
+  const send = spy(async () => ({ ok: true }))
+  const client = { send } as unknown as Client
+  const { report } = await mockImport(() => import('../src/report.ts'), [
+    [() => import('../src/sdk.ts'), { getClient: () => client }],
+  ])
+  test('report sends one event', async () => {
+    await report('x')
+    assert.wasCalledTimes(send, 1)
+  })
+  ```
+
+  For a mock object that the test builds before the call, the
+  type is `MockOf<typeof import('../src/sdk.ts')>`.
 - A project module is new if its imports reach a mock, directly
   or through other project modules, in the text of the files. An
   `import()` with a name from a variable is not found:
@@ -884,7 +917,7 @@ Each run also runs the type checker, if the project has
 | `typecheck` | |
 | --- | --- |
 | `true` (the default) | A type error fails the run. |
-| `"warn"` | The run prints the `TYPE` blocks on stderr, and does not fail for them. The summary has their count. For a project with many old type errors in its tests. |
+| `"warn"` | The run prints the `TYPE` blocks on stderr, and does not fail for them. The summary has their count. For a project with many old type errors in its tests. A type error in a file of type tests (`*.test-d.ts`, `*.spec-d.ts`) still fails the run: such a file checks only types. |
 | `false` | No check. The project runs its type checker as a separate step. |
 
 - With no `tsconfig.json` from a test file up to the project
@@ -918,6 +951,15 @@ Each run also runs the type checker, if the project has
   `ubq failures` prints them.
 - If the type checker stops with no result, a `TYPE` block says
   so, and the run fails as for a type error. Run again.
+- `assert.type<A, B>()` passes only if the two types are the same.
+  For "`A` is assignable to `B`", write the condition as a type,
+  and compare it with `true`:
+
+  ```ts
+  type Extends<A, B> = [A] extends [B] ? true : false
+  assert.type<Extends<Circle, Shape>, true>()
+  assert.type<Extends<Shape, Circle>, false>()
+  ```
 
 ## Questions about stored runs
 

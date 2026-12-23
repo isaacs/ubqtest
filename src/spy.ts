@@ -170,6 +170,12 @@ export const spy: SpyFunction = Object.assign(make, { results, clear })
 type MethodKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends AnyFn ? K : never }[keyof T]
 
 /**
+ * The spy of `spyOn`. `restore()` puts the original method back
+ * before the test ends. The spy keeps its calls.
+ */
+export type MethodSpy<F extends AnyFn = AnyFn> = Spy<F> & { restore: () => void }
+
+/**
  * Replaces the method `key` of `object` with a spy. The spy calls
  * `impl`, or the original method. The original comes back when the
  * test ends. A second `spyOn` on the same key replaces the first.
@@ -179,24 +185,28 @@ type MethodKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends AnyFn ? K : n
  * greet('ann')
  * assert.wasCalledWith(log, ['hello, ann'])
  * ```
+ *
+ * For code that needs the original before the test ends, call
+ * `restore()` of the spy: `log.restore()`.
  */
 export const spyOn = <T extends object, K extends MethodKeys<T>>(
   object: T,
   key: K,
   impl?: Impl<T[K]>,
-): Spy<Extract<T[K], AnyFn>> => {
+): MethodSpy<Extract<T[K], AnyFn>> => {
   // The console of a test file: the spy is on the global
   // console, which the code under test calls.
   const owner = object === (globalThis as Record<symbol, unknown>)[TEST_CONSOLE] ? (globalThis.console as T) : object
   const original = owner[key]
   if (typeof original !== 'function') throw new TypeError(`spyOn: ${String(key)} is not a function of the object`)
   const own = Object.getOwnPropertyDescriptor(owner, key)
-  const replacement = spy((impl ?? original) as Extract<T[K], AnyFn>)
-  cleanup(() => {
+  const restore = (): void => {
     if (own) Object.defineProperty(owner, key, own)
     else delete owner[key]
     changed(owner, key)
-  })
+  }
+  const replacement = Object.assign(spy((impl ?? original) as Extract<T[K], AnyFn>), { restore })
+  cleanup(restore)
   // The original can be on the prototype, or have no setter.
   Object.defineProperty(owner, key, {
     value: replacement,

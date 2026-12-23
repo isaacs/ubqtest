@@ -105,6 +105,8 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
   let typeErrors = 0
   /** True if the type errors do not fail the run. */
   let warned = false
+  /** True if the project has `"typecheck": "warn"`. */
+  let warnMode = false
   let failures = 0
   /** False if the failure gets no block, because of the limit. */
   const shown = (): boolean => ++failures <= FAILURES || ci || all
@@ -242,6 +244,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
         // the count of the last line.
         if (event.other && !all) break
         warned = !!event.warn
+        warnMode ||= event.warn !== undefined
         // The table of the summary is of failures.
         if (!warned)
           row('TYPE', event.at?.file ?? '(no file)', {
@@ -262,7 +265,7 @@ export const textSink = (write: (text: string) => void, all = false, warn = writ
             // The last line of a pass does not name the command.
             counted`and ${typeErrors - TYPE_ERRORS} more type error|errors.${warned && run !== undefined ? ` See them: ubq failures ${run}` : ''}\n`,
           )
-        if (typeErrors && !warned)
+        if (typeErrors && !warned && !warnMode)
           write(
             'set "ubq": { "typecheck": "warn" } in package.json to make type errors a warning instead of a failure.\n',
           )

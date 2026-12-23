@@ -533,6 +533,23 @@ test('the typecheck key: no check, or type errors that are warnings', () => {
   const many = p.ubq('wrong.test.ts')
   assert.deepEqual([many.code, many.last], [0, 'pass: 1 test, 22 type errors'])
   assert.match(many.err, /^and 2 more type errors\. See them: ubq failures \d+$/m)
+
+  // A file of type tests checks only types: its error fails the
+  // run, with no hint to set the key.
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    readFileSync(join(p.dir, 'tsconfig.json'), 'utf8').replace('"wrong.test.ts"', '"wrong.test.ts", "shape.test-d.ts"'),
+  )
+  writeFileSync(
+    join(p.dir, 'shape.test-d.ts'),
+    "import { assert, test } from 'ubqtest'\ntest('the type', () => assert.type<string, number>())\n",
+  )
+  const typed = p.ubq('wrong.test.ts', 'shape.test-d.ts')
+  assert.deepEqual([typed.code, typed.last], [1, 'fail: 0 failed, 2 passed, 23 type errors'])
+  assert.match(typed.out, /^TYPE shape\.test-d\.ts\n  TS2344: /m)
+  assert(!typed.out.includes(hint), typed.out)
+  assert.match(typed.err, /^TYPE wrong\.test\.ts\n/m)
+  assert.match(p.ubq('check').out, /1 type error/)
 })
 
 test('a type error in a folder that is a different project is not an error of this project', () => {

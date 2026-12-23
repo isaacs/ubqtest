@@ -48,6 +48,16 @@
   `assert.wasCalledTimes` for `expect.assertions(n)` with a count
   of more than one.
 
+- The spy of `spyOn` has `restore()`, which puts the method back
+  before the test ends. Its type is `MethodSpy`.
+
+- `assert.rejects(promise)` with no expected value passes for
+  each rejection, and resolves to the reason as `unknown`. It is
+  for a reason that is not an Error.
+
+- With `"typecheck": "warn"`, a type error in a file of type
+  tests (`*.test-d.ts`) fails the run.
+
 ## 1.11
 
 - With `"transform": "swc"`, a decorator of JavaScript compiles to

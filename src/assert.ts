@@ -312,12 +312,21 @@ export interface Assert {
    * ```ts
    * await assert.rejects(load('gone'), /not found/)
    * ```
+   *
+   * With no `expected`, it passes for each rejection, and resolves
+   * to the reason as `unknown`. Use that form only for a reason
+   * that is not an Error, and assert on the reason.
+   *
+   * ```ts
+   * assert.equal(await assert.rejects(stop()), 'stopped')
+   * ```
    */
   rejects<const P extends ErrorMatch>(
     promise: PromiseLike<unknown> | (() => PromiseLike<unknown>),
     expected: P & CheckedError<P>,
     message?: string,
   ): Promise<Error>
+  rejects(promise: PromiseLike<unknown> | (() => PromiseLike<unknown>)): Promise<unknown>
   /**
    * As `match`, for a value that changes with time, such as the text
    * of a page. Calls `fn` again and again until its value matches
@@ -869,10 +878,11 @@ const methods = {
   },
   rejects(
     promise: PromiseLike<unknown> | (() => PromiseLike<unknown>),
-    expected: ErrorMatch,
-    message?: string,
+    ...rest: [expected?: ErrorMatch, message?: string]
   ): Promise<Error> {
-    checkExpected('rejects', expected)
+    const [expected, message] = rest
+    // With no second argument, each reason passes.
+    if (rest.length) checkExpected('rejects', expected)
     const state = begin()
     // The place of the call. At the time of the failure, the stack
     // has no frame of the test.
@@ -884,7 +894,7 @@ const methods = {
         await (typeof promise === 'function' && !('then' in promise) ? promise() : promise)
       } catch (e) {
         error = e
-        const bad = state && misfit(e, expected)
+        const bad = state && expected !== undefined && misfit(e, expected)
         if (bad) fail(state, 'rejects', 'the promise rejected with a different error', message, bad, undefined, called)
         return error as Error
       }

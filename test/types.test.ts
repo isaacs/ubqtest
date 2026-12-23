@@ -211,6 +211,18 @@ test('rejects takes a PromiseLike, and gives a value that is not an Error', asyn
   assert.equal(value, FULL)
 })
 
+test('rejects with no expected value gives the reason, as unknown', async () => {
+  const reason = await assert.rejects(Promise.reject('stopped'))
+  assert.type<typeof reason, unknown>()
+  assert.equal(reason, 'stopped')
+  assert.equal(await assert.rejects(() => Promise.reject(7)), 7)
+  // An expected value of undefined is not that form.
+  assert.throws(
+    () => assert.rejects(Promise.resolve(), undefined as unknown as RegExp),
+    /needs the expected error as its second argument/,
+  )
+})
+
 test('assert.rejects and assert.throws take a class that is not an Error class', async () => {
   class Redirect {
     to: string

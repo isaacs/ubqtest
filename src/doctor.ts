@@ -13,7 +13,7 @@ import { otherProjects, select, UsageError, workspaces } from './runner.ts'
 import type { Node } from './instrument.ts'
 import { transformer } from './transform.ts'
 import { listed, OWN_CONFIG, plainJson, type Tsconfig, tsOptions } from './tsconfig.ts'
-import { ownConfig } from './typecheck.ts'
+import { ownConfig, TYPE_TEST_FILE } from './typecheck.ts'
 import { vitestWorkers } from './vitest-config.ts'
 import { counted } from './counted.ts'
 
@@ -70,7 +70,7 @@ export const workersTest = (source: string, file: string): boolean =>
  * types, and each fails in a run, because it has no assertion.
  */
 export const typeTests = (file: string, source: string): boolean =>
-  /\.(test|spec)-d\.[cm]?tsx?$/.test(file) && !/\bassert\b/.test(source)
+  TYPE_TEST_FILE.test(file) && !/\bassert\b/.test(source)
 
 /** The text of an import statement, and of an `import()` call, with the name of the module. */
 const IMPORT_FROM = /(?:\bfrom\s*|\bimport\s*)(['"])([^'"\n]+)\1/g

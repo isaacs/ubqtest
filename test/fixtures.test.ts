@@ -196,6 +196,35 @@ test('a spy records its calls', () => {
   assert.throws(() => spyOn(object, 'name' as 'greet'), /name is not a function of the object/)
 })
 
+test('restore() of a spyOn spy puts the method back before the test ends', () => {
+  class Counter {
+    n = 0
+    add() {
+      return ++this.n
+    }
+  }
+  const counter = new Counter()
+  const add = spyOn(counter, 'add', () => 7)
+  assert.equal(counter.add(), 7)
+  add.restore()
+  // The method is on the prototype again, and the spy keeps its calls.
+  assert.equal(Object.hasOwn(counter, 'add'), false)
+  assert.equal(counter.add(), 1)
+  assert.equal(add.calls.length, 1)
+  // A second call does nothing more.
+  add.restore()
+  assert.equal(counter.add(), 2)
+  // A spy on a spy: restore() of the second puts the first back.
+  const own = { read: (name: string) => name.length }
+  const first = spyOn(own, 'read', () => 1)
+  const second = spyOn(own, 'read', () => 2)
+  assert.equal(own.read('a'), 2)
+  second.restore()
+  assert.equal(own.read('a'), 1)
+  first.restore()
+  assert.equal(own.read('ab'), 2)
+})
+
 test('mockImport gives a new module instance with mocked dependencies', async () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))

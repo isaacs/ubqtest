@@ -9,6 +9,9 @@ import type { Checking } from './plain.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
 import { listed, OWN_CONFIG, plainJson, type Tsconfig } from './tsconfig.ts'
 
+/** A file of type tests, by the name that vitest gives them. */
+export const TYPE_TEST_FILE = /\.(test|spec)-d\.[cm]?tsx?$/
+
 /**
  * The `tsc` program of the project. Undefined if the project has
  * none. TypeScript 7 has a native program in a package for the

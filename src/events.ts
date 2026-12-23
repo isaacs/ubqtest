@@ -259,8 +259,12 @@ export interface TypeCheckError {
    * for it. `ubq failures` prints it.
    */
   other?: true
-  /** True with `"typecheck": "warn"`: the run prints the error on stderr, and does not fail for it. */
-  warn?: true
+  /**
+   * True with `"typecheck": "warn"`: the run prints the error on
+   * stderr, and does not fail for it. False with that key for an
+   * error in a file of type tests, which fails the run.
+   */
+  warn?: boolean
 }
 
 /**

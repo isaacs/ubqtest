@@ -64,6 +64,7 @@ the order of the alphabet.
   - [`Files`](#files)
   - [`HookOptions`](#hookoptions)
     - [`HookOptions.timeout`](#hookoptions-timeout)
+  - [`MethodSpy`](#methodspy)
   - [`MockOf`](#mockof)
   - [`Pattern`](#pattern)
   - [`SameType`](#sametype)
@@ -450,8 +451,17 @@ fails. It resolves to the value that the promise rejected with.
 await assert.rejects(load('gone'), /not found/)
 ```
 
+With no `expected`, it passes for each rejection, and resolves
+to the reason as `unknown`. Use that form only for a reason
+that is not an Error, and assert on the reason.
+
+```ts
+assert.equal(await assert.rejects(stop()), 'stopped')
+```
+
 ```ts
 assert.rejects<const P extends ErrorMatch>(promise: PromiseLike<unknown> | (() => PromiseLike<unknown>), expected: P & CheckedError<P>, message?: string): Promise<Error>;
+assert.rejects(promise: PromiseLike<unknown> | (() => PromiseLike<unknown>)): Promise<unknown>;
 ```
 
 #### `assert.snapshot`
@@ -848,8 +858,11 @@ greet('ann')
 assert.wasCalledWith(log, ['hello, ann'])
 ```
 
+For code that needs the original before the test ends, call
+`restore()` of the spy: `log.restore()`.
+
 ```ts
-const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]>) => Spy<Extract<T[K], AnyFn>>;
+const spyOn: <T extends object, K extends MethodKeys<T>>(object: T, key: K, impl?: Impl<T[K]>) => MethodSpy<Extract<T[K], AnyFn>>;
 ```
 
 ### `stub`
@@ -1260,6 +1273,17 @@ configuration.
 
 ```ts
 timeout: number;
+```
+
+### `MethodSpy`
+
+The spy of `spyOn`. `restore()` puts the original method back
+before the test ends. The spy keeps its calls.
+
+```ts
+type MethodSpy<F extends AnyFn = AnyFn> = Spy<F> & {
+    restore: () => void;
+};
 ```
 
 ### `MockOf`
