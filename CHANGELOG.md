@@ -65,6 +65,13 @@
   `mockImport` made a new instance of. The guide has the form for
   an import that must fail, and the rule for `import.meta.url`.
 
+- `markSource(path)` says that a file or a folder is data that the
+  test reads, with `readFileSync` or in a child process. A change
+  to it then selects the test for `ubq --changed`, and `ubq check`
+  asks for a new run. A call in a test or in a helper is for that
+  test. A call at the top level is for each test of the file. See
+  "After a change" in GUIDE.md.
+
 ## 1.11
 
 - With `"transform": "swc"`, a decorator of JavaScript compiles to

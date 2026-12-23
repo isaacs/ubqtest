@@ -288,6 +288,7 @@ env({ NAME: 'value', OTHER: undefined })             // set or delete, until the
 stub(globalThis, 'navigator', value)                 // set a property, until the test ends. undefined fits each key
 cleanup(() => server.close())                        // runs when the test ends
 onTestFailed(() => console.error(child.output))      // runs when the test ends, if the test has a failure
+markSource('test/fixtures')                          // a file or a folder that the test reads as data: a change to it selects the test for ubq --changed
 const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), await clock.next(), clock.tickSync(ms), clock.set(time)
 ```
 
@@ -594,9 +595,37 @@ ubq mutate --diff       a mutation check of the lines that you changed (below)
 dependencies or the `ubq` key in `package.json`, to
 `tsconfig.json`, or to the lock file. A JSON file that a test
 file imports counts as code that the test file runs (not on
-Bun). `ubq --changed` does not see a change to a file that a test
-reads with a function, such as `readFileSync`: run those tests by
-their file.
+Bun). ubq has no record of a file that a test reads with a
+function, such as `readFileSync`, or that a child process of the
+test reads. `ubq --changed` and `ubq check` do not see a change to
+such a file. Name it with `markSource`:
+
+```ts
+import { markSource } from 'ubqtest'
+
+// At the top level: for each test of the file.
+markSource('test/fixtures')
+
+// In a helper: for the test that calls it.
+const startScenario = (dir: string) => {
+  markSource(dir)
+  return spawn('node', [join(dir, 'scenario.mjs')])
+}
+```
+
+- The file then counts as code that the test ran. A change to it
+  selects the test, and a failure names the lines that changed.
+- A call in a test, in a `beforeEach` hook, or in a function that
+  the test calls is for that test. A call at the top level of a
+  test file or in a `beforeAll` hook is for each test of the file.
+- A relative path is from the project root. A path outside the
+  project is an error.
+- A folder is each file below it at the time of the call, without
+  the files that git ignores and without `node_modules`. A file
+  that comes into the folder later is not a change, until the
+  test runs again.
+- A file that does not exist is permitted, such as the output of a
+  build step. When the file exists, that is a change.
 
 `--diff` is the difference from the last git commit, with files
 that git does not have yet. `--diff=main` is the difference from

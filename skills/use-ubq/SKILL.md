@@ -46,7 +46,9 @@ needs Bun 1.4 or later.
    and a `rerun:` command names its entry.
 4. After a change to the source:
    - `npx ubq --changed` runs the tests that ran the changed code,
-     and the tests that failed in their last run.
+     and the tests that failed in their last run. It does not see
+     a file that a test reads as data (`readFileSync`, a child
+     process), if the test does not name it: `markSource(path)`.
    - `npx ubq mutate --diff` tells if the tests of the changed
      lines are strong. Each `SURVIVED` block names the closest
      test: add an assertion there that the change breaks.

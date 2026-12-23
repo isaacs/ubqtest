@@ -336,6 +336,12 @@ and the removal also runs if the test fails.
   from the test ID, so two tests do not share a folder. The folder
   stays if the test fails, and the failure block prints its path.
 
+`markSource(path)` is not a fixture: it sets nothing up. It says
+that a file or a folder is data that the test reads, so that a
+change to it selects the test. The place of the call sets its
+reach in the same way: in a test, for that test, and at the top
+level, for each test of the file.
+
 **The place of the call sets the life of the fixture.** In a test or
 a `beforeEach` hook: until the test ends. In a `beforeAll` hook:
 until the group ends. At the top level of the file: until the file

@@ -304,7 +304,10 @@ and the lock file. The store has a hash of them for each test file. If
 one differs, `--changed` runs the test file whole. A JSON module that
 a test process loads gets a coverage row for all of the file, on Node
 and Deno: a change to it is a change to code that ran. The store has
-no record of a file that a test reads with a function. With nothing to
+no record of a file that a test reads with a function. ubq does not
+wrap the file functions of the runtime: a test is a normal program.
+The test names such a file with `markSource`, which adds the same
+kind of row: all of the file, for the test that runs. With nothing to
 run, `--failed` and `--changed` exit with 0: the state is good. A
 change that no test runs exits with 2.
 

@@ -23,6 +23,7 @@ export {
 } from './assert.ts'
 export { fakeClock, type FakeClock, type FakeClockOptions } from './clock.ts'
 export { cleanup, env, onTestFailed, stub, type Files } from './fixtures.ts'
+export { markSource } from './mark.ts'
 export { mockImport, type MockOf } from './mock.ts'
 export { spy, spyOn, type MethodSpy, type Spy, type SpyCall, type SpyFunction } from './spy.ts'
 export {

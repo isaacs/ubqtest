@@ -31,6 +31,7 @@ the order of the alphabet.
   - [`isDeepEqual`](#isdeepequal)
   - [`isMatch`](#ismatch)
   - [`isMatchOnly`](#ismatchonly)
+  - [`markSource`](#marksource)
   - [`mockImport`](#mockimport)
   - [`onTestFailed`](#ontestfailed)
   - [`passes`](#passes)
@@ -707,6 +708,34 @@ the rules of `assert.matchOnly`. It is not an assertion. Use it as
 
 ```ts
 const isMatchOnly: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>) => boolean;
+```
+
+### `markSource`
+
+Says that a file is part of the source of the test: a file that
+the test reads as data, with `readFileSync` or in a child
+process. ubq has no record of such a read. After the call, the
+file counts as code that the test ran: a change to it selects
+the test for `ubq --changed`, and `ubq check` asks for a new run.
+
+In a test, a `beforeEach` hook, or a function that the test
+calls, the mark is for that test. At the top level of a test
+file or in a `beforeAll` hook, it is for each test of the file.
+
+`path` is a file or a folder. A relative path is from the project
+root. A folder is each file below it at the time of the call,
+without the files that git ignores, and without `node_modules`. A
+file that does not exist is permitted: when it exists, that is a
+change. A path outside the project is an error.
+
+```ts
+const dir = import.meta.dirname
+markSource(join(dir, 'fixtures'))
+test('parses each fixture', () => { ... })
+```
+
+```ts
+const markSource: (path: string) => void;
 ```
 
 ### `mockImport`
