@@ -1,4 +1,4 @@
-// `ubq convert`: the reset and the restore of a spy.
+// `ubq convert`: the reset, the restore, and the name of a spy.
 import { createRequire } from 'node:module'
 import { assert, test } from 'ubqtest'
 import { convertSource, todoComment } from '../src/convert.ts'
@@ -261,4 +261,120 @@ it('a', () => {
     r?.todos.map(t => t.text).filter(text => text === RESTORED),
     [RESTORED, RESTORED, RESTORED, RESTORED],
   )
+})
+
+test('vitest: a spy in an object with a cast gets its own name', () => {
+  const source = `import { expect, it, vi } from 'vitest'
+import type { Span } from './span'
+const top = { end: vi.fn(), name: 'x' } as unknown as Span
+it('a', () => {
+  const span = {
+    end: vi.fn(),
+    setAttribute: vi.fn((k: string) => {
+      return k
+    }),
+    other: vi.fn().mockReturnValue(1),
+    unused: vi.fn(),
+    'quoted': vi.fn(),
+    nested: { end: vi.fn() },
+  } as unknown as Span
+  const typed: Span = { end: vi.fn() }
+  const open = { end: vi.fn() }
+  run(span, typed, open)
+  expect(span.end).toHaveBeenCalled()
+  expect(span.setAttribute).toHaveBeenCalledWith('a')
+  expect(span.other.mock.calls[0]).toEqual([1])
+  expect(vi.mocked(typed.end)).toHaveBeenCalledTimes(1)
+  expect(open.end).toHaveBeenCalledTimes(1)
+  expect(top.end).toHaveBeenCalledTimes(1)
+  span.end()
+  restore()
+})
+it('b', () => {
+  const span = { end: vi.fn(), delete: vi.fn() } as Span
+  const end = 1
+  span.end.mockClear()
+  expect(span.end).not.toHaveBeenCalled()
+  expect(span.delete).not.toHaveBeenCalled()
+})
+`
+  // The statement `restore()` goes: see restorePlan.
+  const r = convertSource(source, 'a.ts', parse, children, [], new Set([source.indexOf('  restore()') + 2]))
+  assert.deepEqual(r?.code.trimEnd().split('\n').slice(2), [
+    // A test of the file has the variable `end`.
+    'const topEnd = spy()',
+    "const top = { end: topEnd, name: 'x' } as unknown as Span",
+    "test('a', () => {",
+    '  const end = spy()',
+    '  const setAttribute = spy((k: string) => {',
+    '    return k',
+    '  })',
+    '  const other = spy((..._args: any[]) => 1)',
+    '  const span = {',
+    '    end,',
+    '    setAttribute,',
+    '    other,',
+    // A spy with no check, a key that is no name, and a key of an
+    // inner object stay.
+    '    unused: spy(),',
+    "    'quoted': spy(),",
+    '    nested: { end: spy() },',
+    '  } as unknown as Span',
+    '  const typedEnd = spy()',
+    '  const typed: Span = { end: typedEnd }',
+    // With no cast and no type, the key has the type of the spy.
+    '  const open = { end: spy() }',
+    '  run(span, typed, open)',
+    '  assert(end.calls.length > 0)',
+    "  assert.wasCalledWith(setAttribute, ['a'])",
+    '  assert.deepEqual(other.calls[0]!.args, [1])',
+    '  assert.wasCalledTimes(typedEnd, 1)',
+    '  assert.wasCalledTimes(open.end, 1)',
+    '  assert.wasCalledTimes(topEnd, 1)',
+    '  span.end()',
+    '})',
+    "test('b', () => {",
+    '  const spanEnd = spy()',
+    '  const spanDelete = spy()',
+    '  const span = { end: spanEnd, delete: spanDelete } as Span',
+    '  const end = 1',
+    '  spanEnd.calls.length = 0',
+    '  assert.wasCalledTimes(spanEnd, 0)',
+    '  assert.wasCalledTimes(spanDelete, 0)',
+    '})',
+  ])
+  assert.equal(r?.todos.length, 0)
+})
+
+test('vitest: a spy in an object keeps its place if the case is not clear', () => {
+  const source = `import { expect, it, vi } from 'vitest'
+import type { Span } from './span'
+it('a', () => {
+  const set = { end: vi.fn() } as Span
+  set.end = vi.fn()
+  expect(set.end).toHaveBeenCalled()
+  const keyed = { end: vi.fn() } as Span
+  keyed[name]()
+  expect(keyed.end).toHaveBeenCalled()
+  const again = { end: vi.fn() } as Span
+  const f = (again: Span) => again
+  expect(again.end).toHaveBeenCalled()
+  const twice = { end: vi.fn() } as Span
+  {
+    const twice = 1
+  }
+  expect(twice.end).toHaveBeenCalled()
+  const taken = { end: vi.fn() } as Span
+  const end = 1, takenEnd = 2
+  expect(taken.end).toHaveBeenCalled()
+  let changes = { end: vi.fn() } as Span
+  expect(changes.end).toHaveBeenCalled()
+  const a = { end: vi.fn() } as Span, b = 1
+  expect(a.end).toHaveBeenCalled()
+})
+`
+  const r = convert(source)
+  assert.equal(r?.code.filter(line => line.endsWith('{ end: spy() } as Span')).length, 6)
+  assert.equal(r?.code.filter(line => line.endsWith('{ end: spy() } as Span, b = 1')).length, 1)
+  assert.equal(r?.code.filter(line => /^ {2}assert\(\w+\.end\.calls\.length > 0\)$/.test(line)).length, 7)
 })

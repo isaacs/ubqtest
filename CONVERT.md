@@ -1272,6 +1272,26 @@ Things to check by hand:
   `ReturnType<typeof vi.spyOn>` become `Spy`. A type with two
   arguments, a type with a list of arguments (`Mock<[number]>`),
   `Mocked<T>`, and `jest.Mock` get a TODO.
+- **A spy in an object with a cast.** `const span = { end: vi.fn() }
+  as unknown as Span` hides the type of the spy, and
+  `assert.wasCalledTimes(span.end, 1)` is then a type error. The
+  command gives the spy its own `const` before the object, and uses
+  that name where the old code used `span.end` as a spy (in
+  `expect()`, with `.mock`, and in `vi.mocked()`):
+
+  ```ts
+  const end = spy()
+  const span = { end } as unknown as Span
+  run(span)
+  assert.wasCalledTimes(end, 1)
+  ```
+
+  The name is the key, or the name of the object and the key
+  (`spanEnd`) if the block has a variable with the name of the key.
+  The command does this for a `const` with a cast or a type, whose
+  value is an object literal in the file. It changes nothing if the
+  code assigns to the key, reads the object with `[...]`, or declares
+  the name of the object again. Do those by hand, in the same form.
 - **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes back
   when its test ends. The spy that `spyOn` returns has `restore()`,
   which puts the method back before that. A `spy()` spy has no

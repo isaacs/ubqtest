@@ -5846,6 +5846,126 @@ export const convertSource = (
     )
       hoistedCalls.add(call!)
   }
+  // `const span = { end: vi.fn() } as unknown as Span`, with a check
+  // of `span.end` as a spy: the cast hides the type of the spy. The
+  // spy gets its own `const` before the object, and each such check
+  // uses that name. The command then converts the new text.
+  const nameEdits: { start: number; end: number; text: string }[] = []
+  const nameScopes: { block: Node; name: string }[] = []
+  let spyNames = 0
+  /** The count of uses of a name in a node, as a variable. */
+  const variable = (n: Node, name: string, parent?: Node): number =>
+    (nameOf(n) === name &&
+    !(parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) &&
+    !(parent?.type === 'Property' && parent.key === n && !parent.computed && !parent.shorthand)
+      ? 1
+      : 0) + children(n).reduce((sum, child) => sum + variable(child, name, n), 0)
+  const nameSpies = (block: Node): void => {
+    for (const line of Array.isArray(block.body) ? (block.body as Node[]) : []) {
+      const [one, ...more] = line.type === 'VariableDeclaration' ? (line.declarations as Node[]) : []
+      const object = nameOf(one?.id as Node | undefined)
+      let literal = one?.init as Node | undefined
+      while (literal?.type === 'TSAsExpression') literal = literal.expression as Node
+      if (
+        line.kind !== 'const' ||
+        more.length ||
+        !object ||
+        literal?.type !== 'ObjectExpression' ||
+        // With no cast and no type, the key has the type of the spy.
+        (literal === one!.init && !(one!.id as Node).typeAnnotation) ||
+        // The name of the object is one variable in the block.
+        children(block).some(function again(n: Node): boolean {
+          return (
+            (n !== one &&
+              /^(VariableDeclarator|FunctionDeclaration|ClassDeclaration)$/.test(n.type) &&
+              namesIn(n.id as Node).includes(object)) ||
+            ((n.params as Node[] | undefined) ?? []).flatMap(namesIn).includes(object) ||
+            children(n).some(again)
+          )
+        })
+      )
+        continue
+      for (const property of literal.properties as Node[]) {
+        const key =
+          property.type === 'Property' && !property.computed && !property.shorthand
+            ? nameOf(property.key as Node)
+            : undefined
+        const value = property.value as Node | undefined
+        const made = value?.type === 'CallExpression' ? (implChain(value)?.root ?? value) : undefined
+        if (!key || !made || makes(made) !== 'spy') continue
+        // The uses of the key as a spy, and each other change of it.
+        const uses: Node[] = []
+        let changed = false
+        const find = (n: Node, parent?: Node): void => {
+          if (n.type === 'MemberExpression' && nameOf(n.object as Node) === object) {
+            const outer = parent?.type === 'CallExpression' ? (parent.callee as Node) : undefined
+            if (
+              n.computed ||
+              (parent?.type === 'AssignmentExpression' && parent.left === n && nameOf(n.property as Node) === key)
+            )
+              changed = true
+            else if (
+              nameOf(n.property as Node) === key &&
+              (parent?.type === 'MemberExpression'
+                ? parent.object === n && String(nameOf(parent.property as Node)).startsWith('mock')
+                : outer !== n &&
+                  (roleOf(outer) === 'expect' || nameOf(outer?.property as Node | undefined) === 'mocked'))
+            )
+              uses.push(n)
+          }
+          for (const child of children(n)) find(child, n)
+        }
+        find(block)
+        const name = [key, `${object}${key[0]!.toUpperCase()}${key.slice(1)}`].find(
+          name =>
+            !reservedWord(name) &&
+            !variable(block, name) &&
+            !nameScopes.some(s => s.name === name && s.block.start <= block.end && block.start <= s.block.end),
+        )
+        if (!uses.length || changed || !name) continue
+        nameScopes.push({ block, name })
+        spyNames++
+        const indent = indentAt(line.start)
+        nameEdits.push(
+          {
+            start: line.start,
+            end: line.start,
+            text: `const ${name} = ${text(value!).replaceAll(`\n${indentAt(property.start)}`, `\n${indent}`)}\n${indent}`,
+          },
+          { start: property.start, end: property.end, text: name === key ? name : `${key}: ${name}` },
+          ...uses.map(use => ({ start: use.start, end: use.end, text: name })),
+        )
+      }
+    }
+    children(block).forEach(nameSpies)
+  }
+  nameSpies(program)
+  if (nameEdits.length) {
+    let code = source
+    for (const edit of nameEdits.toReversed().sort((a, b) => b.start - a.start))
+      code = code.slice(0, edit.start) + edit.text + code.slice(edit.end)
+    // The place of each statement to remove, in the new text.
+    const at = (place: number): number =>
+      nameEdits.reduce(
+        (sum, edit) =>
+          sum + (edit.start < place || edit.end === place ? edit.text.length - (edit.end - edit.start) : 0),
+        place,
+      )
+    const result = convertSource(
+      code,
+      file,
+      parse,
+      children,
+      migrate,
+      new Set([...drop].map(at)),
+      globals,
+      patterned,
+      helpers,
+      reaches,
+      wrapped,
+    )
+    return result && { ...result, changes: result.changes + spyNames }
+  }
   if (roles.size) planMocks()
 
   walk(program, [])
