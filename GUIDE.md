@@ -773,8 +773,7 @@ ones.
   `fs.readdirSync`, a mock that fits one form can fail the type
   check: write `fakeReaddir as typeof fs.readdirSync`, or `as
   unknown as typeof fs.readdirSync` if the compiler rejects that
-  cast (TS2352). The `impl` of `spyOn` can be a function that fits
-  the last form. A function with properties, such as
+  cast (TS2352). A function with properties, such as
   `realpathSync` with `.native`, needs `as unknown as typeof
   fs.realpathSync`.
 - A project module is new if its imports reach a mock, directly

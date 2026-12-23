@@ -277,6 +277,14 @@ test('the object is back', () => {
   assert.equal(process.env, real)
   assert.equal(process.env.ONLY, undefined)
 })
+// A copy with the values of the start is not a change.
+test('assigns a copy', () => {
+  process.env = { ...process.env }
+  assert.notEqual(process.env, real)
+})
+test('the object is back again', () => {
+  assert.equal(process.env, real)
+})
 `,
   )
   const r = p.ubq('assign.test.ts')
@@ -287,7 +295,7 @@ test('the object is back', () => {
     "  > test('assigns', () => {",
     '  rerun: ubq assign.test.ts:3',
     '',
-    'fail: 1 failed, 1 passed',
+    'fail: 1 failed, 3 passed',
   ])
 })
 

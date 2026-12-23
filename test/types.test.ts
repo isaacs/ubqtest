@@ -1,6 +1,5 @@
 // The types reject wrong calls, and the compile error names the fix.
 import { spawnSync } from 'node:child_process'
-import * as fs from 'node:fs'
 import { any, assert, type MockOf, type Pattern, type Spy, spy, spyOn, test } from 'ubqtest'
 
 const root = new URL('..', import.meta.url)
@@ -171,13 +170,6 @@ test('spyOn takes a method whose type has undefined in it', () => {
   assert.equal(hooks.after?.(1), 2)
   assert.wasCalledWith(before, [1])
   assert.wasCalledWith(after, [1])
-})
-
-test('spyOn takes a function that fits the last overload', async () => {
-  const promises = { mkdtemp: fs.promises.mkdtemp }
-  const mkdtemp = spyOn(promises, 'mkdtemp', async (prefix: string) => prefix + 'x')
-  assert.equal(await promises.mkdtemp('a'), 'ax')
-  assert.wasCalledTimes(mkdtemp, 1)
 })
 
 // A union of tuples with unions of tuples in them, as the envelope

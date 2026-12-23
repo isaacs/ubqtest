@@ -605,23 +605,26 @@ const runCleanups = async <F extends CleanupFn | ((ctx: TestContext) => unknown)
  */
 const restore = (envBefore: NodeJS.ProcessEnv, envObject: NodeJS.ProcessEnv, cwdBefore: string): string | undefined => {
   const assigned = process.env !== envObject
-  if (assigned) process.env = envObject
-  const changed: string[] = []
+  // The variables as the test left them.
   const now = { ...process.env }
-  for (const name in now)
-    if (now[name] !== envBefore[name]) {
-      changed.push(name)
+  const changed = [...new Set([...Object.keys(now), ...Object.keys(envBefore)])].filter(
+    name => now[name] !== envBefore[name],
+  )
+  // An object that the test assigned can have the values of the
+  // start, such as a copy that a hook made: that is not a change.
+  // The old object comes back, with the values of the start.
+  if (assigned) process.env = envObject
+  for (const name of new Set([
+    ...changed,
+    ...(assigned ? [...Object.keys(process.env), ...Object.keys(envBefore)] : []),
+  ]))
+    if (process.env[name] !== envBefore[name]) {
       if (name in envBefore) process.env[name] = envBefore[name]
       else delete process.env[name]
     }
-  for (const name in envBefore)
-    if (!(name in now)) {
-      changed.push(name)
-      process.env[name] = envBefore[name]
-    }
   const cwd = process.cwd()
   if (cwd !== cwdBefore) process.chdir(cwdBefore)
-  if (assigned)
+  if (assigned && changed.length)
     return 'the test assigned a new object to process.env and did not put the old one back. Do not assign process.env: code that has the old object does not see the change. Use env({ NAME: value }): it puts the old value back when the test ends.'
   if (changed.length)
     return `the test changed the environment variable ${changed.sort().join(', ')} and did not put it back. Use env({ ${changed[0]}: value }): it puts the old value back when the test ends.`
