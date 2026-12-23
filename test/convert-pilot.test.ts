@@ -1,7 +1,7 @@
 // Forms that a trial conversion of a large project found: for each,
 // the source and the lines of the result of `ubq convert`.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { assert, cleanup, test } from 'ubqtest'
@@ -934,4 +934,38 @@ test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest s
   ])
   p.configure({ env: { NODE_ENV: 'test' } })
   assert.deepEqual(notes(), [])
+})
+
+test('an import of test from a local module with its own function of that name stays', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  const files: Record<string, string> = {
+    'utils.ts':
+      'import { test as vitestTest } from "vitest";\nexport function test(url: string, cb: (p: { n: number }) => void) {\n  vitestTest(`wrapped ${url}`, () => cb({ n: 1 }));\n}\n',
+    'again.ts': 'export * from "./utils";\n',
+    'arrow.ts':
+      'import { it } from "vitest";\nexport const test = (name: string, fn: () => void): void => it(name, fn);\n',
+    'extended.ts':
+      'import { test as base } from "vitest";\nexport const test = base.extend({});\nexport { test as it };\n',
+    'a.test.ts':
+      'import { expect } from "vitest";\nimport { test } from "./utils";\ntest(import.meta.url, ({ n }) => {\n  expect(n).toBe(1);\n});\n',
+    'b.test.ts':
+      'import { expect } from "vitest";\nimport { test } from "./again";\ntest(import.meta.url, ({ n }) => {\n  expect(n).toBe(1);\n});\n',
+    'c.test.ts':
+      'import { expect } from "vitest";\nimport { test } from "./arrow";\ntest("x", () => {\n  expect(1).toBe(1);\n});\n',
+    'd.test.ts':
+      'import { expect } from "vitest";\nimport { it } from "./extended";\nit("x", () => {\n  expect(1).toBe(1);\n});\n',
+  }
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(p.dir, name), text)
+  p.ubq('convert', 'a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts')
+  const read = (name: string): string[] => readFileSync(join(p.dir, name), 'utf8').split('\n')
+  assert.deepEqual(read('a.test.ts').slice(0, 3), [
+    'import { assert } from "ubqtest";',
+    'import { test } from "./utils";',
+    'test(import.meta.url, ({ n }) => {',
+  ])
+  assert.equal(read('b.test.ts')[1], 'import { test } from "./again";')
+  assert.equal(read('c.test.ts')[1], 'import { test } from "./arrow";')
+  // The value of base.extend(...) is the test function of the tool.
+  assert.deepEqual(read('d.test.ts').slice(0, 2), ['import { assert, test } from "ubqtest";', 'test("x", () => {'])
 })

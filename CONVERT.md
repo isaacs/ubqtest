@@ -655,7 +655,10 @@ path, until it finds an import of a test tool (`@playwright/test`,
 or `ava`). It converts the file as a test of that tool, and the
 names of the module are the names of the tool. If the import has
 an other name, or the modules import no test tool, the file is a
-file that imports no test tool.
+file that imports no test tool. A module that makes its own value
+with one of the names (`export function test(url, callback)`, a
+class, or a variable that is not `base.extend(...)` or an other
+name) is not the tool: the import of that module stays.
 
 **A file that imports no test tool.** jest, vitest with `globals:
 true`, and mocha give `describe`, `it`, and `expect` as globals.

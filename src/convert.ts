@@ -16,6 +16,7 @@ import { addCasts, CAST_TODO } from './convert-casts.ts'
 import {
   importedFiles,
   patternImports,
+  ownsName,
   reachedTool,
   reachesMock,
   resolveImport,
@@ -720,7 +721,7 @@ export const convertSource = (
   /** False if the module of a relative import imports no module of a list of mocks: see reachesMock. */
   reaches?: (specifier: string, mocks: string[]) => boolean,
   /** The test tool that the module of a relative import imports: see reachedTool. */
-  wrapped?: (specifier: string) => string | undefined,
+  wrapped?: (specifier: string, names: string[]) => string | undefined,
 ): Converted | undefined => {
   const program = parse(source, file)
   const text = (n: Node): string => source.slice(n.start, n.end)
@@ -893,7 +894,14 @@ export const convertSource = (
       // A local module that gives names of a test tool, such as
       // `export const test = base.extend(...)` of `@playwright/test`:
       // its names are those of the tool.
-      const module = (named.startsWith('.') && wraps(node) && wrapped?.(named)) || named
+      const module =
+        (named.startsWith('.') &&
+          wraps(node) &&
+          wrapped?.(
+            named,
+            (node.specifiers as Node[]).map(s => (s.imported as { name: string }).name),
+          )) ||
+        named
       if (module === 'cloudflare:test') {
         const specifiers = node.specifiers as Node[]
         // `import * as cf from 'cloudflare:test'`: the names are not
@@ -6531,7 +6539,11 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       patterned.get(path),
       helperArgs.get(path),
       (specifier, mocks) => reachesMock(path, specifier, mocks, importLists),
-      specifier => reachedTool(path, specifier, name => name in FRAMEWORKS, importLists),
+      // Not a module with its own function of that name.
+      (specifier, names) =>
+        ownsName(path, specifier, names)
+          ? undefined
+          : reachedTool(path, specifier, name => name in FRAMEWORKS, importLists),
     )
     if (result?.guess) for (const tool of found) tools.add(tool)
     return result

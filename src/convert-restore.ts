@@ -464,6 +464,31 @@ export const reachedTool = (
   return undefined
 }
 
+/**
+ * True if the module of a relative import of file `from`, or a
+ * module that it exports again with a relative path, makes its own
+ * value for one of `names`: a function, a class, or a variable.
+ * Not a variable whose value is `base.extend(...)` or a name:
+ * `export const test = base.extend({})`, `export const it = test`.
+ */
+export const ownsName = (from: string, specifier: string, names: string[]): boolean => {
+  const seen = new Set<string>()
+  const queue = [moduleFile(from, specifier)]
+  for (const file of queue) {
+    if (!file || seen.has(file)) continue
+    seen.add(file)
+    const text = readFileSync(file, 'utf8')
+    for (const name of names) {
+      if (new RegExp(`\\b(function\\s*\\*?|class)\\s+${name}\\b`).test(text)) return true
+      const value = new RegExp(`\\b(?:const|let|var)\\s+${name}\\s*(?::[^=\\n]+)?=\\s*([^\\n]*)`).exec(text)
+      if (value && !/^[\w$.]+(\.extend\s*[(<]|\s*;?\s*$)/.test(value[1]!)) return true
+    }
+    for (const [, next] of text.matchAll(/\bexport\b[^;'"]*\bfrom\s*['"](\.[^'"\n]*)['"]/g))
+      queue.push(moduleFile(file, next!))
+  }
+  return false
+}
+
 /** True if a package import of file `from` is in a node_modules folder: it is not project code. */
 const packageImport = (from: string, specifier: string): boolean => {
   const name = specifier
