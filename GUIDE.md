@@ -1551,7 +1551,8 @@ test('the command prints its version', () => {
   set `UBQ_CHILD_COVERAGE` to `0` in the environment that the test
   gives it. ubq then does not add the module to that child or to
   the processes below it, and the code that only they run shows
-  as not run. If the runner is Deno, also remove the module from
+  as not run. The variable does nothing in the environment of the
+  `ubq` command: each test process sets it again. If the runner is Deno, also remove the module from
   `NODE_OPTIONS` and `BUN_OPTIONS`. Please report the problem, so
   that ubq can work with that child.
 
