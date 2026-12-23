@@ -91,6 +91,12 @@ New:
   `mockImport` made a new instance of. The guide has the form for
   an import that must fail, and the rule for `import.meta.url`.
 
+- `mockImport(subject, mocks, { fresh: true })` gives a new
+  instance of the modules under test and of each module of the
+  project that they import, with their own state. `ubq convert`
+  writes it for `t.mockImport` of tap with no mocks, and names it
+  for `vi.resetModules()`.
+
 - `markSource(path)` says that a file or a folder is data that the
   test reads, with `readFileSync` or in a child process. A change
   to it then selects the test for `ubq --changed`, and `ubq check`

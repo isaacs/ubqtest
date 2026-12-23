@@ -271,7 +271,12 @@ normal values in normal scope.
   and each module that imports a mock, also the module under test.
   A module under test that imports no mock is the instance that the
   test file has. For a new instance with no mock, give the module an
-  empty mock: `[() => import('./a.ts'), {}]`. So a class
+  empty mock: `[() => import('./a.ts'), {}]`. For a new instance of
+  each project module that the modules under test import, give
+  `{ fresh: true }`. That is an option and not the rule: with new
+  instances for all, a test with a spy on a module that it imports,
+  or with a helper that has state, does not have the same module as
+  the code under test. So a class
   (`instanceof`) or a shared object of each other module is the same
   in the test and in the code under test.
 - A mock with exports of a module under test is an error. A mock

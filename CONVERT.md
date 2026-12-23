@@ -378,7 +378,7 @@ the scripts of `package.json` give to vitest (`vitest run
 | `t.teardown(fn)`, `t.after(fn)` | `cleanup(fn)` |
 | `t.testdir({ ... })` | `testdir({ ... })` |
 | `t.mockImport('../a.js', { '../b.js': { f } })` | `mockImport(() => import('../a.js'), [[() => import('../b.js'), { f }]])` |
-| `t.mockImport('../a.js')` | `mockImport(() => import('../a.js'), [[() => import('../a.js'), {}]])`: the empty mock gives a new instance, as tap does |
+| `t.mockImport('../a.js')` | `mockImport(() => import('../a.js'), [], { fresh: true })`: a new instance of the module and of the project modules that it imports, as tap does |
 | `t.comment(...)` | `console.log(...)` |
 | `t.end()`, `t.plan(n)` | removed |
 | `t.end()` in a callback | `end()`, and the test returns `new Promise(end => { ... })` |
@@ -1481,10 +1481,10 @@ Things to check by hand:
   with no assertion: `if (!isMatch(value, pattern)) throw new
   Error('not yet')`.
 - **`vi.resetModules()` with a dynamic import.** `await
-  mockImport(() => import('../src/a.ts'), [[() =>
-  import('../src/a.ts'), {}]])` gives a new instance of the
-  module: the empty mock makes it new. A module that it imports
-  is new too only if it is in the list: `[() =>
+  mockImport(() => import('../src/a.ts'), [], { fresh: true })`
+  gives a new instance of the module, and of each module of the
+  project that it imports. A package is not new. For a new
+  instance of only one module, give it an empty mock: `[() =>
   import('../src/config.ts'), {}]`.
 - **`beforeEach` and the other hooks.** See "Hooks".
 - **Globals.** jest gives `describe`, `it`, and `expect` with no

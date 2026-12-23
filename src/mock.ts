@@ -2,7 +2,7 @@
 // in a new instance of what the mocks reach.
 import { readFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { AssertionFailure } from './assert.ts'
 import { SOURCE } from './counters.ts'
@@ -264,6 +264,17 @@ const exactOf = (key: string): Import[] => {
 
 /** Mock number, then the project modules that get a new instance. */
 const fresh = new Map<string, Set<string>>()
+/** The mock numbers of the calls with `fresh: true`. */
+const whole = new Set<string>()
+/**
+ * True for a file of the project of the tests: in its folder, and
+ * not in `node_modules`. A link to a package of the workspace is
+ * project code, but its files are in a different folder.
+ */
+const inProject = (key: string): boolean => {
+  const path = key.startsWith('file:') ? fileURLToPath(key) : key
+  return path.startsWith(projectRoot() + sep) && !/[\\/]node_modules[\\/]/.test(path)
+}
 /** Mock number, then the file of the `mockImport` call: a URL, or a path on Bun. */
 const callers = new Map<string, string>()
 /**
@@ -281,8 +292,10 @@ const split = new Map<string, string[]>()
  * mock, directly or through other project modules. Each other
  * module, also a module under test, is the one that the test file
  * has: its state, its classes, and its objects are the same in the
- * test and in the code under test. `resolve` gives the module of an
- * import, and `own` is true for a project module.
+ * test and in the code under test. With `fresh: true`, each module
+ * of the project that the modules under test import is also new.
+ * `resolve` gives the module of an import, and `own` is true for a
+ * project module.
  */
 const plan = (
   id: string,
@@ -318,6 +331,7 @@ const plan = (
         set.add(importer)
         queue.push(importer)
       }
+  if (whole.has(id)) for (const key of seen) if (inProject(key)) set.add(key)
   const read = new Map<string, string>()
   // The real exports of a mocked module are those of a new instance.
   for (const key of mocks.keys()) {
@@ -748,7 +762,9 @@ const register = (): void => {
         return { url: `${MOCK}${id}:${need}:${result.url}`, shortCircuit: true }
       }
       // A project module that imports a mock gets a new instance.
-      return ownCode(result.url) && fresh.get(id)!.has(result.url)
+      // With `fresh: true`, so does each module of the project: an
+      // `import()` with a name from a variable is not in the plan.
+      return ownCode(result.url) && (fresh.get(id)!.has(result.url) || (whole.has(id) && inProject(result.url)))
         ? { ...result, url: `${result.url}?mock=${id}` }
         : result
     },
@@ -843,6 +859,17 @@ const locate = async (load: Loader<unknown>, from: string): Promise<string | und
 /** The module of a loader, or the modules of a list of loaders. */
 type Loaded<S> = S extends Loader<infer M> ? M : { -readonly [K in keyof S]: S[K] extends Loader<infer M> ? M : never }
 
+/** The options of `mockImport`. */
+export interface MockImportOptions {
+  /**
+   * True: each module of the project that the modules under test
+   * import is a new instance, with its own state. A package, also a
+   * link to a package of the workspace, is new only if it imports a
+   * mock.
+   */
+  fresh?: boolean
+}
+
 /**
  * Loads a module with the dependencies in `mocks` replaced. A mock
  * gives only the exports to replace: each other export is the real
@@ -851,7 +878,9 @@ type Loaded<S> = S extends Loader<infer M> ? M : { -readonly [K in keyof S]: S[K
  * new instance. Each other module, also a module under test, is the
  * one that the test file has, with the same state. For a new
  * instance of a module with no mock, give it an empty mock:
- * `[() => import('../src/a.ts'), {}]`. The mock of a name that the
+ * `[() => import('../src/a.ts'), {}]`. For a new instance of each
+ * module of the project that the modules under test import, give
+ * `{ fresh: true }` as the third argument. The mock of a name that the
  * runtime cannot resolve or cannot load, such as `$app/stores`, is
  * the full module.
  *
@@ -883,10 +912,15 @@ type Loaded<S> = S extends Loader<infer M> ? M : { -readonly [K in keyof S]: S[K
 export function mockImport<
   const S extends Loader<unknown> | readonly Loader<unknown>[],
   const D extends readonly unknown[],
->(subject: S, mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] }): Promise<Loaded<S>>
+>(
+  subject: S,
+  mocks: { [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>] },
+  options?: MockImportOptions,
+): Promise<Loaded<S>>
 export async function mockImport(
   subject: Loader<unknown> | readonly Loader<unknown>[],
   mocks: readonly (readonly [Loader<unknown>, object])[],
+  options?: MockImportOptions,
 ): Promise<unknown> {
   notInWorkerd('mockImport')
   register()
@@ -899,6 +933,7 @@ export async function mockImport(
     const file = join(projectRoot(), site.file)
     callers.set(id, bun ? file : pathToFileURL(file).href)
   }
+  if (options?.fresh) whole.add(id)
   const deps = new Map<string, Record<string, unknown>>()
   table.set(id, deps)
   for (const [load, exports] of mocks as unknown as [Loader<unknown>, Record<string, unknown>][]) {

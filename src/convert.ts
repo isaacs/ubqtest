@@ -610,7 +610,7 @@ const VI: Record<string, string> = {
   hoisted:
     'ubq has no hoisting. Make these values at the top level of the file, before the code that uses them, or in the test.',
   resetModules:
-    "Use mockImport(() => import('<the module>'), [[() => import('<the module>'), {}]]) in the test. The empty mock gives a new instance of the module. A project module that it imports is new only if it is in the list too: [() => import('<the dependency>'), {}].",
+    "Use mockImport(() => import('<the module>'), [], { fresh: true }) in the test. It gives a new instance of the module, and of each module of the project that it imports. A package is not new.",
   importActual:
     "A mock of mockImport gives only the exports to replace, and each other export is the real one: delete this call and its spread. For the real module in other code: await import('<the module>').",
 }
@@ -4978,10 +4978,10 @@ export const convertSource = (
       changes++
       used.add('mockImport')
       replace(node.start, spec.start, 'mockImport(() => import(')
-      // tap gives a new instance with no mock. In ubq, an empty mock
-      // of the module does that.
+      // tap gives a new instance of the module and of what it
+      // imports, with no mock.
       if (!entries?.length) {
-        replace(spec.end, node.end, `), [[() => import(${text(spec)}), {}]])`)
+        replace(spec.end, node.end, '), [], { fresh: true })')
         return []
       }
       let last = spec.end

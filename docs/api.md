@@ -66,6 +66,8 @@ the order of the alphabet.
   - [`HookOptions`](#hookoptions)
     - [`HookOptions.timeout`](#hookoptions-timeout)
   - [`MethodSpy`](#methodspy)
+  - [`MockImportOptions`](#mockimportoptions)
+    - [`MockImportOptions.fresh`](#mockimportoptions-fresh)
   - [`MockOf`](#mockof)
   - [`Pattern`](#pattern)
   - [`SameType`](#sametype)
@@ -747,7 +749,9 @@ imports a mock, directly or through other project modules, is a
 new instance. Each other module, also a module under test, is the
 one that the test file has, with the same state. For a new
 instance of a module with no mock, give it an empty mock:
-`[() => import('../src/a.ts'), {}]`. The mock of a name that the
+`[() => import('../src/a.ts'), {}]`. For a new instance of each
+module of the project that the modules under test import, give
+`{ fresh: true }` as the third argument. The mock of a name that the
 runtime cannot resolve or cannot load, such as `$app/stores`, is
 the full module.
 
@@ -779,7 +783,7 @@ test('no user', async () => {
 ```ts
 function mockImport<const S extends Loader<unknown> | readonly Loader<unknown>[], const D extends readonly unknown[]>(subject: S, mocks: {
     [K in keyof D]: readonly [Loader<D[K]>, MockOf<D[K]>];
-}): Promise<Loaded<S>>;
+}, options?: MockImportOptions): Promise<Loaded<S>>;
 ```
 
 ### `onTestFailed`
@@ -1313,6 +1317,21 @@ before the test ends. The spy keeps its calls.
 type MethodSpy<F extends AnyFn = AnyFn> = Spy<F> & {
     restore: () => void;
 };
+```
+
+### `MockImportOptions`
+
+The options of `mockImport`.
+
+#### `MockImportOptions.fresh`
+
+True: each module of the project that the modules under test
+import is a new instance, with its own state. A package, also a
+link to a package of the workspace, is new only if it imports a
+mock.
+
+```ts
+fresh?: boolean;
 ```
 
 ### `MockOf`

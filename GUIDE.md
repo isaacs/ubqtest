@@ -521,6 +521,18 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
     sees the calls of the code under test. For a new instance of a
     module with no change to it, also a module under test, give an
     empty mock: `[() => import('../src/config.ts'), {}]`.
+  - **A new instance of all of it.** With `{ fresh: true }` as
+    the third argument, the modules under test and each module of
+    the project that they import are new, with their own state:
+    `await mockImport(() => import('../src/sdk.ts'), [], { fresh:
+    true })`. Two such calls give two instances that share no
+    state. Use it for code with state in modules, in place of an
+    empty mock for each such module. A package is not new, also a
+    link to a package of the workspace, unless it imports a mock.
+    The test file has the old instances: a spy on an object that
+    the test file imports does not see the calls of the new
+    instance. Get such a module from the same call, in the list
+    of modules under test.
   - **A mock for each test of a file.** Call `mockImport` one
     time, at the top level of the file, with the mock object in a
     `const`. To change the mock for one test, use `spyOn` or
@@ -843,7 +855,9 @@ ones.
 - A project module is new if its imports reach a mock, directly
   or through other project modules, in the text of the files. An
   `import()` with a name from a variable is not found:
-  give that module an empty mock. An `import type`, and an
+  give that module an empty mock. With `fresh: true`, on Node and
+  Deno, such an import of a project module is also new. On Bun it
+  is the module of the test file. An `import type`, and an
   `import('x')` in a type or in a comment, load no module and make
   no module new. An import statement at the start of a line counts,
   also in a block comment or in a string of more than one line.

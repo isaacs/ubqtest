@@ -841,3 +841,19 @@ test('the package as a module under test', async () => {
     assert.equal(out.split(hint('in.test.ts')).length, 2, out)
   }
 })
+
+test('fresh: true gives a new instance of each module of the project', async () => {
+  const load = () => import('./fixtures/fresh/uses.ts')
+  const shared = await load()
+  assert.equal(shared.take(), 1)
+  // With no option and no mock, the module is the one of the test file.
+  const same = await mockImport(load, [])
+  assert.equal(same.take(), 2)
+  const a = await mockImport(load, [], { fresh: true })
+  const b = await mockImport(load, [], { fresh: true })
+  assert.deepEqual([a.take(), a.take(), b.take(), shared.take()], [1, 2, 1, 3])
+  // An import() with a name from a variable: Bun gives it the
+  // module of the test file.
+  assert.equal(await shared.late(), 1)
+  assert.equal(await a.late(), process.versions.bun ? 2 : 1)
+})
