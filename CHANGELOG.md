@@ -39,7 +39,13 @@
   more. It keeps the import of a local function with the name of
   a test function, gives a TODO for an assertion in `waitFor`, and
   for two tests with one name. A type import of `@playwright/test`
-  comes from `playwright-core`. See CONVERT.md.
+  comes from `playwright-core`. `mockReset()` and
+  `vi.resetAllMocks()` write the first implementation of each spy
+  that the file shows. `mockRestore()` in the middle of a test is
+  `s.restore()`. A `vi.fn()` in an object with a cast gets a
+  variable, so that `assert.wasCalledTimes` has a typed spy.
+  `rejects.toBe(x)` is `assert.equal(await assert.rejects(p), x)`.
+  See CONVERT.md.
 
 - A call of `passes(fn)` that gives true is one assertion of the
   test, if `fn` ran an assertion. A test whose only check is a
