@@ -450,6 +450,10 @@ const TODO = {
   context: 'ubq has no test object. Use the functions of ubqtest in place of the parameter of this test function.',
   done: 'ubq has no done callback. Make the test function async, and await a promise.',
   mock: "Use mockImport: const { f } = await mockImport(() => import('<the module under test>'), [[() => import('<the dependency>'), { fn: spy(impl) }]]). The mock gives only the exports to replace: each other export is the real one. For a mock that each test needs, call it one time at the top level of the file, with the mock object in a const: spyOn(mock, 'fn', impl) then changes it for one test. The paths are from this test file. The mock replaces the dependency in each project module of the new instance, not in a package of node_modules: if only a package imports the dependency, see \"A dependency of a dependency\" in ubq guide mock.",
+  automock:
+    'This call has no factory: the old tool makes each export of the module a spy that returns undefined. ubq has no automock. Write the mock object by hand, with { fn: spy() } for each export that the test reads.',
+  spyMock:
+    "With { spy: true }, the old tool makes each export of the module a spy that calls the real function. ubq has no automock. Write the mock object by hand, with { fn: spy(real.fn) } for each export that the test reads: const real = await import('<the dependency>').",
   spyImpl:
     'A spy gets its implementation as an argument: spy(impl), spyOn(object, key, impl). To change it later: s.impl = () => value. For a different result in each call: spy.results(a, b), or for an async function spy.results(Promise.resolve(a), Promise.reject(error)). A call after the last result throws. A call is spy.calls[i]: { args, result, error }. For one call only: s.next.push(() => value).',
   spyResults:
@@ -4115,7 +4119,15 @@ export const convertSource = (
           path,
           ((method === 'waitFor' && args.some(hasAssertion) ? TODO.polled : VI[method]) ??
             (/mock|Mock|module/.test(method)
-              ? TODO.mock
+              ? TODO.mock +
+                (method !== 'mock'
+                  ? ''
+                  : args.length === 1
+                    ? ` ${TODO.automock}`
+                    : args[1]!.type === 'ObjectExpression' &&
+                        (args[1]!.properties as Node[]).some(p => nameOf(p.key as Node) === 'spy')
+                      ? ` ${TODO.spyMock}`
+                      : '')
               : /[Tt]imer|Time/.test(method)
                 ? TODO.timers
                 : `ubq has no ${nameOf(object)}.${method}.`)) + (callback ? ` ${TODO.tickCallback}` : ''),

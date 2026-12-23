@@ -1,4 +1,5 @@
-// `ubq convert`: the reset, the restore, and the name of a spy.
+// `ubq convert`: the reset, the restore, and the name of a spy, and
+// a mock with no factory.
 import { createRequire } from 'node:module'
 import { assert, test } from 'ubqtest'
 import { convertSource, todoComment } from '../src/convert.ts'
@@ -377,4 +378,34 @@ it('a', () => {
   assert.equal(r?.code.filter(line => line.endsWith('{ end: spy() } as Span')).length, 6)
   assert.equal(r?.code.filter(line => line.endsWith('{ end: spy() } as Span, b = 1')).length, 1)
   assert.equal(r?.code.filter(line => /^ {2}assert\(\w+\.end\.calls\.length > 0\)$/.test(line)).length, 7)
+})
+
+const MOCK =
+  "Use mockImport: const { f } = await mockImport(() => import('<the module under test>'), [[() => import('<the dependency>'), { fn: spy(impl) }]]). The mock gives only the exports to replace: each other export is the real one. For a mock that each test needs, call it one time at the top level of the file, with the mock object in a const: spyOn(mock, 'fn', impl) then changes it for one test. The paths are from this test file. The mock replaces the dependency in each project module of the new instance, not in a package of node_modules: if only a package imports the dependency, see \"A dependency of a dependency\" in ubq guide mock."
+
+test('vitest: the TODO of vi.mock with no factory names the mock object to write', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+import { load } from '../src/load'
+vi.mock('node:fs')
+vi.mock('../src/dep', { spy: true })
+vi.mock('../src/other', make)
+vi.doMock('../src/late')
+it('a', () => {
+  expect(load()).toBe(1)
+})
+`)
+  assert.deepEqual(r?.code.slice(3, -3), [
+    ...todo(
+      `${MOCK} This call has no factory: the old tool makes each export of the module a spy that returns undefined. ubq has no automock. Write the mock object by hand, with { fn: spy() } for each export that the test reads.`,
+    ),
+    "vi.mock('node:fs')",
+    ...todo(
+      `${MOCK} With { spy: true }, the old tool makes each export of the module a spy that calls the real function. ubq has no automock. Write the mock object by hand, with { fn: spy(real.fn) } for each export that the test reads: const real = await import('<the dependency>').`,
+    ),
+    "vi.mock('../src/dep', { spy: true })",
+    ...todo(MOCK),
+    "vi.mock('../src/other', make)",
+    ...todo(MOCK),
+    "vi.doMock('../src/late')",
+  ])
 })

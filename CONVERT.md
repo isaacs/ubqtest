@@ -1163,8 +1163,11 @@ Things to check by hand:
     is the real one, so a factory that spreads the real module
     (`...(await vi.importActual(path))`) needs no spread.
     `vi.mock(path)` with no factory makes each export a spy that
-    returns `undefined`: write a spy for each export that the test
-    uses.
+    returns `undefined`. ubq has no automock: write `{ fn: spy() }`
+    for each export that the test reads. With `vi.mock(path, { spy:
+    true })`, each spy calls the real function: write `{ fn:
+    spy(real.fn) }`, with `const real = await import(path)`. The
+    TODO of each of the two calls names its form.
   - To change a mock for one test (`mockReturnValue` on a mocked
     export, `vi.mocked(fn).mockImplementation(impl)`), use
     `spyOn(payment, 'charge', impl)`. The change is in the
