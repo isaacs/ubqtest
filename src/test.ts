@@ -141,9 +141,13 @@ const cover = async (id?: string): Promise<void> => {
 
 const checkName = (kind: string, name: unknown): void => {
   if (typeof name !== 'string' || !name) throw new TypeError(`${kind} name must be a string that is not empty`)
-  if (name.includes(SEPARATOR))
-    throw new TypeError(`${kind} name must not contain "${SEPARATOR}": ${JSON.stringify(name)}`)
 }
+
+/**
+ * A name as a part of an ID. The mark between the parts gets a
+ * backslash in a name: `a > b` is `a \> b`.
+ */
+const idPart = (name: string): string => name.replaceAll(SEPARATOR, ' \\> ')
 
 /** Throws for an option that ubq does not have: a file that is not TypeScript has no check of the names. */
 const checkOptions = (kind: string, name: string, options: object): void => {
@@ -173,7 +177,7 @@ const testFn = (name: string, a: TestOptions | TestFn, b?: TestFn): void => {
   // A wrapper function can call test(). The place of the test is the
   // first frame in the test file.
   const at = first?.file === file ? first : (userFrames(stack).find(f => f.file === file) ?? first)
-  const id = [file, ...(groups.at(-1)?.path ?? []), name].join(SEPARATOR)
+  const id = [file, ...(groups.at(-1)?.path ?? []), idPart(name)].join(SEPARATOR)
   if (ids.has(id)) {
     // The file does not stop here: one run shows each duplicate.
     failedOutside = true
@@ -250,7 +254,7 @@ export const describe: Describe = (name: string, a: TestOptions | (() => void), 
   checkName('describe', name)
   if (typeof fn !== 'function') throw new TypeError(`describe ${JSON.stringify(name)} has no function`)
   checkOptions('describe', name, options)
-  groups.push(makeGroup([...(groups.at(-1)?.path ?? []), name], options))
+  groups.push(makeGroup([...(groups.at(-1)?.path ?? []), idPart(name)], options))
   try {
     const result: unknown = fn()
     if (isPromise(result))
@@ -544,6 +548,28 @@ const openNow = (): Map<string, number> => {
 // The stdio pipes of the process, and all that was open before the
 // first test. These are not a fault of a test.
 let openAtStart = new Map<string, number>()
+/** What was open when the library loaded. */
+const openAtLoad = openNow()
+
+/** True after a call of `timersMayStay`. */
+let timersStay = false
+
+/**
+ * Tells ubq that a timer can be open when the tests of this file
+ * end. It is for a timer that the test cannot stop, such as an
+ * interval that a package starts when it loads. With this call,
+ * the process ends after the last test, with no error. A server or
+ * a socket that is open is an error as before. `reason` says who
+ * owns the timer. Call it at the top of the test file.
+ *
+ * ```ts
+ * timersMayStay('the router package starts an interval when it loads')
+ * ```
+ */
+export const timersMayStay = (reason: string): void => {
+  if (typeof reason !== 'string' || !reason) throw new TypeError('timersMayStay() needs the reason, as text')
+  timersStay = true
+}
 
 /**
  * What the TCP sockets and servers of the process connect to, or
@@ -645,15 +671,19 @@ const restore = (envBefore: NodeJS.ProcessEnv, envObject: NodeJS.ProcessEnv, cwd
   const assigned = process.env !== envObject
   // The variables as the test left them.
   const now = { ...process.env }
-  const changed = [...new Set([...Object.keys(now), ...Object.keys(envBefore)])].filter(
+  const differs = [...new Set([...Object.keys(now), ...Object.keys(envBefore)])].filter(
     name => now[name] !== envBefore[name],
   )
+  // A variable of the `restoreEnv` key gets its old value, with
+  // no failure.
+  const allowed = config().restoreEnv
+  const changed = allowed ? differs.filter(name => !allowed.includes(name)) : differs
   // An object that the test assigned can have the values of the
   // start, such as a copy that a hook made: that is not a change.
   // The old object comes back, with the values of the start.
   if (assigned) process.env = envObject
   for (const name of new Set([
-    ...changed,
+    ...differs,
     ...(assigned ? [...Object.keys(process.env), ...Object.keys(envBefore)] : []),
   ]))
     if (process.env[name] !== envBefore[name]) {
@@ -1001,6 +1031,12 @@ let waitedAgain = false
 const leaked = (): void => {
   idle = undefined
   if (finished || draining || queue.length) return
+  // The file said that its timers can stay. Bun cannot list what
+  // is open: there, each thing can stay.
+  if (timersStay && stillOpen(openAtLoad).every(open => /^(Timeout|Immediate)\b/.test(open))) {
+    noMoreWork()
+    process.exit()
+  }
   const pending = stillOpen()
   // On a slow machine, this timer and the last timer of a test can
   // be due in the same turn. Then nothing is open, and the process

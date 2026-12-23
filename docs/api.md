@@ -42,6 +42,7 @@ the order of the alphabet.
   - [`test`](#test)
     - [Names that `test` does not have](#names-that-test-does-not-have)
   - [`testdir`](#testdir)
+  - [`timersMayStay`](#timersmaystay)
 - [`ubqtest/browser`](#ubqtest-browser)
   - [`baseURL`](#baseurl)
   - [`browser`](#browser)
@@ -983,6 +984,23 @@ assert.deepEqual(list(dir), ['package.json', 'src/a.ts'])
 
 ```ts
 const testdir: (files?: Files) => string;
+```
+
+### `timersMayStay`
+
+Tells ubq that a timer can be open when the tests of this file
+end. It is for a timer that the test cannot stop, such as an
+interval that a package starts when it loads. With this call,
+the process ends after the last test, with no error. A server or
+a socket that is open is an error as before. `reason` says who
+owns the timer. Call it at the top of the test file.
+
+```ts
+timersMayStay('the router package starts an interval when it loads')
+```
+
+```ts
+const timersMayStay: (reason: string) => void;
 ```
 
 ## `ubqtest/browser`

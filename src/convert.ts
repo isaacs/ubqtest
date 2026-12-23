@@ -389,8 +389,6 @@ const TODO = {
     'A test above this one has the same name, in groups with the same names. ubq does not load a file with two tests of one name in a group. Give this test a different name, or delete it if it is a copy.',
   asyncGroup:
     'The function of describe must not be async in ubq. Await at the top level of the file, before describe().',
-  separator:
-    'The name of a test or of a group must not have " > " in it: ubq puts it between the names of the groups in the ID of a test. Use a different mark, such as " - ".',
   eventually:
     "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
   caught:
@@ -1750,8 +1748,6 @@ export const convertSource = (
     })
     let template = pieces.join('')
     const joined = names.map(list => list.join(''))
-    // " > " is the mark between the names in the ID of a test.
-    const marked = joined.some(name => name.includes(' > '))
     if (new Set(joined).size < joined.length) {
       index = true
       template += ' (${i})'
@@ -1839,11 +1835,7 @@ export const convertSource = (
     if (bound.some(name => read.has(name)) || (index && mentions(fn, 'i'))) return false
     const wrap = (cast || (given!.type !== table.type && given!.type !== 'Identifier')) && index
     replace(node.start, given!.start, `for (const ${index ? `[i, ${binding}]` : binding} of ${wrap ? '(' : ''}`)
-    replace(
-      given!.end,
-      title.end,
-      `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\`${marked ? ".replaceAll(' > ', ' - ')" : ''}`,
-    )
+    replace(given!.end, title.end, `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\``)
     const span = paramSpan(fn)!
     replace(span[0], span[1], '()')
     return true
@@ -2972,13 +2964,6 @@ export const convertSource = (
     const callee = call.callee as Node
     const fn = args.find(a => FUNCTION.has(a.type))
     let name: 'test' | 'describe' = kind
-    // The ID of a test is `file > group > test`.
-    const title = args[0]
-    if (
-      (title?.type === 'Literal' && typeof title.value === 'string' && title.value.includes(' > ')) ||
-      (title?.type === 'TemplateLiteral' && text(title).includes(' > '))
-    )
-      todo(path, TODO.separator)
     if (kind === 'describe' && fn?.async && !fromTap) todo(path, TODO.asyncGroup)
     // ava: test(name, macro, value)
     if (!fn && framework === 'ava' && args.length > 1) todo(path, TODO.macro)

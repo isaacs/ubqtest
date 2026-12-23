@@ -41,7 +41,7 @@ test('each entry runs, with its own env and files', () => {
   assert.equal(r.code, 0, r.out + r.err)
   assert.match(r.out, /^run one:\npass: 3 tests/)
   assert.match(r.out, /\nrun two:\npass: 2 tests/)
-  assert.match(r.out, /\nruns: 2 passed\n$/)
+  assert.match(r.out, /\nruns: 2 passed\. Total: 5 tests\n$/)
 })
 
 test('--run runs one entry; a name that is not an entry is an error', () => {
@@ -61,7 +61,10 @@ test('a file argument runs only in the entries that have the file', () => {
   const r = p.ubq('b.test.ts')
   assert.equal(r.code, 0, r.out + r.err)
   assert.match(r.out, /^run one:\npass: 1 test/)
-  assert.match(r.out, /\nruns: 1 passed\n$/)
+  // The entry that does not have the file says so, with no error.
+  assert.match(r.out, /\nrun two:\nno test files: the run two does not have the files of the command\n/)
+  assert.equal(r.err, '')
+  assert.match(r.out, /\nruns: 1 passed\. Total: 1 test\n$/)
 })
 
 test('a failure names its entry, and --failed runs it again only there', () => {
@@ -77,7 +80,7 @@ test('a failure names its entry, and --failed runs it again only there', () => {
   const r = p.ubq()
   assert.equal(r.code, 1, r.out + r.err)
   assert.match(r.out, /rerun: ubq --run two a\.test\.ts:6/)
-  assert.match(r.out, /\nruns: 1 of 2 failed: two\. Run one with: ubq --run <name>\n$/)
+  assert.match(r.out, /\nruns: 1 of 2 failed: two\. Total: 1 failed, 4 passed\. Run one with: ubq --run <name>\n$/)
   // The same test passed in the entry one: only two runs it again.
   const again = p.ubq('--failed')
   assert.equal(again.code, 1, again.out + again.err)
@@ -186,14 +189,14 @@ test('"coverage": "full" checks the coverage of all entries, after the last one'
   })
   const r = p.ubq()
   assert.equal(r.code, 0, r.out + r.err)
-  assert.match(r.out, /\nruns: 2 passed\n$/)
+  assert.match(r.out, /\nruns: 2 passed\. Total: 2 tests\n$/)
   // With one entry, a line ran in no test.
   p.configure({ include: ['a.test.ts'], coverage: 'full', runs: [{ name: 'one', env: { MODE: 'one' } }] })
   const one = p.ubq()
   assert.equal(one.code, 1, one.out + one.err)
   assert.match(
     one.out,
-    /\nruns: 1 passed\n1 range of code ran in no test of any run, and the configuration has "coverage": "full"\. See them: ubq uncovered\n$/,
+    /\nruns: 1 passed\. Total: 1 test\n1 range of code ran in no test of any run, and the configuration has "coverage": "full"\. See them: ubq uncovered\n$/,
   )
 })
 

@@ -229,6 +229,14 @@ test('a plain program keeps its console', () => {
   assert.equal(r.stderr, 'step 2: about to fail\n')
 })
 
+test('timersMayStay: a timer that is open after the tests is not an error', () => {
+  assert.deepEqual(ubq(['stay.ts']), { code: 0, out: ['pass: 1 test'], err: '' })
+  // A server is an error as before.
+  const r = ubq(['stay.ts'], { STAY_SERVER: '1' })
+  assert.equal(r.code, 1)
+  assert.match(r.out.join('\n'), /the tests ended, but the process did not exit\..*\n  still open: TCPServerWrap/)
+})
+
 test('hangs: a promise that never settles, a timeout, a process that stays alive', () => {
   // A project of its own: the test asks the store for the last run.
   const p = project()

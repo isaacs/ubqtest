@@ -65,7 +65,8 @@ has the API and the rules of ubq.
    tape has one more assertion for each subtest: subtract the
    count of subtests.
 7. **Clean up.** Set `"test": "ubq"` in the `scripts` of
-   `package.json`. Remove the old test tool, its plugins, and its
+   `package.json`. A watch script, such as `"test:watch": "vitest
+   --watch"`, becomes `"test:watch": "ubq --watch"`. Remove the old test tool, its plugins, and its
    configuration (`.taprc`, `vitest.config.*`, `jest.config.*`,
    `.mocharc.*`, `c8` and `nyc` settings), and the entries for the old
    tool in `types` of `tsconfig.json`. The report of step 3 names the
@@ -991,10 +992,7 @@ Things to check by hand:
   The index is also in the place of a value that the test gives no
   name to: a second `%s` with one parameter. A `$key` that the
   parameter `({ a })` does not have goes into it: `({ a, key })`. If
-  two rows give one name, the command adds the index: `row x (0)`. A
-  name of a test or of a group must not have `" > "` in it. If a row
-  gives such a name, the command adds `.replaceAll(' > ', ' - ')` to
-  the name. The
+  two rows give one name, the command adds the index: `row x (0)`. The
   types of the parameters go on the table: `as [number, string][]`. A
   parameter with no type that the test does not read is `unknown`
   there. The type argument of `it.each<[Row, number]>` goes on the
@@ -1852,9 +1850,9 @@ Find the kind of the failure before you change a line.
 | expected values to be deeply equal (with a difference of type or prototype) | The old assertion was loose. | Make the expected value exact, or use `assert.match`. |
 | assert.rejects (or assert.eventually) was not awaited | The old tool waited for it. | Add `await`. |
 | after the test ended: ... | The test starts work and does not wait for it. | `await` the work. This was a defect in the old test. |
-| the test changed the environment variable ... | The test sets `process.env` and does not put it back. | `env({ NAME: 'value' })`. |
+| the test changed the environment variable ... | The test sets `process.env` and does not put it back. | `env({ NAME: 'value' })`. If the code under test sets the variable: `"restoreEnv": ["NAME"]` in the configuration. |
 | the test did not end in 5000 ms, with `still open: ...` | The test leaves a server, a timer, or a process open. | Close it with `cleanup`. The `HANG` block names the line that opened it. |
-| the tests ended, but the process did not exit | A test or the code under test leaves a timer, a server, or a socket open. The old tool stopped its workers. | The `HANG` block names the line that opened it, and the test. Close it with `cleanup`, or use `fakeClock()` for a timer of the code under test. |
+| the tests ended, but the process did not exit | A test or the code under test leaves a timer, a server, or a socket open. The old tool stopped its workers. | The `HANG` block names the line that opened it, and the test. Close it with `cleanup`, or use `fakeClock()` for a timer of the code under test. For a timer that a package starts when it loads: `timersMayStay(reason)` at the top of the test file. |
 | an assertion fails in a helper that catches it, such as a search for the item that fits | ubq records a failed assertion before the throw, so a `try`, a `.catch`, or `assert.throws` around it does not hide the failure. In the old tool, a caught assertion was only an error. The command writes a TODO at a `try` around an assertion of the old tool. | Try the assertions with `passes(fn)`: `items.find(item => passes(() => check(item)))`. For one value, `isMatch` or `isDeepEqual` is enough. Then assert on the result. |
 | `duplicate test name` | Two tests of one group have one name. The old tool ran the two. The command writes a TODO at the second one, if the names are plain text. | Make the names different, or delete a copy. |
 | test name must be a string that is not empty | tap permits an empty name. | Give each test a name. A name from data can be empty, or two can be the same: use `JSON.stringify(value)`, and add ` #2` to a repeat. |

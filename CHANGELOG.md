@@ -37,6 +37,27 @@ New:
   parameter, and more values than the spy has parameters. The
   type check of such a call is much faster.
 
+- A path with `--changed` or `--failed` is a filter: `ubq
+  --changed test/api` runs only the tests of that folder that the
+  option selects. `ubq --exclude <pattern>` leaves a file, a
+  folder, or the files of a glob pattern out of a run. `ubq
+  --watch` runs `ubq --changed` now, and again after each change
+  to a file, until Ctrl-C. The last
+  line of a project with the `runs` key has the sum of the test
+  counts of its entries.
+
+- The `restoreEnv` key names environment variables that a test
+  can leave changed, such as one that the code under test sets.
+  The old value comes back after each test, with no failure.
+
+- `timersMayStay(reason)` at the top of a test file: a timer
+  that the test cannot stop, such as an interval of a package,
+  can be open when the tests end.
+
+- The name of a test or of a group can have ` > ` in it. In the
+  ID of the test it has a backslash: `x.test.ts > a \> b`. It was
+  an error before.
+
 - `ubq review` and `ubq check` read through `as` casts and `!`,
   count a call of an assertion helper as an assertion, give one
   note with a count for new `undefined` keys, show at most 200

@@ -15,14 +15,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import * as nodeModule from 'node:module'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, matchesGlob, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { conditionsEnv, config, domOf, nodeOptions, runName, takeRun, typecheckMode, UsageError } from './config.ts'
 import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
-import { coveredFiles, uncoveredRanges } from './query.ts'
+import { coveredFiles, lastRun, runCounts, type RunRow, uncoveredRanges } from './query.ts'
 import {
   DID_NOT_EXIT,
   EVENT_VERSION,
@@ -999,6 +999,16 @@ const runEntries = async (names: string[], args: string[]): Promise<number> => {
   const check = process.env.UBQ_COVERAGE_CHECK
   const fullCheck = config().coverage === 'full' && check !== '0' && !args.length
   const codes: (number | null)[] = []
+  /** The last run of the store before the first entry. Undefined with no store. */
+  let before: number | undefined
+  try {
+    const store = openStore()
+    before = lastRun(store.db) ?? 0
+    store.close()
+    // ubq: not measured: the tests have a store that opens
+  } catch {
+    // The total has no counts.
+  }
   for (const name of names) {
     process.stdout.write(`run ${name}:\n`)
     const child = spawn(
@@ -1017,15 +1027,24 @@ const runEntries = async (names: string[], args: string[]): Promise<number> => {
   const ran = codes.filter(code => code !== 2).length
   const failed = names.filter((_, at) => codes[at] !== 0 && codes[at] !== 2)
   let uncovered = 0
-  if (fullCheck && ran) {
+  /** The sum of the counts of the entries: `Total: 1 failed, 4 passed`. */
+  let total = ''
+  if (ran && before !== undefined) {
     const store = openStore()
-    uncovered = uncoveredRanges(store.db, coveredFiles(store.db)).length
+    if (fullCheck) uncovered = uncoveredRanges(store.db, coveredFiles(store.db)).length
+    const sum = store.db
+      .prepare(
+        `select 0 id, '' entry, sum(pass) pass, sum(fail) fail, sum(errors) errors, sum(skip) skip,
+           sum(unselected) unselected, max(code) code from run where id > ? and code is not null`,
+      )
+      .get(before) as unknown as RunRow
+    if (sum.code !== null) total = `Total: ${runCounts(sum).join(', ')}`
     store.close()
   }
   process.stdout.write(
     (failed.length
-      ? `runs: ${failed.length} of ${ran} failed: ${failed.join(', ')}. Run one with: ubq --run <name>\n`
-      : `runs: ${ran} passed\n`) +
+      ? `runs: ${failed.length} of ${ran} failed: ${failed.join(', ')}. ${total && total + '. '}Run one with: ubq --run <name>\n`
+      : `runs: ${ran} passed${total && '. ' + total}\n`) +
       (uncovered
         ? counted`${uncovered} range|ranges of code ran in no test of any run, and the configuration has "coverage": "full". See them: ubq uncovered\n`
         : ''),
@@ -1052,6 +1071,12 @@ export const run = async (args: string[]): Promise<number> => {
 
 /** Runs test files. `ends` gets each step for after the tests. */
 const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number> => {
+  if (args.includes('--watch')) {
+    const rest = args.filter(a => a !== '--watch')
+    const option = rest.find(a => a.startsWith('--') && a !== '--run' && !/^--exclude(=|$)/.test(a))
+    if (option) throw new UsageError(`--watch takes files, folders, --exclude, and --run, and not: ${option}`)
+    return (await import('./watch.ts')).watch(rest)
+  }
   args = takeRun(args)
   // A wrong configuration is an error of the command, before any
   // test process starts.
@@ -1119,6 +1144,16 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     selection = selection.toSpliced(base, 2)
     if (repeat) throw new UsageError('--baseline does not go with --repeat')
   }
+  /** The patterns of `--exclude`, as paths from the project root. */
+  const excluded: string[] = []
+  for (let i; (i = selection.findIndex(a => a === '--exclude' || a.startsWith('--exclude='))) >= 0;) {
+    const eq = selection[i]!.indexOf('=')
+    const pattern = eq < 0 ? (selection[i + 1] ?? '') : selection[i]!.slice(eq + 1)
+    if (!pattern || pattern.startsWith('--'))
+      throw new UsageError("--exclude needs a file, a folder, or a glob pattern, such as: ubq --exclude 'test/slow/**'")
+    excluded.push(rel(resolve(pattern)).replace(/\/$/, ''))
+    selection = selection.toSpliced(i, eq < 0 ? 2 : 1)
+  }
   const flags = selection.filter(a => a.startsWith('--'))
   const rest = selection.filter(a => !a.startsWith('--'))
   for (const flag of flags)
@@ -1134,7 +1169,13 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   // has the same check (UBQ_FULL). With the `runs` key, the check is
   // after the last entry.
   const fullCheck =
-    config().coverage === 'full' && check !== '0' && !rest.length && !flags.length && !shard && !config().runs
+    config().coverage === 'full' &&
+    check !== '0' &&
+    !rest.length &&
+    !flags.length &&
+    !excluded.length &&
+    !shard &&
+    !config().runs
   // The root of a monorepo with no tests of its own: each workspace
   // is a project, and gets its own run of the command.
   if (!rest.length) {
@@ -1143,14 +1184,19 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   }
   let files: Selected[]
   if (flags.length) {
-    if (rest.length || flags.length > 1)
-      throw new UsageError(`${flags[0]} takes no files, no test IDs, and no other option`)
+    if (flags.length > 1) throw new UsageError(`${flags[0]} takes no other option of its kind: ${flags[1]}`)
+    // A path is a filter: only the files that it names can run.
+    const only = rest.length ? select(rest) : undefined
+    if (only?.some(s => s.lines.length || s.ids.length))
+      throw new UsageError(`${flags[0]} takes files and folders, and no line and no test ID`)
+    const paths = only && new Set(only.map(s => s.file))
+    const inPaths = (s: { file: string }): boolean => !paths || paths.has(s.file)
     const store = openStore()
     if (flags[0] === '--failed') {
-      files = selectFailed(store)
+      files = selectFailed(store).filter(inPaths)
       store.close()
       if (!files.length) {
-        process.stderr.write('ubq: no failed tests\n')
+        process.stderr.write(`ubq: no failed tests${paths ? ' in the files of the command' : ''}\n`)
         return 0
       }
     } else {
@@ -1165,21 +1211,25 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
         else if (has.ids.length) has.ids = [...new Set([...has.ids, ...failed.ids])].sort()
       }
       store.close()
-      files = [...byFile.keys()].sort().map(file => byFile.get(file)!)
+      const all = [...byFile.keys()].sort().map(file => byFile.get(file)!)
+      files = all.filter(inPaths)
       if (!files.length) {
         process.stderr.write(
-          changed.length
-            ? `ubq: no tests for changes in ${changed.join(', ')}\n`
-            : 'ubq: no changes, no new tests, no failed tests\n',
+          all.length
+            ? 'ubq: no changes, no new tests, no failed tests in the files of the command\n'
+            : changed.length
+              ? `ubq: no tests for changes in ${changed.join(', ')}\n`
+              : 'ubq: no changes, no new tests, no failed tests\n',
         )
         // Nothing to do is a good state. A change that no test
         // runs is not.
-        return changed.length ? 2 : 0
+        return changed.length && !all.length ? 2 : 0
       }
       const list = (files: string[]): string =>
         files.slice(0, 10).join(', ') + (files.length > 10 ? `, and ${files.length - 10} more` : '')
       if (changed.length) process.stdout.write(`changed: ${list(changed)}\n`)
-      if (fresh.length) process.stdout.write(`new: ${list(fresh)}\n`)
+      const added = fresh.filter(file => inPaths({ file }))
+      if (added.length) process.stdout.write(`new: ${list(added)}\n`)
     }
   } else {
     files = select(rest)
@@ -1187,9 +1237,21 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     // has it.
     if (runName() && rest.length) {
       const own = testSet()
+      const all = files.length
       files = files.filter(f => own.has(f.file))
+      if (all && !files.length) {
+        process.stdout.write(`no test files: the run ${runName()} does not have the files of the command\n`)
+        return 2
+      }
     }
   }
+  if (excluded.length)
+    files = files.filter(
+      f =>
+        !excluded.some(
+          pattern => f.file === pattern || f.file.startsWith(pattern + '/') || matchesGlob(f.file, pattern),
+        ),
+    )
   if (shard && files.length) {
     // Each job of the split must get the same parts: the order of
     // the paths is the same on each machine.
@@ -1287,7 +1349,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     })
   // The user named what to run. The type errors of files that the
   // run does not use are counted, and do not fail it.
-  if (checking) checking.partial = rest.length > 0 || flags.length > 0
+  if (checking) checking.partial = rest.length > 0 || flags.length > 0 || excluded.length > 0
   // In the run of a workspace, the type checker uses a slot too. It
   // started already: it holds the slot from when it gets one.
   if (checking && slots) {
@@ -1352,7 +1414,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   // out the failures that the baseline has too.
   let baseline: Baseline | undefined
   if (baselineRef)
-    baseline = await runBaseline(baselineRef, rest.length || flags.length || shard ? files.map(f => f.file) : undefined)
+    baseline = await runBaseline(
+      baselineRef,
+      rest.length || flags.length || excluded.length || shard ? files.map(f => f.file) : undefined,
+    )
 
   // The service starts after the baseline, which can start its own.
   if (service) {

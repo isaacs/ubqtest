@@ -7,7 +7,6 @@ import { project } from './setup.ts'
 
 const files: Record<string, string> = {
   'name-empty.test.ts': "import { test } from 'ubqtest'\ntest('', () => {})\n",
-  'name-sep.test.ts': "import { test } from 'ubqtest'\ntest('a > b', () => {})\n",
   'no-fn.test.ts': "import { test } from 'ubqtest'\n;(test as (name: string) => void)('x')\n",
   'describe-no-fn.test.ts': "import { describe } from 'ubqtest'\n;(describe as (name: string) => void)('g')\n",
   'option.test.ts': "import { test } from 'ubqtest'\ntest('x', { retries: 2 } as object, () => {})\n",
@@ -100,12 +99,6 @@ test('each wrong use of the test API has a report with the cause', () => {
     '  TypeError: test name must be a string that is not empty',
     '  at name-empty.test.ts:2:1',
     "  > test('', () => {})",
-  )
-  has(
-    'ERROR name-sep.test.ts',
-    '  TypeError: test name must not contain " > ": "a > b"',
-    '  at name-sep.test.ts:2:1',
-    "  > test('a > b', () => {})",
   )
   has(
     'ERROR no-fn.test.ts',
@@ -211,7 +204,7 @@ test('each wrong use of the test API has a report with the cause', () => {
     '  rerun: ubq stray.test.ts:2',
   )
   assert(!r.out.includes('late 2'))
-  assert.equal(r.last, 'fail: 10 errors, 7 failed, 8 passed')
+  assert.equal(r.last, 'fail: 9 errors, 7 failed, 8 passed')
 })
 
 const asserts = `import { assert, isDeepEqual, isMatch, spy, test } from 'ubqtest'

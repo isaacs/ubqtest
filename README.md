@@ -113,6 +113,9 @@ A test file is also a plain program: `node test/parse.test.ts`,
 | `ubq nvim` | Sets up Neovim (0.12 or later) to use `ubq lsp`. A VS Code extension is in `vscode/`. |
 | `ubq --changed` | Runs the tests that ran code that changed after their last run, new test files, and the tests that failed in their last run. |
 | `ubq --failed` | Runs the tests that failed in their last run. |
+| `ubq --changed <paths>`, `ubq --failed <paths>` | The same, and only in these files and folders. |
+| `ubq --watch` | Runs `ubq --changed` now, and again after each change to a file, until Ctrl-C. |
+| `ubq --exclude <pattern> ...` | Leaves test files out of the run: a file, a folder, or a glob pattern. |
 | `ubq --repeat <n> ...` | Runs tests n times and counts the failures of each, to find a flaky test. |
 | `ubq --baseline <commit> ...` | Shows only the failures that the commit does not have. |
 | `ubq --max-time <ms> ...` | Stops the run after that time. Each file that did not end is an error. |

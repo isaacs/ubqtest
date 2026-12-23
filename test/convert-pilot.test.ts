@@ -533,7 +533,7 @@ test('a file that imports some names of vitest and uses the others as globals', 
   )
 })
 
-test('a name from a row of each with the mark of an ID in it gets a different mark', () => {
+test('a name from a row of each with the mark of an ID in it stays as it is', () => {
   assert.deepEqual(
     convert([
       "import { describe, expect, it } from 'vitest'",
@@ -544,9 +544,9 @@ test('a name from a row of each with the mark of an ID in it gets a different ma
     ]),
     [
       "import { describe, test } from 'ubqtest'",
-      "for (const v of ['> 2', '1']) test(`parses ${v}`.replaceAll(' > ', ' - '), () => {})",
-      "for (const [a, b] of [['a > b', 1]] as const) test(`q ${JSON.stringify(a)}`.replaceAll(' > ', ' - '), () => {})",
-      "for (const { n } of [{ n: 'a > b' }]) describe(`${n}`.replaceAll(' > ', ' - '), () => {})",
+      "for (const v of ['> 2', '1']) test(`parses ${v}`, () => {})",
+      "for (const [a, b] of [['a > b', 1]] as const) test(`q ${JSON.stringify(a)}`, () => {})",
+      "for (const { n } of [{ n: 'a > b' }]) describe(`${n}`, () => {})",
       "for (const v of ['>2', '1']) test(`parses ${v}`, () => {})",
     ],
   )

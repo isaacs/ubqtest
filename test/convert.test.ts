@@ -2400,11 +2400,11 @@ describe.each([['a'], ['b']])('group %s', s => {
   )
 })
 
-test('a name with the mark of a test ID in it has a TODO', () => {
+test('a name with the mark of a test ID in it has no TODO', () => {
   assert.deepEqual(
     convert("import { describe, it } from 'vitest'\nit('a > b', () => {})\ndescribe(`c > ${d}`, () => {})\n")?.todos
       .length,
-    2,
+    0,
   )
 })
 
@@ -3172,7 +3172,7 @@ describe('service', () => {
     [r?.framework, r?.todos.length, r?.code.trimEnd()],
     [
       'jest',
-      7,
+      6,
       `import { assert, describe, test } from 'ubqtest';
 // TODO(ubq): The imports of an ES module run before this line, also the
 // imports below it. If a module reads this value while it loads, load that
@@ -3233,9 +3233,6 @@ describe('service', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  // TODO(ubq): The name of a test or of a group must not have " > " in it:
-  // ubq puts it between the names of the groups in the ID of a test. Use a
-  // different mark, such as " - ".
   test('a > b', () => {
     assert.equal(1, 1);
   });

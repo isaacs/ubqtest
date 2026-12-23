@@ -55,6 +55,8 @@ ubq test/parse.test.ts:9 the test at that line
 ubq '<test id>'          one test, or the tests of a group
 ubq --failed             the tests that failed in their last run
 ubq --changed            the tests that ran code that changed, new or changed test files, and the tests that failed in their last run
+ubq --changed test/api   the same, and only in the test files of that folder (also with --failed)
+ubq --exclude 'test/slow/**'  all test files but these: a file, a folder, or a glob pattern. Also with a selection
 node test/parse.test.ts  a test file is a plain program (also: deno run -A, bun)
 ```
 
@@ -215,11 +217,16 @@ with the `ubq show` command.
   opened each thing, and the test that ran the line:
   `Timeout opened at src/poll.ts:94:5, in test: test/a.test.ts > polls`.
   The line can be in a package: then close what the package opened,
-  or use `fakeClock()` so that its timers do not start.
+  or use `fakeClock()` so that its timers do not start. For a timer
+  that the test cannot stop, such as an interval that a package
+  starts when it loads, call `timersMayStay(reason)` at the top of
+  the test file: then a timer can be open when the tests end. A
+  server or a socket is an error as before.
 - Two tests with the same name in one group are an error. The
   other tests run, and the run shows each duplicate.
-- The name of a test or of a group must not have ` > ` in it: the
-  ID of a test is `file > group > test`.
+- The ID of a test is `file > group > test`. A ` > ` in the name
+  of a test or of a group has a backslash in the ID: the test
+  `a > b` of `x.test.ts` has the ID `x.test.ts > a \> b`.
 - A call to `process.exit` in a test file is an error.
 - A failed assertion fails the test, also if code catches its
   error. To try assertions, use `passes(fn)`.
@@ -290,6 +297,7 @@ env({ NAME: 'value', OTHER: undefined })             // set or delete, until the
 stub(globalThis, 'navigator', value)                 // set a property, until the test ends. undefined fits each key
 cleanup(() => server.close())                        // runs when the test ends
 onTestFailed(() => console.error(child.output))      // runs when the test ends, if the test has a failure
+timersMayStay('the router starts an interval')       // at the top of the file: a timer can be open when the tests end
 markSource('test/fixtures')                          // a file or a folder that the test reads as data: a change to it selects the test for ubq --changed
 const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), await clock.next(), clock.tickSync(ms), clock.set(time)
 ```
@@ -604,6 +612,13 @@ ubq --changed           runs only the tests that ran the code that changed, new 
 ubq uncovered --diff    lists the code that you changed and that no test runs: write a test for it
 ubq mutate --diff       a mutation check of the lines that you changed (below)
 ```
+
+`ubq --watch` is for a person who edits code by hand: it runs `ubq
+--changed` now, and again after each change to a file of the
+project that git does not ignore, until Ctrl-C. It takes files and
+folders, `--exclude`, and `--run`, as `ubq --changed` does. An
+agent knows when its change is ready: it runs `ubq --changed` at
+that time, such as in a stop hook, and does not use `--watch`.
 
 `ubq --changed` also runs each test again after a change to the
 dependencies or the `ubq` key in `package.json`, to
@@ -1814,6 +1829,7 @@ Most projects need none. The keys of the `ubq` key of
 | `workers` | `ubq guide workers`. |
 | `define` | Global values that the source reads, as the `define` of vite gives them: `"define": { "__DEBUG__": true }`. |
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |
+| `restoreEnv` | Names of environment variables that a test can leave changed, such as one that the code under test sets: `"restoreEnv": ["NODE_ENV"]`. The old value comes back after each test, with no failure. |
 | `typecheck` | `"warn"`: a type error does not fail the run. `false`: no type check. See `ubq guide types`. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |

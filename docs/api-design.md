@@ -62,7 +62,7 @@ each test can run alone, by its ID.
 runs at once and must not be async. So each test has its ID,
 `file > group > test`, before the first test runs, and the command
 line can select a test by its ID or its line. For the same reason a
-name must be unique in its group, and must not have ` > ` in it.
+name must be unique in its group. A ` > ` in a name is ` \> ` in the ID.
 
 **Three options: `skip`, `fails`, and `timeout`.** Each other option
 throws. `skip` is the reason, as text, so a skipped test always says
@@ -424,7 +424,7 @@ reason. None has an opt-out.
 | A test whose promise can never settle fails. | The event that the test waits for cannot come. |
 | If the tests ended and the process does not exit, the file has an error. | A test or the file left something open. |
 | Two tests with the same name in one group are an error of the file. The other tests run. | The name is the ID of the test. |
-| A name of a test or a group with ` > ` in it throws. | ` > ` separates the parts of an ID. |
+| A ` > ` in a name of a test or a group is ` \> ` in the ID. | ` > ` separates the parts of an ID, and a name can have each text. |
 | `test()`, `describe()`, or a hook in a running test throws, and so does an async function of `describe`. | Each test of a file is known before the first one runs. |
 | A call of `process.exit` before the tests ended is an error of the file. | Exit code 0 with no summary would look like a pass. |
 | A mock of `mockImport` that replaced no import fails the test. | The code ran the real dependency. |

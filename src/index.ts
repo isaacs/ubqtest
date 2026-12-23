@@ -33,6 +33,7 @@ export {
   beforeEach,
   describe,
   test,
+  timersMayStay,
   type TestContext,
   type TestFn,
   type HookOptions,

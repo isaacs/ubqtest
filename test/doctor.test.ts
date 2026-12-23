@@ -73,7 +73,7 @@ test('doctor states the fix for each problem of the setup', () => {
   // An error of the configuration: the checks after it do not run.
   p.configure({ include: ['*.ts'], retry: 2 })
   assert.deepEqual(doctor().lines.slice(1), [
-    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
+    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, restoreEnv, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
     'doctor: 1 problem. The other checks need a configuration with no error: correct it, and run ubq doctor again.',
   ])
 

@@ -290,6 +290,13 @@ test('a test that changes the environment or the working directory fails', () =>
       'fail: 2 failed, 2 passed',
     ],
   )
+  // A variable of the "restoreEnv" key gets its old value, with no
+  // failure.
+  p.configure({ restoreEnv: ['LEAK_A', 'LEAK_B', 'LEAK_LONG'] })
+  const some = p.ubq('leak.ts')
+  assert.contains(some.out, '  the test changed the environment variable LEAK_TOKEN and did not put it back.')
+  p.configure({ restoreEnv: ['LEAK_A', 'LEAK_B', 'LEAK_LONG', 'LEAK_TOKEN'] })
+  assert.equal(p.ubq('leak.ts').last, 'fail: 1 failed, 3 passed')
 })
 
 test('a test that assigns process.env fails, and the old object comes back', () => {

@@ -38,6 +38,8 @@ export interface Config {
   decoratorVersion?: '2022-03' | '2023-11'
   /** Values of the environment for each test process, as `test.env` of vitest gives them. */
   env?: Record<string, string>
+  /** Environment variables that a test can leave changed: the old value comes back after each test, with no failure. */
+  restoreEnv?: string[]
   /** False: a run does not check the types. "warn": a type error does not fail the run. */
   typecheck?: boolean | 'warn'
   /** The old form of `"typecheck": false`. */
@@ -210,6 +212,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   transform: [v => v === 'typescript' || v === 'swc', '"typescript" or "swc"'],
   decoratorVersion: [v => v === '2022-03' || v === '2023-11', '"2022-03" or "2023-11"'],
   env: [textValues, 'an object of names and text values, such as { "MODE": "dev" }'],
+  restoreEnv: [globs, 'a list of names of environment variables, such as ["NODE_ENV"]'],
   typecheck: [v => typeof v === 'boolean' || v === 'warn', 'true, false, or "warn"'],
   skipTypecheck: [v => typeof v === 'boolean', 'true or false'],
   coverage: [v => v === 'full', '"full"'],

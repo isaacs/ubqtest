@@ -1,5 +1,5 @@
 // Selection of tests: by ID, and by the result of the last run.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +25,28 @@ test('a test ID selects one test, and a group ID selects its tests', () => {
   rmSync(p.dir, { recursive: true })
 })
 
+test('a name with " > " in it has a backslash in the ID', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'mark.test.ts'),
+    `import { assert, describe, test } from 'ubqtest'
+describe('x > y', () => {
+  test('a > b', () => assert.equal(1, +process.env.WANT!))
+  test('a', () => assert.equal(1, 1))
+})
+`,
+  )
+  const r = p.ubq('mark.test.ts')
+  assert.match(r.out, /^FAIL mark\.test\.ts > x \\> y > a \\> b\n/)
+  // The ID selects the test, and the ID of its group selects the group.
+  env({ WANT: '1' })
+  assert.equal(p.ubq('mark.test.ts > x \\> y > a \\> b').last, 'pass: 1 test, 1 not selected')
+  assert.equal(p.ubq('mark.test.ts > x \\> y').last, 'pass: 2 tests')
+  assert.equal(p.ubq('--failed').code, 0)
+  assert.match(p.ubq('show', 'mark.test.ts > x \\> y > a \\> b').out, /^pass mark\.test\.ts > x \\> y > a \\> b\n/)
+})
+
 test('--failed runs the tests that failed in their last run', () => {
   const p = project()
   p.configure({ include: ['flip.ts', 'pass.ts'] })
@@ -36,7 +58,7 @@ test('--failed runs the tests that failed in their last run', () => {
   assert.equal(p.ubq('--failed').last, 'pass: 1 test, 2 not selected')
   // Now no test has a failure as its last result.
   assert.deepEqual([p.ubq('--failed').code, p.ubq('--failed').err], [0, 'ubq: no failed tests\n'])
-  assert.equal(p.ubq('--failed', 'flip.ts').code, 4)
+  assert.equal(p.ubq('--failed', 'flip.ts:3').code, 4)
   assert.equal(p.ubq('--nope').code, 4)
   rmSync(p.dir, { recursive: true })
 })
@@ -70,6 +92,86 @@ test('--changed runs the test files that loaded a changed file', () => {
   assert.equal(p.ubq('--changed').code, 0)
   assert.equal(p.ubq('--changed', '--failed').code, 4)
   rmSync(p.dir, { recursive: true })
+})
+
+test('a path with --changed or --failed is a filter', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'test'))
+  cpSync(join(p.dir, 'flip.ts'), join(p.dir, 'test/new.test.ts'))
+  p.configure({ include: ['flip.ts', 'pass.ts', '**/*.test.ts'] })
+  p.set('fail')
+  assert.equal(p.ubq().code, 1)
+  // The two copies of flip.ts have a failed test.
+  assert.equal(p.ubq('--failed', 'test').last, 'fail: 1 failed, 0 passed, 2 not selected')
+  assert.deepEqual(
+    [p.ubq('--failed', 'pass.ts').code, p.ubq('--failed', 'pass.ts').err],
+    [0, 'ubq: no failed tests in the files of the command\n'],
+  )
+  p.set('pass')
+  assert.equal(p.ubq().code, 0)
+  appendFileSync(join(p.dir, 'flip.ts'), '\n// a change\n')
+  appendFileSync(join(p.dir, 'test/new.test.ts'), '\n// a change\n')
+  // A file with no change does not run, and a change in a file
+  // that the command does not name does not run.
+  const none = p.ubq('--changed', 'pass.ts')
+  assert.deepEqual(
+    [none.code, none.err],
+    [0, 'ubq: no changes, no new tests, no failed tests in the files of the command\n'],
+  )
+  const one = p.ubq('--changed', 'test')
+  assert.equal(one.last, 'pass: 3 tests', one.out + one.err)
+  // The change of the other file is there for the next run.
+  assert.equal(p.ubq('--changed').last, 'pass: 3 tests')
+  assert.match(p.ubq('--changed', 'flip.ts:3').err, /--changed takes files and folders, and no line and no test ID/)
+})
+
+test('--watch runs --changed now, and again after a change', { timeout: 60_000 }, async () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true, force: true }))
+  p.configure({ include: ['pass.ts'] })
+  // A file that git ignores does not start a run.
+  spawnSync('git', ['init', '-q'], { cwd: p.dir })
+  writeFileSync(join(p.dir, '.gitignore'), 'out.txt\n')
+  assert.match(
+    p.ubq('--watch', '--failed').err,
+    /--watch takes files, folders, --exclude, and --run, and not: --failed/,
+  )
+  assert.equal(p.ubq('--watch', 'nope.ts').code, 4)
+  const child = spawn('node', [cli, '--watch'], { cwd: p.dir, env: { ...process.env, CI: '' } })
+  cleanup(() => void child.kill())
+  let out = ''
+  child.stdout.setEncoding('utf8').on('data', text => (out += text))
+  const waits = (): number => out.split('watch: waiting for a change. Stop with Ctrl-C.\n').length - 1
+  await assert.eventually(waits, 1, { timeout: 30_000 })
+  assert.match(out, /^new: pass\.ts\n/)
+  writeFileSync(join(p.dir, 'out.txt'), 'x')
+  const runs = waits()
+  appendFileSync(join(p.dir, 'src/shape.ts'), '\n// a change\n')
+  await assert.eventually(() => out.includes('changed: src/shape.ts\n') && waits() > runs, true, { timeout: 30_000 })
+})
+
+test('--exclude leaves files out of the selection', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'test/slow'), { recursive: true })
+  cpSync(join(p.dir, 'flip.ts'), join(p.dir, 'test/new.test.ts'))
+  cpSync(join(p.dir, 'flip.ts'), join(p.dir, 'test/slow/more.test.ts'))
+  p.configure({ include: ['flip.ts', '**/*.test.ts'] })
+  p.set('pass')
+  assert.equal(p.ubq().last, 'pass: 9 tests')
+  // A glob pattern, a folder, and a file.
+  assert.equal(p.ubq('--exclude', '**/slow/**').last, 'pass: 6 tests')
+  assert.equal(p.ubq('--exclude=test/slow/').last, 'pass: 6 tests')
+  assert.equal(p.ubq('--exclude', 'test', '--exclude', 'nope.ts').last, 'pass: 3 tests')
+  assert.equal(p.ubq('test', '--exclude', 'test/new.test.ts').last, 'pass: 3 tests')
+  // With --changed and --failed, too.
+  p.set('fail')
+  assert.equal(p.ubq().code, 1)
+  assert.equal(p.ubq('--failed', '--exclude', 'test').last, 'fail: 1 failed, 0 passed, 2 not selected')
+  assert.equal(p.ubq('--exclude', '*', '--exclude', 'test').code, 2)
+  assert.match(p.ubq('--exclude').err, /--exclude needs a file, a folder, or a glob pattern/)
+  assert.equal(p.ubq('--exclude', '--failed').code, 4)
 })
 
 test('ubq does not go into a folder that has its own package.json', () => {
@@ -161,7 +263,7 @@ test('a wrong ubq key in package.json is an error that names the keys', () => {
   }
   assert.deepEqual(err({ testMatch: ['x'] }), [
     4,
-    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs\n',
+    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, restoreEnv, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs\n',
   ])
   assert.deepEqual(err({ include: 'test' }), [
     4,
