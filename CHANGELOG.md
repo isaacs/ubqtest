@@ -3,7 +3,7 @@
 ## 2.0
 
 Breaking: a project that passes on 1.11 can fail on 2.0 in these
-three cases.
+four cases.
 
 - `calls[n].args` of a typed spy has the types of the parameters.
   It was `unknown[]`. An `assert.deepEqual` or `assert.equal` on
@@ -19,6 +19,16 @@ three cases.
 - With `"typecheck": "warn"`, a type error in a file of type
   tests (`*.test-d.ts`, `*.spec-d.ts`) fails the run. Before, it
   was a warning. Correct the type test.
+
+- The type check reads the test files of the run, what they
+  import, and the declaration files (`*.d.ts`) and files of type
+  tests that the `tsconfig.json` lists. Before, it read each file
+  of the config, which took 42 seconds at the root of a large
+  repository. A `declare global` or a `declare module` in a `.ts`
+  file that no test file imports is not read, and a use of such a
+  name is a type error. Move the declaration to a `.d.ts` file. A
+  type error in a source file that no test file imports is not
+  reported: `tsc --noEmit` reports it.
 
 New:
 

@@ -1,10 +1,20 @@
 // Type checks next to the tests, in each run of a TypeScript project.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assert, cleanup, test } from 'ubqtest'
-import { expectedOf } from '../src/typecheck.ts'
+import { any, assert, cleanup, test } from 'ubqtest'
+import { expectedOf, runConfig } from '../src/typecheck.ts'
 import { cli, project } from './setup.ts'
 
 const modules = fileURLToPath(new URL('../node_modules/', import.meta.url))
@@ -115,8 +125,8 @@ test('passes at run time', () => {
   // A run of a selection checks the types too. The second run reads
   // the data of the first one, and reports the same errors.
   assert(existsSync(join(p.dir, '.ubq', 'types', 'tsbuildinfo')))
-  // The type errors of a file that the run did not use are counted,
-  // and the run does not fail for them.
+  // The checker reads only the test files of the run, and what
+  // they import.
   const one = p.ubq('pass.ts')
   assert.deepEqual(
     [
@@ -126,7 +136,7 @@ test('passes at run time', () => {
         .split('\n')
         .slice(-2),
     ],
-    [0, ['skip pass.ts > not on this platform: needs a GPU', 'pass: 5 tests, 1 skipped, 2 type errors in other files']],
+    [0, ['skip pass.ts > not on this platform: needs a GPU', 'pass: 5 tests, 1 skipped']],
   )
   const repeat = p.ubq('--repeat', '2', 'pass.ts')
   assert.deepEqual([repeat.code, repeat.out.includes('TS2322')], [0, false])
@@ -186,24 +196,144 @@ test('${name}', () => {
   writeFileSync(join(p.dir, 'first.test.ts'), source('first'))
   // The config of the root does not have this file.
   writeFileSync(join(p.dir, 'second/tsconfig.json'), config(['*.ts']))
-  writeFileSync(join(p.dir, 'second/second.test.ts'), source('second'))
+  // The test file imports only a type of this file: no test runs it.
+  writeFileSync(join(p.dir, 'second/shape.ts'), "export type Shape = { n: number }\nexport const bad: number = 'x'\n")
+  // No test file imports this file: the checker does not read it.
+  writeFileSync(join(p.dir, 'second/alone.ts'), "export const bad: number = 'x'\n")
+  writeFileSync(
+    join(p.dir, 'second/second.test.ts'),
+    source('second') + "import type { Shape } from './shape.ts'\nexport const shape: Shape = { n: 1 }\n",
+  )
   const all = p.ubq()
   assert.deepEqual(
-    [all.code, all.last, all.out.includes('at first.test.ts:2:7'), all.out.includes('at second/second.test.ts:2:7')],
-    [1, 'fail: 0 failed, 2 passed, 2 type errors', true, true],
+    [
+      all.code,
+      all.last,
+      all.out.includes('at first.test.ts:2:7'),
+      all.out.includes('at second/second.test.ts:2:7'),
+      all.out.includes('at second/shape.ts:2:14'),
+      all.out.includes('alone.ts'),
+    ],
+    [1, 'fail: 0 failed, 2 passed, 3 type errors', true, true, true, false],
   )
   const one = p.ubq('second/second.test.ts')
   assert.deepEqual(
-    [one.code, one.out.includes('first.test.ts'), one.last],
+    [one.code, one.out.includes('first.test.ts') || one.out.includes('shape.ts'), one.last],
     [1, false, 'fail: 0 failed, 1 passed, 1 type error, 1 type error in other files'],
   )
   // The run does not print the error of the other file. The store
   // has it, and `ubq failures` prints it.
   const stored = p.ubq('failures')
   assert.deepEqual(
-    [stored.out.includes('at second/second.test.ts:2:7'), stored.out.includes('at first.test.ts:2:7'), stored.last],
+    [stored.out.includes('at second/second.test.ts:2:7'), stored.out.includes('at second/shape.ts:2:14'), stored.last],
     [true, true, 'fail: 0 failed, 1 passed, 1 type error, 1 type error in other files'],
   )
+})
+
+test('the checker reads the test files of the run, what they import, declaration files, and type tests', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const name of ['typescript', '@typescript', '@types'])
+    symlinkSync(join(modules, name), join(p.dir, 'node_modules', name), 'junction')
+  const options = {
+    module: 'nodenext',
+    target: 'esnext',
+    strict: true,
+    noEmit: true,
+    allowImportingTsExtensions: true,
+    types: ['node'],
+  }
+  mkdirSync(join(p.dir, 'base'))
+  mkdirSync(join(p.dir, 'src/deep'), { recursive: true })
+  // The lists are those of a config that the tsconfig.json extends.
+  writeFileSync(
+    join(p.dir, 'base/tsconfig.json'),
+    JSON.stringify({ compilerOptions: options, include: ['../src/**/*', '../*.test.ts', '../*.mjs'] }),
+  )
+  writeFileSync(join(p.dir, 'tsconfig.json'), JSON.stringify({ extends: './base/tsconfig.json' }))
+  // A global that a declaration file gives, which no file imports.
+  writeFileSync(join(p.dir, 'src/deep/globals.d.ts'), 'declare const BUILD: string\n')
+  writeFileSync(join(p.dir, 'src/used.ts'), 'export const used = (): string => BUILD\n')
+  writeFileSync(join(p.dir, 'src/alone.ts'), "export const alone: number = 'x'\n")
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { used } from './src/used.ts'\ntest('a', () => assert.equal(typeof used, 'function'))\n",
+  )
+  // The config has no allowJs: the checker does not get this file.
+  writeFileSync(join(p.dir, 'b.test.mjs'), "import { assert, test } from 'ubqtest'\ntest('b', () => assert(true))\n")
+  p.configure({ include: ['*.test.ts', '*.test.mjs'] })
+  const fine = p.ubq()
+  assert.equal(fine.last, 'pass: 2 tests', fine.out + fine.err)
+  // The config that ubq made for the checker is not there after the run.
+  assert.deepEqual(
+    readdirSync(join(p.dir, '.ubq/types')).filter(name => name.endsWith('.json')),
+    [],
+  )
+  // A file of type tests is not a test file of the run.
+  writeFileSync(join(p.dir, 'src/shape.test-d.ts'), "export const shape: number = 'x'\n")
+  const types = p.ubq()
+  assert.deepEqual(
+    [types.last, types.out.includes('at src/shape.test-d.ts:1:14')],
+    ['fail: 0 failed, 2 passed, 1 type error', true],
+  )
+  rmSync(join(p.dir, 'src/shape.test-d.ts'))
+  // A run of a selection keeps its data in a different file.
+  assert.equal(p.ubq('a.test.ts').last, 'pass: 1 test')
+  assert.deepEqual(readdirSync(join(p.dir, '.ubq/types')).sort(), ['tsbuildinfo', 'tsbuildinfo-part'])
+  // A base config that ubq cannot read: the checker reads each file of the config.
+  writeFileSync(
+    join(p.dir, 'tsconfig.json'),
+    JSON.stringify({
+      extends: ['./base/tsconfig.json', 'no-such-package/tsconfig.json'],
+      compilerOptions: options,
+      include: ['src', '*.test.ts'],
+    }),
+  )
+  const whole = p.ubq()
+  assert.deepEqual([whole.out.includes('at src/alone.ts:1:14'), whole.out.includes('TS6053')], [true, true], whole.out)
+})
+
+test('runConfig: the config of a run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ubq-runconfig-'))
+  cleanup(() => rmSync(dir, { recursive: true }))
+  const at = (name: string): string => join(dir, name).split(sep).join('/')
+  const write = (json: object): void => writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify(json))
+  const made = (...files: string[]): unknown => JSON.parse(runConfig(join(dir, 'tsconfig.json'), files.map(at))!)
+  // No lists: each file below the config.
+  write({})
+  const all = made('a.test.ts', 'b.test.js') as { include: string[] }
+  assert.matchOnly(all, { extends: at('tsconfig.json'), files: [at('a.test.ts')], include: any.array })
+  assert.deepEqual(
+    [all.include.length, all.include.slice(0, 4)],
+    [11, [at('**/*.d.ts'), at('**/*.d.mts'), at('**/*.d.cts'), at('**/*.test-d.ts')]],
+  )
+  // `files` and no `include`: no pattern. JavaScript with allowJs.
+  write({ compilerOptions: { allowJs: true }, files: ['env.d.ts', 'main.ts', 'b.test.js'], exclude: ['c.test.ts'] })
+  assert.matchOnly(made('a.test.ts', 'b.test.js', 'c.test.ts'), {
+    extends: at('tsconfig.json'),
+    files: [at('env.d.ts'), at('b.test.js')],
+    include: [],
+  })
+  // Each form of an `include` pattern.
+  write({
+    include: ['src', 'lib/**', 'test/*.ts', '${configDir}/types/env.d.ts', 'x/*.test.ts', 'main.ts'],
+    references: [{ path: './lib' }],
+  })
+  const config = made('test/a.test.ts', 'other/b.test.ts') as {
+    files: string[]
+    include: string[]
+    references: unknown
+  }
+  assert.deepEqual(
+    [config.files, config.references, config.include.filter(name => name.endsWith('.d.ts'))],
+    [
+      [at('test/a.test.ts')],
+      [{ path: at('lib') }],
+      [at('src/**/*.d.ts'), at('lib/**/*.d.ts'), at('test/*.d.ts'), at('types/env.d.ts')],
+    ],
+  )
+  // A config that is not there.
+  assert.equal(runConfig(join(dir, 'none/tsconfig.json'), []), undefined)
 })
 
 test('a TypeScript with no native program, and a native program that does not start', () => {
@@ -557,7 +687,6 @@ test('a type error in a folder that is a different project is not an error of th
   cleanup(() => rmSync(p.dir, { recursive: true }))
   for (const name of ['typescript', '@typescript', '@types'])
     symlinkSync(join(modules, name), join(p.dir, 'node_modules', name), 'junction')
-  // No `include`: the checker reads each file below the config.
   writeFileSync(
     join(p.dir, 'tsconfig.json'),
     JSON.stringify({
@@ -578,7 +707,7 @@ test('a type error in a folder that is a different project is not an error of th
   mkdirSync(join(p.dir, 'own'))
   writeFileSync(
     join(p.dir, 'own/fine.test.ts'),
-    "import { assert, test } from 'ubqtest'\ntest('fine', () => assert(true))\n",
+    "import { assert, test } from 'ubqtest'\nimport { n } from '../other/deep/bad.ts'\ntest('fine', () => assert(n))\n",
   )
   assert.equal(p.ubq().last, 'pass: 1 test')
   // With no package.json there, the folder is of this project.

@@ -419,7 +419,11 @@ each run starts `tsc --noEmit --incremental` at the same time as
 the tests, for each `tsconfig.json` from a test file up to the
 root. A type error fails the run. The cost in wall time is small
 because the checker runs next to the tests and keeps its data in
-`.ubq/types/`. A run of a selection fails only for the type
+`.ubq/types/`. ubq gives the checker a config that extends the
+`tsconfig.json`, with the test files of the run, the declaration
+files, and the files of type tests as its files: the checker
+reads those and what they import, not each file of a large
+repository. A run of a selection fails only for the type
 errors of the files that it used, and counts the others in its
 summary. The `typecheck` key makes type errors warnings
 (`"warn"`), or turns the check off (`false`). There is no list of

@@ -1148,7 +1148,7 @@ describe('forms', () => {
   // The old type errors stay, with no cast.
   const after = p.ubq('old.test.ts')
   assert.match(after.out, /^TYPE old\.test\.ts\n.*TS2322.*'string' is not assignable to type 'number'/m)
-  assert.equal(after.last, 'fail: 0 failed, 2 passed, 1 type error, 1 type error in other files', after.out)
+  assert.equal(after.last, 'fail: 0 failed, 2 passed, 1 type error', after.out)
   assert(!/ubq\.typecheck/.test(r.out))
 
   // More than 5 errors that are left: they become warnings.
@@ -1158,11 +1158,11 @@ describe('forms', () => {
       `import { expect, it } from 'vitest'\n${Array.from({ length: n }, (_, i) => `const n${i}: number = 'one'\n`).join('')}it('a', () => expect(n0).toBe(n0))\n`,
     )
   const key = () => (JSON.parse(readFileSync(join(p.dir, 'package.json'), 'utf8')) as { ubq?: unknown }).ubq
-  // With the one of old.test.ts: 5, then 6.
-  many(4)
+  // The count is of the files of the command: 5, then 6.
+  many(5)
   p.ubq('convert', 'clean.test.ts')
   assert.equal(key(), undefined)
-  many(5)
+  many(6)
   // The dry run writes nothing.
   p.ubq('convert', '--dry', 'clean.test.ts')
   assert.equal(key(), undefined)
@@ -1175,12 +1175,12 @@ describe('forms', () => {
   assert.equal(p.ubq('clean.test.ts').code, 0)
   // A project that has the key keeps it.
   p.configure({ typecheck: true })
-  many(5)
+  many(6)
   assert(!/ubq\.typecheck/.test(p.ubq('convert', 'clean.test.ts').out))
   assert.deepEqual(key(), { typecheck: true })
   // No package.json: the output has the key to add.
   rmSync(join(p.dir, 'package.json'))
-  many(5)
+  many(6)
   assert.match(p.ubq('convert', 'clean.test.ts').out, /^add to "ubq" in package\.json: "typecheck": "warn"\./m)
 })
 

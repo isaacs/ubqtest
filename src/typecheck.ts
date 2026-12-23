@@ -1,13 +1,13 @@
 // Type checks next to the tests: the runner starts the type checker
 // of the project, and reports each error as an event.
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TypeCheckError } from './events.ts'
 import type { Checking } from './plain.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
-import { listed, OWN_CONFIG, plainJson, type Tsconfig } from './tsconfig.ts'
+import { listed, OWN_CONFIG, plainJson, type Tsconfig, tsLists, tsOptions } from './tsconfig.ts'
 
 /** A file of type tests, by the name that vitest gives them. */
 export const TYPE_TEST_FILE = /\.(test|spec)-d\.[cm]?tsx?$/
@@ -177,16 +177,83 @@ const configFiles = (root: string, files: string[]): string[] => {
   return [...configs.values()]
 }
 
-/** Runs the checker on one config file. */
+/**
+ * The names of the files that the checker reads also if no test
+ * file imports them: declaration files, which can declare a
+ * global or a module, and files of type tests.
+ */
+const ALWAYS = [
+  ...['ts', 'mts', 'cts'].map(ext => `*.d.${ext}`),
+  ...['test', 'spec'].flatMap(kind => ['ts', 'tsx', 'mts', 'cts'].map(ext => `*.${kind}-d.${ext}`)),
+]
+
+/** The patterns for the `ALWAYS` files of one `include` pattern of a tsconfig. */
+const always = (pattern: string): string[] => {
+  const last = pattern.split('/').at(-1)!
+  if (/\.d\.[cm]?ts$/.test(last) || TYPE_TEST_FILE.test(last)) return [pattern]
+  // `src/*` and `src/**/*.ts`: the files of the same folders.
+  if (/^\*(\.[cm]?tsx?)?$/.test(last)) return ALWAYS.map(name => pattern.slice(0, -last.length) + name)
+  // A folder.
+  if (last === '**' || !/[*?]|\.([cm]?[jt]sx?|json)$/.test(last))
+    return ALWAYS.map(name => `${pattern}${pattern && '/'}${last === '**' ? '' : '**/'}${name}`)
+  return []
+}
+
+/**
+ * The text of a config that extends `config`, for a check of the
+ * test files of the run (`files`, absolute paths) and of what they
+ * import. The checker reads no other source file that `config`
+ * lists, only its declaration files and its files of type tests.
+ * Undefined if a config that `config` extends cannot be read: the
+ * check is then of `config` itself.
+ */
+export const runConfig = (config: string, files: string[]): string | undefined => {
+  const folder = dirname(config)
+  try {
+    const lists = tsLists(config)
+    const options = tsOptions(config)
+    const js = !!options.allowJs || !!options.checkJs
+    const path = (name: string): string => resolve(folder, name).split(sep).join('/')
+    // A config does not get the references of the config that it extends.
+    const { references } = JSON.parse(plainJson(readFileSync(config, 'utf8'))) as Tsconfig
+    return JSON.stringify({
+      extends: path(config),
+      ...(references && { references: references.map(ref => ({ ...ref, path: path(ref.path) })) }),
+      files: [
+        ...(lists.files ?? []).filter(name => always(name).length).map(path),
+        ...files.filter(file => (js || /\.[cm]?tsx?$/.test(file)) && listed(lists, folder, file)).map(path),
+      ],
+      include: (lists.include ?? (lists.files ? [] : [''])).flatMap(always).map(path),
+    })
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Runs the checker on one config file, for the test files of the
+ * run (`files`, absolute paths). `part` is true for a run of a
+ * selection of the tests.
+ */
 const check = (
   tsc: string[],
   root: string,
   config: string,
+  files: string[],
+  part: boolean,
 ): { child?: ChildProcess; errors: Promise<TypeCheckError[]> } => {
   // The checker keeps its data for the next run. Each config has
-  // its own file.
+  // its own file. A selection has a different one: its data is
+  // not that of all the tests.
   const folder = dirname(config)
-  const name = folder === root ? 'tsbuildinfo' : `tsbuildinfo-${rel(folder).replaceAll('/', '-')}`
+  const name = `tsbuildinfo${folder === root ? '' : `-${rel(folder).replaceAll('/', '-')}`}${part ? '-part' : ''}`
+  // Two runs at the same time have different test files.
+  const made = join(stateDir(), 'types', `${name}-${process.pid}.json`)
+  const text = runConfig(config, files)
+  if (text !== undefined) {
+    mkdirSync(dirname(made), { recursive: true })
+    writeFileSync(made, text)
+  }
   const failed = (error: Error): TypeCheckError[] => [
     { type: 'type-error', code: 'ubq', message: `the type checker did not start: ${error.message}` },
   ]
@@ -203,7 +270,7 @@ const check = (
         '--tsBuildInfoFile',
         join(stateDir(), 'types', name),
         '-p',
-        config,
+        text === undefined ? config : made,
       ],
       // PWD: a program can take its working directory from it, with
       // a symbolic link in the path. The paths of the errors are
@@ -222,6 +289,7 @@ const check = (
     const errors: TypeCheckError[] = []
     child.on('error', error => done(failed(error)))
     child.on('close', (code, signal) => {
+      rmSync(made, { force: true })
       const sources = new Map<string, string | undefined>()
       const read = (file: string): string | undefined => {
         if (!sources.has(file))
@@ -304,22 +372,26 @@ const check = (
 }
 
 /**
- * Runs `tsc --noEmit` on each `tsconfig.json` of the project that
+ * Runs `tsc --noEmit` for each `tsconfig.json` of the project that
  * has a test file of the run in its folder. `files` are the
- * test files of the run, as paths from the project root. Returns
- * undefined if the project has no such config, or no `typescript`
- * package.
+ * test files of the run, as paths from the project root. The
+ * checker reads those of them that the config lists, what they
+ * import, and the declaration files and the files of type tests
+ * of the config. `part` is true for a run of a selection of the
+ * tests. Returns undefined if the project has no such config, or
+ * no `typescript` package.
  *
  * With `background`, the checker does not keep the process open:
  * a test file that runs in this process must see when its own work
  * ends. `wait` of the result keeps the process open for the checker.
  */
-export const typeCheck = (background = false, files: string[] = []): Checking | undefined => {
+export const typeCheck = (background = false, files: string[] = [], part = false): Checking | undefined => {
   const root = projectRoot()
   const tsc = compiler(root)
   const configs = tsc ? configFiles(root, files) : []
   if (!tsc || !configs.length) return undefined
-  const checks = configs.map(config => check(tsc, root, config))
+  const paths = files.map(file => join(root, file))
+  const checks = configs.map(config => check(tsc, root, config, paths, part))
   type Handle = { ref?(): void; unref?(): void }
   const handles: Handle[] = checks.flatMap(({ child }) =>
     child ? [child, child.stdout as Handle, child.stderr as Handle] : [],

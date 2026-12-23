@@ -467,6 +467,9 @@ test('an import of a name that only a config maps to a path has a hint', () => {
     hint('alias.ts'),
     `  hint: tsconfig.json has "paths" for "@lib/*". The type checker reads "paths", and the runtime does not. ${fix('"@lib/*": "./lib/*"')}`,
   )
+  // With no baseUrl, a target is a path from the config.
+  writeFileSync(join(p.dir, 'base.json'), '{ "compilerOptions": { "paths": { "@lib/*": ["./lib/*"] } } }')
+  assert.match(hint('alias.ts')!, /"alias": \{ "@lib\/\*": "\.\/lib\/\*" \}/)
   // With that entry, the file loads: on each runtime, also for an
   // import in a package, and for a mock of the name.
   mkdirSync(join(p.dir, 'lib'))

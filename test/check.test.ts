@@ -359,12 +359,20 @@ test('ubq check: a run in progress, a store with no run, and type errors', () =>
   writeFileSync(
     p.file('tsconfig.json'),
     JSON.stringify({
-      compilerOptions: { module: 'nodenext', strict: true, noEmit: true, allowImportingTsExtensions: true },
-      include: ['lib'],
+      compilerOptions: {
+        module: 'nodenext',
+        target: 'esnext',
+        strict: true,
+        noEmit: true,
+        allowImportingTsExtensions: true,
+        types: ['node'],
+      },
+      include: ['lib', 'test'],
     }),
   )
   const modules = fileURLToPath(new URL('../node_modules/', import.meta.url))
-  symlinkSync(join(modules, 'typescript'), p.file('node_modules/typescript'), 'junction')
+  for (const name of ['typescript', '@types'])
+    symlinkSync(join(modules, name), p.file(`node_modules/${name}`), 'junction')
   assert.equal(p.ubq().code, 1)
   r = p.ubq('check')
   assert.match(r.out, /^1 type error\. To see them: ubq failures \d+$/m)

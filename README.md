@@ -152,7 +152,8 @@ with 0.
   in a random order. A run with a failure prints the seed.
 - The type checker of the project (`tsc --noEmit`) runs at the
   same time, if the project has `tsconfig.json` and the
-  `typescript` package. A type error
+  `typescript` package. It reads the test files of the run and
+  what they import. A type error
   fails the run. A run of a selection fails only for the type
   errors of the files that it used. The `typecheck` key of the
   configuration makes type errors warnings (`"warn"`), or turns

@@ -79,9 +79,10 @@ of that file.
 
 Each run also runs the type checker, if the project has
 `tsconfig.json` and the `typescript` package. Each type error is a
-`TYPE` block, and the run fails. The tests run in any case. A run
-of a selection reports only the type errors of the files that it
-used. `ubq guide types` has the rest.
+`TYPE` block, and the run fails. The tests run in any case. The
+checker reads the test files of the run and what they import. A
+run of a selection reports only the type errors of the files that
+it used. `ubq guide types` has the rest.
 
 Use `npx ubq` if `ubq` is not on the path. On Bun: `bun
 node_modules/ubqtest/cli.js`.
@@ -1035,12 +1036,25 @@ Each run also runs the type checker, if the project has
   puts test files in `dist`, ubq does not run them: with no
   `include` key, it does not look in the `dist` folder of the
   root.
-- A run of all tests (`ubq`) reports each type error. A run of a
-  selection (`ubq <file>`, `ubq --changed`) reports the type
-  errors of the files that it used: its test files, and the
-  files that their tests ran. It does not fail for the others.
-  The summary has their count: `12 type errors in other files`.
-  `ubq failures` prints them.
+- The checker reads the test files of the run that the config
+  lists, and what they import. It does not read the other source
+  files of the config, so a run of 3 test files in a large
+  repository is fast. A type error in a source file that no test
+  file imports is not an error of the run: `tsc --noEmit` reports
+  it.
+- The checker also reads each declaration file (`*.d.ts`) and
+  each file of type tests (`*.test-d.ts`, `*.spec-d.ts`) that the
+  config lists. A `declare global` or a `declare module` in a
+  `.ts` file that no test file imports is not read: put it in a
+  `.d.ts` file.
+- A JavaScript test file is checked only if the config has
+  `allowJs` or `checkJs`.
+- A run of a selection (`ubq <file>`, `ubq --changed`) reports
+  the type errors of the files that it used: its test files, and
+  the files that their tests ran. It does not fail for the
+  others, such as a file that a test file imports only a type
+  from. The summary has their count: `12 type errors in other
+  files`. `ubq failures` prints them.
 - If the type checker stops with no result, a `TYPE` block says
   so, and the run fails as for a type error. Run again.
 - `assert.type<A, B>()` passes only if the two types are the same.

@@ -1386,10 +1386,12 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   if (!lone && !existsSync(join(projectRoot(), '.ubq', 'counters')))
     prepareAll(files.map(f => join(projectRoot(), f.file)))
   const mode = typecheckMode()
+  const partial = rest.length > 0 || flags.length > 0 || excluded.length > 0
   const checking = mode
     ? typeCheck(
         lone,
         files.map(f => f.file),
+        partial,
       )
     : undefined
   if (checking && mode === 'warn')
@@ -1404,7 +1406,7 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     })
   // The user named what to run. The type errors of files that the
   // run does not use are counted, and do not fail it.
-  if (checking) checking.partial = rest.length > 0 || flags.length > 0 || excluded.length > 0
+  if (checking) checking.partial = partial
   // In the run of a workspace, the type checker uses a slot too. It
   // started already: it holds the slot from when it gets one.
   if (checking && slots) {

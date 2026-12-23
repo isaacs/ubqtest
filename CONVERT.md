@@ -355,6 +355,11 @@ the scripts of `package.json` give to vitest (`vitest run
   such as `tsconfig.test.json`, `ubq doctor` gives the
   `test/tsconfig.json` to add. Do not add the test files to the
   `tsconfig.json` of the source.
+- The check reads the test files of the run that the config
+  lists, what they import, and the declaration files (`*.d.ts`)
+  of the config. If a global or a module of the old setup is "not
+  found" only in the check of ubq, its declaration is in a `.ts`
+  file that no test file imports: move it to a `.d.ts` file.
 - In a project of an Nx monorepo, `tsconfig.json` has only
   `references`. The first run writes `tsconfig.ubq.json` in that
   folder for the type check, and prints a note. It extends

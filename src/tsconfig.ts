@@ -48,6 +48,26 @@ export const tsOptions = (file: string): Record<string, unknown> => {
   return Object.assign(options, json.compilerOptions)
 }
 
+/**
+ * The `files`, `include`, and `exclude` of a tsconfig file, as
+ * paths from `folder`, the folder of the file. A list that the
+ * file does not have is that of the config that it extends.
+ * Throws if a file cannot be read.
+ */
+export const tsLists = (file: string, folder = dirname(file)): Tsconfig => {
+  const json = JSON.parse(plainJson(readFileSync(file, 'utf8'))) as Tsconfig
+  const lists: Tsconfig = {}
+  for (const base of [json.extends ?? []].flat()) Object.assign(lists, tsLists(tsBase(base, dirname(file)), folder))
+  for (const key of ['files', 'include', 'exclude'] as const)
+    if (json[key])
+      lists[key] = json[key].map(name =>
+        relative(folder, resolve(dirname(file), name.replace('${configDir}', folder)))
+          .split('\\')
+          .join('/'),
+      )
+  return lists
+}
+
 /** The file of a base config: a path, or a config in a package. */
 const tsBase = (base: string, dir: string): string => {
   if (base.startsWith('.') || isAbsolute(base)) {

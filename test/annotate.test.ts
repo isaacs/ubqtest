@@ -188,9 +188,10 @@ test('the summary of a step has type errors, and the count of those in files tha
     symlinkSync(join(modules, name), join(p.dir, 'node_modules', name), 'junction')
   writeFileSync(
     join(p.dir, 'a.test.ts'),
-    "import { assert, test } from 'ubqtest'\nconst n: number = 'one'\ntest('a', () => assert(n))\n",
+    "import { assert, test } from 'ubqtest'\nconst n: number = 'one'\ntest('a', () => assert(n))\nimport type { M } from './other.ts'\nexport const one: M = 1\n",
   )
-  writeFileSync(join(p.dir, 'other.ts'), "export const m: number = 'two'\n")
+  // The test file imports only a type of this file: no test runs it.
+  writeFileSync(join(p.dir, 'other.ts'), "export type M = number\nexport const m: number = 'two'\n")
   spawnSync(process.execPath, [cli, 'a.test.ts'], {
     cwd: p.dir,
     env: { ...process.env, CI: '', GITHUB_STEP_SUMMARY: file },
