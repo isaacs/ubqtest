@@ -215,6 +215,9 @@ const count = ([root, dir, tag]: Scope): Counting => {
   // loads only here, as it takes time to load.
   const { threadId } = process.getBuiltinModule('node:worker_threads')
   let written = -1
+  // The system can give the id of a process that ended to the next
+  // one. The time keeps the file of the first.
+  const started = Date.now()
   const write = (): void => {
     const data: ChildCounts = { files: {} }
     let sum = 0
@@ -230,7 +233,7 @@ const count = ([root, dir, tag]: Scope): Counting => {
     try {
       mkdirSync(dir, { recursive: true })
       // The reader must not get half of a file.
-      const path = join(dir, `${tag === undefined ? '' : `t${tag}-`}${process.pid}-${threadId}.json`)
+      const path = join(dir, `${tag === undefined ? '' : `t${tag}-`}${process.pid}-${threadId}-${started}.json`)
       writeFileSync(path + '.tmp', JSON.stringify(data))
       renameSync(path + '.tmp', path)
     } catch {
