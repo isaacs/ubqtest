@@ -588,7 +588,7 @@ export const loadFailure = (text: string): Failure | undefined => {
       aliasHint(error[1]!) +
       // Node removes types and makes no other change.
       (/strip-only mode/.test(error[1]!)
-        ? '. Node runs only TypeScript syntax that can be erased. Change this syntax, or run `ubq doctor`: it has the three other choices for the person who owns the project.'
+        ? '. Node runs only TypeScript syntax that can be erased. Change this syntax, or run `ubq doctor`: it has the other choices for the person who owns the project.'
         : '') +
       (/Unknown file extension "\.[jt]sx"/.test(error[1]!)
         ? '. Node does not run JSX. Run `ubq doctor`: it has the three choices for the person who owns the project.'
