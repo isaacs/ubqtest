@@ -183,8 +183,9 @@ with the `ubq show` command.
   of the code under test is.
 - `spyOn(console, 'error')` in a test file is a spy on the global
   console: it sees the calls of the code under test.
-- In a test file that gets `ubqtest` with `require`, the `console`
-  is the global console: its output shows only for a failure.
+- In a test file that gets `ubqtest` with `require`, or that
+  assigns `console` (`console = fake`), the `console` is the
+  global console: its output shows only for a failure.
 
 ## Rules that fail a test
 

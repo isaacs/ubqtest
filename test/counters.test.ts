@@ -239,7 +239,8 @@ test('withConsole adds the import of the console of test files to a module that 
     withConsole(`${file}//# sourceMappingURL=a.map\n`),
     `${file.trimEnd()}${add}\n//# sourceMappingURL=a.map\n`,
   )
-  // No change: no console, no import (CommonJS), or a name console of its own.
+  // No change: no console, no import (CommonJS), a name console of its
+  // own, or an assignment to console.
   for (const source of [
     "import { test } from 'ubqtest'\n",
     "const { test } = require('ubqtest')\nconsole.log(1)\n",
@@ -247,6 +248,14 @@ test('withConsole adds the import of the console of test files to a module that 
     "import console from 'node:console'\n",
     "import { Console, console } from 'x'\nconsole.log(1)\n",
     "import { log as console } from 'x'\n",
+    "import { test } from 'ubqtest'\nconsole = make()\n",
   ])
     assert.equal(withConsole(source), source)
+  // A comparison, an arrow function, and a property are not an assignment.
+  for (const source of [
+    "import { test } from 'ubqtest'\nif (console == other) run()\n",
+    "import { test } from 'ubqtest'\nconst get = (console: Console) => console\n",
+    "import { test } from 'ubqtest'\nglobalThis.console = make()\nconsole.log(1)\n",
+  ])
+    assert.equal(withConsole(source), source + add)
 })

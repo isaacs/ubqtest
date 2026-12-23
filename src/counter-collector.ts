@@ -363,14 +363,17 @@ export const prepareAll = (paths: string[]): void => {
   }
 }
 
-/** A name `console` that the file declares or imports. */
+/**
+ * A name `console` that the file declares or imports, or an
+ * assignment to `console`: an import is a constant.
+ */
 export const OWN_CONSOLE =
-  /\b(?:const|let|var|class|function)\s+console\b|\bimport\s+console\b|\bas\s+console\b|\bimport\s*(?:type\s+)?(?:\w+\s*,\s*)?\{[^}]*\bconsole\b/
+  /\b(?:const|let|var|class|function)\s+console\b|\bimport\s+console\b|\bas\s+console\b|\bimport\s*(?:type\s+)?(?:\w+\s*,\s*)?\{[^}]*\bconsole\b|(?<![.\w$])console\s*=(?![=>])/
 
 /**
  * The text of a test file with an import of the `console` of test
- * files, if the file is a module that uses `console` and has
- * no name `console` of its own. Imports load before the code of the
+ * files, if the file is a module that uses `console`, has no name
+ * `console` of its own, and does not assign `console`. Imports load before the code of the
  * file, so the import goes at the end: no line or column changes.
  */
 export const withConsole = (source: string): string =>
