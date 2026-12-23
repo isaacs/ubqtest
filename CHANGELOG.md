@@ -58,6 +58,13 @@
 - With `"typecheck": "warn"`, a type error in a file of type
   tests (`*.test-d.ts`) fails the run.
 
+- A mock of `mockImport` with a key that is not an export of the
+  real module is an error, when the real module loads: such a key
+  replaces nothing. A failed test has a hint if its file has an
+  import statement for a linked package of the workspace that
+  `mockImport` made a new instance of. The guide has the form for
+  an import that must fail, and the rule for `import.meta.url`.
+
 ## 1.11
 
 - With `"transform": "swc"`, a decorator of JavaScript compiles to

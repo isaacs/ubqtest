@@ -820,6 +820,32 @@ ones.
 - A mock with exports of a module under test is an error. A mock
   replaces the imports of the modules under test. An empty mock of
   a module under test gives a new instance of it.
+- **A key that is not an export.** A mock replaces exports of the
+  real module. A key that the real module does not export, most
+  often a name with a mistake in it, replaces nothing, and
+  `mockImport` fails: "the mock of src/dep.ts has the key "helpr",
+  which is not an export of the module". The check runs when the
+  code under test also uses a real export of the module, because
+  only then does the real module load. A CommonJS module can have
+  its exports on its exports object only. The keys `default` and
+  `__esModule` are permitted.
+- **An import that must fail.** For code that handles a module
+  that is not there, such as `try { await import('parser') }
+  catch { ... }`, give the mock a getter that throws. The
+  instance reads each key of the mock when the mock module loads,
+  so the import fails with that error:
+
+  ```ts
+  const parser = {
+    get parse(): never {
+      throw new Error('not installed')
+    },
+  }
+  ```
+- **`import.meta.url` of a new instance** ends with `?mock=<n>`.
+  `import.meta.filename` and `import.meta.dirname` do not. Code
+  that makes a path from the URL must use `fileURLToPath`, which
+  drops the query. Text operations on the URL keep it.
 - **`require`.** On Node, a mock also replaces a module that the
   code loads with `require`. For a package with one file for
   `import` and a different file for `require`, one mock replaces
@@ -898,6 +924,9 @@ ones.
     [[() => import('@acme/core'), core]],
   )
   ```
+
+  If a test fails in a file with such an import statement, the
+  failure has a `hint:` line that names the package.
 
 - A mock that no import of the new instance got is a failure of
   the test, when the test ends: "the mock of node:fs replaced no

@@ -64,6 +64,7 @@ export interface Group {
 interface Shared {
   current: AsyncLocalStorage<TestState>
   fileCleanups: Cleanups
+  hints: string[]
   coverage: Coverage['files']
   groups: Group[]
   root: Group
@@ -90,6 +91,7 @@ const makeShared = (): Shared => {
   return {
     current: new AsyncLocalStorage<TestState>(),
     fileCleanups,
+    hints: [],
     coverage: [],
     groups: [],
     // A fixture of a `beforeAll` of the file lasts until the file ends.
@@ -109,6 +111,8 @@ export const root = shared.root
 export const hook = shared.hook
 /** Cleanup functions from fixture calls outside a test. They run when the file ends. */
 export const fileCleanups = shared.fileCleanups
+/** A hint for the failure of each test that ends from now on. */
+export const hints = shared.hints
 /**
  * Coverage of the current test from a place that is not this
  * process, such as a page of a browser. It goes into the next

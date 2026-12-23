@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { AssertionFailure } from './assert.ts'
 import { SOURCE } from './counters.ts'
 import { cleanup, watch } from './fixtures.ts'
-import { current } from './state.ts'
+import { current, hints } from './state.ts'
 import { projectRoot, rel } from './project.ts'
 import { callSite } from './stack.ts'
 import { notInWorkerd } from './workerd.ts'
@@ -117,6 +117,8 @@ interface Import {
   first?: boolean
   /** From the parser: the start and the end of the name of the module in the source, with its quotes. */
   at?: [start: number, end: number]
+  /** From the parser: true for an import statement, which loads the module when the file loads. */
+  declared?: true
 }
 
 // `import a, { b as c } from 'x'`, `export { a } from 'x'`, `export * from 'x'`.
@@ -185,9 +187,10 @@ export const parseImports = (source: string, file: string): Import[] | undefined
     'imported' | 'local',
     { name?: string; value?: string } | undefined
   >
-  const add = (from: unknown, names: Import['names']): void => {
+  const add = (from: unknown, names: Import['names'], declared?: true): void => {
     const { type, value, start, end } = (from ?? {}) as { type?: string; value?: unknown; start: number; end: number }
-    if (type === 'Literal' && typeof value === 'string') found.push({ specifier: value, names, at: [start, end] })
+    if (type === 'Literal' && typeof value === 'string')
+      found.push({ specifier: value, names, at: [start, end], ...(declared && { declared }) })
   }
   const visit = (node: import('./instrument.ts').Node): void => {
     const kind = node.importKind ?? node.exportKind
@@ -205,6 +208,7 @@ export const parseImports = (source: string, file: string): Import[] | undefined
                   return name ? (name.name ?? name.value)! : 'default'
                 }),
               ),
+          node.type === 'ImportDeclaration' || undefined,
         )
     } else if (node.type === 'ExportAllDeclaration') {
       if (kind !== 'type') add(node.source, '*')
@@ -260,6 +264,16 @@ const exactOf = (key: string): Import[] => {
 
 /** Mock number, then the project modules that get a new instance. */
 const fresh = new Map<string, Set<string>>()
+/** Mock number, then the file of the `mockImport` call: a URL, or a path on Bun. */
+const callers = new Map<string, string>()
+/**
+ * Mock number, then the packages that the file of the `mockImport`
+ * call imports with an import statement, and that are new in the
+ * instance. Such a package is a link to a package of the
+ * workspace. The file has one instance of it, and the code under
+ * test has a different one.
+ */
+const split = new Map<string, string[]>()
 
 /**
  * Finds the modules that get a new instance in mock `id`: each
@@ -313,6 +327,15 @@ const plan = (
   }
   readers.set(id, read)
   fresh.set(id, set)
+  const caller = callers.get(id)
+  // ubq: not measured: each mockImport call of the tests has a place in a file
+  if (!caller) return
+  const twice = exactOf(caller).filter(({ specifier, declared }) => {
+    if (!declared || PATH.test(specifier)) return false
+    const found = resolve(specifier, caller)
+    return found !== undefined && own(found) && set.has(found)
+  })
+  split.set(id, [...new Set(twice.map(i => i.specifier))])
 }
 
 /**
@@ -376,9 +399,16 @@ const mockSource = (id: string, dep: string, part: string, real: string): string
     ].join('\n')
   }
   const realDefault = !keys.includes('default') && (need === '*' || need.split(',').includes('default'))
+  // The real module loads for an export that the mock does not have.
+  const loads = realDefault || need === '*' || missing.length > 0
   return [
     `const __ubq_m = ${mocks}.get(${JSON.stringify(id)}).get(${JSON.stringify(dep)})`,
-    ...(realDefault ? [`import * as __ubq_real from ${JSON.stringify(real)}`] : []),
+    ...(loads
+      ? [
+          `import * as __ubq_real from ${JSON.stringify(real)}`,
+          `${mocks}.check(__ubq_real, __ubq_m, ${JSON.stringify(nameOfMock(dep))})`,
+        ]
+      : []),
     ...(need === '*' ? [`export * from ${JSON.stringify(real)}`] : []),
     ...named.map(k => `export let ${k} = __ubq_m.${k}`),
     ...(missing.length ? [`export { ${missing.join(', ')} } from ${JSON.stringify(real)}`] : []),
@@ -409,6 +439,26 @@ const merge = (real: unknown, mock: object): unknown =>
   real !== null && typeof real === 'object' && Object.keys(mock).some(key => key in real)
     ? Object.assign(Object.create(Object.getPrototypeOf(real) as object | null), real, mock)
     : (real ?? mock)
+
+/**
+ * Throws if the mock of the module `name` has a key that is not an
+ * export of the real module `real`: most often a name with a
+ * mistake in it, which replaces nothing. A CommonJS module has its
+ * exports on its default export too. The check runs only when the
+ * real module loads. A module that shows no export has no check:
+ * Bun shows none for a CommonJS file of an instance.
+ */
+const check = (real: Record<string, unknown>, mock: object, name: string): void => {
+  const whole = Object(real.default) as object
+  if (!Object.keys(real).length) return
+  const wrong = Object.keys(mock).filter(
+    key => key !== 'default' && key !== '__esModule' && !(key in real) && !(key in whole),
+  )
+  if (wrong.length)
+    throw new Error(
+      `the mock of ${name} has ${wrong.length === 1 ? 'the key' : 'the keys'} ${wrong.map(key => `"${key}"`).join(', ')}, which ${wrong.length === 1 ? 'is not an export' : 'are not exports'} of the module. A mock replaces exports of the real module: a key that is not one replaces nothing.`,
+    )
+}
 
 /** The source of an ES module with the exports of a CommonJS module of an instance. */
 const facadeSource = (id: string, url: string): string => {
@@ -621,7 +671,7 @@ const register = (): void => {
     // ubq: not measured: each runtime of the tests has registerHooks
     throw new Error('mockImport does not work on this runtime yet. It needs module.registerHooks.')
   registered = true
-  ;(globalThis as Record<symbol, unknown>)[KEY] = Object.assign(table, { merge, watch })
+  ;(globalThis as Record<symbol, unknown>)[KEY] = Object.assign(table, { merge, check, watch })
   ;(globalThis as Record<symbol, unknown>)[REQUIRE] = mockRequire
   if (bun) return registerBun()
   nodeModule.registerHooks({
@@ -840,10 +890,14 @@ export async function mockImport(
   notInWorkerd('mockImport')
   register()
   // After an `await`, the stack does not have the caller.
-  const site = bun ? callSite() : undefined
+  const site = callSite()
   await loadParser()
-  const from = site ? dirname(join(projectRoot(), site.file)) : projectRoot()
+  const from = bun && site ? dirname(join(projectRoot(), site.file)) : projectRoot()
   const id = String(++count)
+  if (site) {
+    const file = join(projectRoot(), site.file)
+    callers.set(id, bun ? file : pathToFileURL(file).href)
+  }
   const deps = new Map<string, Record<string, unknown>>()
   table.set(id, deps)
   for (const [load, exports] of mocks as unknown as [Loader<unknown>, Record<string, unknown>][]) {
@@ -931,6 +985,18 @@ export async function mockImport(
       for (const url of subjects.slice(1)) loaded.push(import(instance(url)) as Promise<unknown>)
     }
     const modules = await Promise.all(loaded)
+    const twice = split.get(id)
+    if (twice?.length) {
+      const hint = `${site!.file} has an import statement for ${twice.join(', ')}. mockImport made a new instance of each such package: a link to a package of the workspace is project code. The code under test has the new instance, with its own state. To use the same instance in the test, put the package in the list of modules under test. See "A package of the workspace" in ubq guide mock.`
+      // In a test: for that test. Outside a test: for each test
+      // of the file from now on.
+      if (current.getStore())
+        cleanup(() => {
+          const failure = current.getStore()?.failure
+          if (failure) failure.message += `\nhint: ${hint}`
+        })
+      else hints.push(hint)
+    }
     return one ? modules[0] : modules
   } catch (error) {
     // An import in the new instance that names no file. The place of

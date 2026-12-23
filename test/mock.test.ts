@@ -1,7 +1,7 @@
 // Wrong uses of mockImport, a mock with a default export, and a
 // module under test that throws when it loads.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -705,4 +705,139 @@ test('import', async () => {
     writeFileSync(join(p.dir, file), source)
   const r = p.ubq('cjs.test.ts')
   assert.equal(r.out, 'pass: 6 tests (run 1)\n', r.out)
+})
+
+test('a mock key that is not an export of the real module is an error, on Node, Bun, and Deno', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  writeFileSync(join(p.dir, 'src/dep.ts'), "export const helper = (): string => 'real'\nexport const other = 1\n")
+  writeFileSync(
+    join(p.dir, 'src/use.ts'),
+    "import { helper } from './dep.ts'\nexport const use = (): string => helper()\n",
+  )
+  writeFileSync(
+    join(p.dir, 'src/only.ts'),
+    "import { other } from './dep.ts'\nexport const only = (): number => other\n",
+  )
+  // CommonJS: the runtime does not find each export in the text.
+  writeFileSync(
+    join(p.dir, 'src/old.cjs'),
+    "const names = ['made']\nfor (const n of names) module.exports[n] = () => n\n",
+  )
+  writeFileSync(
+    join(p.dir, 'src/uses-old.ts'),
+    "import old from './old.cjs'\nexport const made = (): string => old.made()\n",
+  )
+  // An import that the code permits to fail.
+  writeFileSync(
+    join(p.dir, 'src/optional.ts'),
+    "export const load = async (): Promise<string> => {\n  try {\n    return (await import('./dep.ts')).helper()\n  } catch {\n    return 'none'\n  }\n}\n",
+  )
+  writeFileSync(
+    join(p.dir, 'key.test.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+test('a key with a mistake in its name', async () => {
+  const error = await assert.rejects(
+    mockImport(() => import('./src/use.ts'), [[() => import('./src/dep.ts'), { helpr: () => 'fake', othr: 2 } as never]]),
+    Error,
+  )
+  assert.equal(
+    error.message,
+    'the mock of src/dep.ts has the keys "helpr", "othr", which are not exports of the module. A mock replaces exports of the real module: a key that is not one replaces nothing.',
+  )
+  await assert.rejects(
+    mockImport(() => import('./src/use.ts'), [[() => import('./src/dep.ts'), { helpr: 1 } as never]]),
+    /has the key "helpr", which is not an export of the module/,
+  )
+})
+test('the keys default and __esModule, and a mock with each name that the code imports', async () => {
+  const mock = { __esModule: true, default: 1, other: 7, more: 1 }
+  const { only } = await mockImport(() => import('./src/only.ts'), [[() => import('./src/dep.ts'), mock as never]])
+  assert.equal(only(), 7)
+})
+test('a getter that throws makes the import fail', async () => {
+  const mock = {
+    get helper(): never {
+      throw new Error('not there')
+    },
+  }
+  const { load } = await mockImport(() => import('./src/optional.ts'), [[() => import('./src/dep.ts'), mock]])
+  assert.equal(await load(), 'none')
+})
+test('a key of a CommonJS module that is only on its exports object', async () => {
+  const { made } = await mockImport(() => import('./src/uses-old.ts'), [
+    [() => import('./src/old.cjs'), { made: () => 'fake' } as never],
+  ])
+  assert.equal(made(), 'fake')
+})
+`,
+  )
+  for (const out of onEach(p, 'key.test.ts')) assert.match(out, /^pass: 4 tests /, out)
+})
+
+test('a failure gets a hint if the test file imports a linked package that is new in the instance', () => {
+  const p = project()
+  cleanup(() => remove(p.dir))
+  // Links in node_modules to packages of the workspace.
+  mkdirSync(join(p.dir, 'node_modules/@acme'))
+  for (const [name, source] of [
+    ['core', "export const tag = () => 'real'\n"],
+    [
+      'utils',
+      "import { tag } from '@acme/core'\nconst handlers = []\nexport const addHandler = h => handlers.push(h)\nexport const run = () => handlers.map(h => h(tag()))\n",
+    ],
+  ] as const) {
+    mkdirSync(join(p.dir, 'pkgs', name), { recursive: true })
+    writeFileSync(
+      join(p.dir, 'pkgs', name, 'package.json'),
+      `{ "name": "@acme/${name}", "type": "module", "main": "index.js" }`,
+    )
+    writeFileSync(join(p.dir, 'pkgs', name, 'index.js'), source)
+    symlinkSync(join(p.dir, 'pkgs', name), join(p.dir, 'node_modules/@acme', name), 'junction')
+  }
+  writeFileSync(
+    join(p.dir, 'src/run.ts'),
+    "import { run } from '@acme/utils'\nexport const go = (): unknown[] => run()\n",
+  )
+  const core = "[[() => import('@acme/core'), { tag: () => 'fake' }]]"
+  writeFileSync(
+    join(p.dir, 'top.test.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+import { addHandler } from '@acme/utils'
+const { go } = await mockImport(() => import('./src/run.ts'), ${core})
+test('the handler of the test file', () => {
+  addHandler((t: string) => t)
+  assert.deepEqual(go(), ['fake'])
+})
+test('a pass', () => assert.deepEqual(go(), []))
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'in.test.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+import { addHandler } from '@acme/utils'
+test('the handler of the test file', async () => {
+  const { go } = await mockImport(() => import('./src/run.ts'), ${core})
+  addHandler((t: string) => t)
+  assert.deepEqual(go(), ['fake'])
+})
+test('a failure with no mock', () => assert.equal(1, 2))
+test('the package as a module under test', async () => {
+  const [{ go }, utils] = await mockImport([() => import('./src/run.ts'), () => import('@acme/utils')], ${core})
+  utils.addHandler((t: string) => t)
+  assert.deepEqual(go(), ['fake'])
+})
+`,
+  )
+  const hint = (file: string): string =>
+    `hint: ${file} has an import statement for @acme/utils. mockImport made a new instance of each such package: a link to a package of the workspace is project code. The code under test has the new instance, with its own state. To use the same instance in the test, put the package in the list of modules under test. See "A package of the workspace" in ubq guide mock.`
+  for (const out of onEach(p, 'top.test.ts')) {
+    assert.match(out, /^fail: 1 failed, 1 passed/m, out)
+    assert.contains(out, hint('top.test.ts'))
+  }
+  for (const out of onEach(p, 'in.test.ts')) {
+    assert.match(out, /^fail: 2 failed, 1 passed/m, out)
+    // Only the test with the mock has the hint.
+    assert.equal(out.split(hint('in.test.ts')).length, 2, out)
+  }
 })

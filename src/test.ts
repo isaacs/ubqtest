@@ -17,7 +17,7 @@ import { LOADED, STUCK } from './probe.ts'
 import { rel } from './project.ts'
 import { saveSnapshots } from './snapshot.ts'
 import { userFrames } from './stack.ts'
-import { current, type Group, groups, hook, makeGroup, moreCoverage, root, type TestState } from './state.ts'
+import { current, type Group, groups, hints, hook, makeGroup, moreCoverage, root, type TestState } from './state.ts'
 import { workerd } from './workerd.ts'
 import type { WatchData, WatchMessage } from './watchdog.ts'
 
@@ -845,6 +845,7 @@ const runOne = async (entry: Entry): Promise<void> => {
   // values come back, so that the next test is not affected.
   const leak = restore(envBefore, envObject, cwdBefore)
   if (leak) state.failure ??= { kind: 'leak', message: leak, ...(entry.at && { at: entry.at }) }
+  if (state.failure) for (const hint of hints) state.failure.message += `\nhint: ${hint}`
   const ms = now() - t0
   state.ended = true
   active = undefined
