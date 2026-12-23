@@ -348,7 +348,7 @@ describe('group', () => {
   // ubq has no vi, and a spy of ubq has no mockRestore: no call stays.
   const restored = (indent: string): string[] =>
     todo(
-      'The convert command removed a call here that put spies back. A spyOn spy goes back when its test ends, not before, and a second spyOn on a key replaces the first. If the code after this place needs the real method, move that code to a new test.',
+      'The convert command removed a call here that put spies back. A spyOn spy goes back when its test ends, and a second spyOn on a key replaces the first. If the code after this place needs the real method, call s.restore() here for each spyOn spy: const s = spyOn(object, key). A spy of spy() has no restore.',
       indent,
     )
   assert.deepEqual(r.code, [
@@ -415,15 +415,12 @@ it('a', async () => {
   assert(r)
   assert.deepEqual(r.code.slice(2), [
     "test('a', async () => {",
-    "  spyOn(globalThis, 'fetch', async (input, init) => {",
+    "  const spy = spyOn(globalThis, 'fetch', async (input, init) => {",
     '    const req = new Request(input, init)',
     '    return new Response(`a',
     '    b`)',
     '  })',
-    '  // TODO(ubq): The convert command removed a call here that put spies',
-    '  // back. A spyOn spy goes back when its test ends, not before, and a',
-    '  // second spyOn on a key replaces the first. If the code after this place',
-    '  // needs the real method, move that code to a new test.',
+    '  spy.restore()',
     '  assert.match(',
     "    parsePatch('x'),",
     '    [',
@@ -2101,10 +2098,12 @@ test('a helper that gives a restore function: the hook, the variable, and the as
     "  const spy = spyOn(console, 'log')",
     '  // TODO(ubq): A spyOn spy goes back when its test ends. Remove this call,',
     '  // if the code after it does not need the real method: a second spyOn on',
-    '  // a key replaces the first. ubq has no call that puts the method back',
-    '  // before the test ends. The callers of the helper get this function as',
-    '  // "restore". In the test files, remove each call and each assignment of',
-    '  // it, and each hook that only calls it. Then remove this function.',
+    '  // a key replaces the first. To put the method back before the test ends:',
+    '  // s.restore(), with the spy that spyOn gave, const s = spyOn(object,',
+    '  // key). A spy of spy() has no restore. The callers of the helper get',
+    '  // this function as "restore". In the test files, remove each call and',
+    '  // each assignment of it, and each hook that only calls it. Then remove',
+    '  // this function.',
     '  return { restore: () => { spy.mockRestore() }, spy }',
     '}',
     'export const mockWarn = () => ({ n: 1 })',

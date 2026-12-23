@@ -206,3 +206,59 @@ it('b', () => {
   ])
   assert.equal(r?.todos.length, 3)
 })
+
+const RESTORED =
+  'The convert command removed a call here that put spies back. A spyOn spy goes back when its test ends, and a second spyOn on a key replaces the first. If the code after this place needs the real method, call s.restore() here for each spyOn spy: const s = spyOn(object, key). A spy of spy() has no restore.'
+
+test('vitest: mockRestore before the end of a test is restore() of a spyOn spy', () => {
+  const r = convert(`import { afterEach, expect, it, vi } from 'vitest'
+import * as dep from './dep'
+const o = { f: () => 1, g: () => 2 }
+const top = vi.spyOn(o, 'g')
+afterEach(() => {
+  o.f()
+  top.mockRestore()
+})
+it('a', () => {
+  const s = vi.spyOn(o, 'f').mockReturnValue(3)
+  const made = vi.fn()
+  made()
+  const real = vi.spyOn(dep, 'load')
+  let changed = vi.spyOn(o, 'f')
+  expect(o.f()).toBe(3)
+  s.mockRestore()
+  made.mockRestore()
+  real.mockRestore()
+  changed.mockRestore()
+  expect(o.f()).toBe(1)
+  onDone(() => top.mockRestore())
+  vi.restoreAllMocks()
+  expect(o.g()).toBe(2)
+  s.mockRestore()
+})
+`)
+  const code = r!.code.filter(line => !/^\s*\/\//.test(line))
+  assert.deepEqual(code.slice(5), [
+    // The end of the test puts the method back after a hook.
+    'afterEach(() => {',
+    '  o.f()',
+    '})',
+    "test('a', () => {",
+    "  const s = spyOn(o, 'f', () => 3)",
+    '  const made = spy()',
+    '  made()',
+    "  vi.spyOn(dep, 'load')",
+    "  spyOn(o, 'f')",
+    '  assert.equal(o.f(), 3)',
+    '  s.restore()',
+    // No call stays for a spy() spy, a spy of vitest, and a `let`.
+    '  assert.equal(o.f(), 1)',
+    '  onDone(() => top.restore())',
+    '  assert.equal(o.g(), 2)',
+    '})',
+  ])
+  assert.deepEqual(
+    r?.todos.map(t => t.text).filter(text => text === RESTORED),
+    [RESTORED, RESTORED, RESTORED, RESTORED],
+  )
+})

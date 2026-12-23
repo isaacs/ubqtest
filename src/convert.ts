@@ -364,9 +364,9 @@ const TODO = {
   workers:
     "ubq has no 'cloudflare:test'. 'ubqtest/workers' has executionContext, scheduledController, and migrate. For SELF.fetch(request), use exports.default.fetch(request), with exports from 'cloudflare:workers'. Write the test without the other names.",
   restore:
-    'A spyOn spy goes back when its test ends. Remove this call, if the code after it does not need the real method: a second spyOn on a key replaces the first. ubq has no call that puts the method back before the test ends.',
+    'A spyOn spy goes back when its test ends. Remove this call, if the code after it does not need the real method: a second spyOn on a key replaces the first. To put the method back before the test ends: s.restore(), with the spy that spyOn gave, const s = spyOn(object, key). A spy of spy() has no restore.',
   restored:
-    'The convert command removed a call here that put spies back. A spyOn spy goes back when its test ends, not before, and a second spyOn on a key replaces the first. If the code after this place needs the real method, move that code to a new test.',
+    'The convert command removed a call here that put spies back. A spyOn spy goes back when its test ends, and a second spyOn on a key replaces the first. If the code after this place needs the real method, call s.restore() here for each spyOn spy: const s = spyOn(object, key). A spy of spy() has no restore.',
   end: 'ubq has no t.end. A test ends when its function ends. This call is in a callback: make the test function return a promise that the callback resolves.',
   plan: 'ubq has no t.plan. A test ends when its function ends. If an assertion of this test runs in a callback, make the test function return a promise, and resolve it after the last assertion: test(name, () => new Promise(end => { ... end() })). If not, delete this line.',
   notThrows:
@@ -2632,6 +2632,22 @@ export const convertSource = (
     }
     return node.type === 'Identifier' && spies.has(nameOf(node)!)
   }
+  /**
+   * True if the name is a `spyOn` spy of ubq: a `const` of a block
+   * around the code, with a `vi.spyOn()` call that the command
+   * changes.
+   */
+  const methodSpy = (name: string | undefined, path: Node[]): boolean => {
+    const one = path
+      .toReversed()
+      .flatMap(block => (Array.isArray(block.body) ? (block.body as Node[]) : []))
+      .filter(line => line.type === 'VariableDeclaration' && line.kind === 'const')
+      .flatMap(line => line.declarations as Node[])
+      .find(one => nameOf(one.id as Node) === name)
+    let init = one?.init as Node | undefined
+    if (init?.type === 'CallExpression') init = implChain(init)?.root ?? init
+    return !!init && makes(init) === 'spyOn' && !namespaceSpy(init) && !accessorSpy(init)
+  }
   /** The names of a node: each identifier in it. */
   const namesIn = (node: Node): string[] =>
     node.type === 'Identifier' ? [nameOf(node)!] : children(node).flatMap(namesIn)
@@ -4050,8 +4066,8 @@ export const convertSource = (
         used.add('env')
         changes++
       } else if (restoresAll(node)) {
-        // ubq does this when each test ends. ubq has no call that
-        // does it before, so the call cannot stay.
+        // ubq does this when each test ends. `s.restore()` does it
+        // before for one spy, and no call does it for each spy.
         if (!removeStatement(path)) todo(path, TODO.restore)
         else if (!(inHook(path) || lastInFunction(path))) todo(path, TODO.restored)
         return []
@@ -4244,8 +4260,15 @@ export const convertSource = (
         )
         return undefined
       }
+      // The code after the call can need the real method.
+      const early = !inHook(path) && !(path.at(-2)!.type === 'ExpressionStatement' && lastInFunction(path))
+      if (early && methodSpy(nameOf(object), path)) {
+        replace((callee.property as Node).start, (callee.property as Node).end, 'restore')
+        changes++
+        return []
+      }
       if (removeStatement(path)) {
-        if (!(inHook(path) || lastInFunction(path))) todo(path, TODO.restored)
+        if (early) todo(path, TODO.restored)
         // `const s = vi.spyOn(o, 'f')` in a block with no other use
         // of `s`: the statement keeps only the call.
         const name = nameOf(object)

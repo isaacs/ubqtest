@@ -1273,13 +1273,27 @@ Things to check by hand:
   arguments, a type with a list of arguments (`Mock<[number]>`),
   `Mocked<T>`, and `jest.Mock` get a TODO.
 - **`vi.restoreAllMocks()`, `mockRestore()`.** A `spyOn` spy goes back
-  when its test ends. ubq has no call that puts the method back before
-  that. The command removes a hook that only restores, and each call.
-  If the spy has no other use, `const s = vi.spyOn(...)` becomes
-  `spyOn(...)`. A call that is not at the end of a test gets a TODO:
-  if the code after it needs the real method, move that code to a new
-  test. A helper of the project can give a restore function (`restore:
-  () => spy.mockRestore()`), and a test file can assign it to a
+  when its test ends. The spy that `spyOn` returns has `restore()`,
+  which puts the method back before that. A `spy()` spy has no
+  `restore`. The command removes a hook that only restores, and each
+  call in a hook or at the end of a function. If the spy has no other
+  use, `const s = vi.spyOn(...)` becomes `spyOn(...)`. A
+  `s.mockRestore()` call at a different place becomes `s.restore()`,
+  if a `const` in a block around the call makes `s` with `vi.spyOn`:
+
+  ```ts
+  const s = spyOn(channel, 'publish', () => {})
+  send()
+  s.restore()
+  channel.publish('real')
+  ```
+
+  Each other call that is not at the end of a test goes, and gets a
+  TODO, such as `vi.restoreAllMocks()`: if the code after it needs the
+  real method, call `s.restore()` there for each `spyOn` spy.
+
+  A helper of the project can give a restore function (`restore: ()
+  => spy.mockRestore()`), and a test file can assign it to a
   variable that a hook calls (`restore = m.restore`, with
   `afterEach(() => restore())`). If the helper and the test files are
   in the same run, the command removes the variable, the hook, and
