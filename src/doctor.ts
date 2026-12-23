@@ -193,6 +193,19 @@ export const doctor = (out: (text: string) => void): number => {
       counted`${other.length} test file|files does|do not import ubqtest: ${other.slice(0, 5).join(', ')}${other.length > 5 ? `, and ${other.length - 5} more` : ''}. Convert each test file: ubq convert <file>. Remove each file that is not a test file, or add it to "ubq": { "exclude": [...] } in package.json.`,
     )
 
+  // A call of the old tool in a test of ubq runs with no effect, or
+  // fails with a message of that tool. An import of only types
+  // makes no call.
+  const both = tests.flatMap((file, i) => {
+    if (!sources[i]!.includes('ubqtest') || !OLD_TOOL.test(sources[i]!)) return []
+    const tool = importsOf(sources[i]!, file).find(from => !from.type && OLD_TOOL.test(`from '${from.from}'`))
+    return tool ? [`${file} (${tool.from})`] : []
+  })
+  if (both.length)
+    fix(
+      counted`${both.length} test file|files imports|import ubqtest and a different test tool: ${both.slice(0, 5).join(', ')}${both.length > 5 ? `, and ${both.length - 5} more` : ''}. A call of the old tool in a test of ubq, such as vi.resetAllMocks() or expect(x).toBe(y), has no effect, or fails with a message of that tool. Do each TODO(ubq) of the file, change each call that remains, and remove the import.`,
+    )
+
   let workersPool = false
   try {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))

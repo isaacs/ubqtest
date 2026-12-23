@@ -105,7 +105,11 @@ count of type errors in other files: those are not yours.
   CommonJS file). If code under a
   TODO still uses a name of the old tool, such as `expectTypeOf`,
   the import of the old tool stays with only those names. Do the
-  TODO, then remove that import.
+  TODO, then remove that import. A call of the old tool in a test
+  of ubq has no effect, or fails with a message of that tool:
+  `ubq doctor` has a FIX that names each test file that imports
+  `ubqtest` and a different test tool. An import of only types
+  does not count.
 - A name of the file that hides a name of the new import gets a
   new name: `for (const test of tests)` becomes `for (const
   testCase of tests)`, and `const spy = vi.fn()` becomes `const

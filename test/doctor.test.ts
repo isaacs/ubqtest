@@ -926,3 +926,28 @@ test('doctor offers the typescript compiler only for a version that can compile 
   rmSync(join(p.dir, 'node_modules/typescript'), { recursive: true })
   assert.match(note(), /\(ubq convert --transform=typescript\)\.$/)
 })
+
+test('doctor names the test files that import ubqtest and a different tool', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  const pass = "import { assert, test } from 'ubqtest'\ntest('t', () => assert(true))\n"
+  writeFileSync(join(p.dir, 'left.test.ts'), `import { vi } from 'vitest'\n${pass}vi.resetAllMocks()\n`)
+  // An import of only types, and the text of an import, make no call.
+  writeFileSync(join(p.dir, 'types.test.ts'), `import type { Mock } from 'vitest'\n${pass}export type M = Mock\n`)
+  writeFileSync(join(p.dir, 'text.test.ts'), `${pass}export const code = "import { vi } from 'vitest'"\n`)
+  const line = () =>
+    p
+      .ubq('doctor')
+      .out.split('\n')
+      .find(line => line.includes('and a different test tool'))
+  assert.equal(
+    line(),
+    'FIX  1 test file imports ubqtest and a different test tool: left.test.ts (vitest). A call of the old tool in a test of ubq, such as vi.resetAllMocks() or expect(x).toBe(y), has no effect, or fails with a message of that tool. Do each TODO(ubq) of the file, change each call that remains, and remove the import.',
+  )
+  for (const n of [1, 2, 3, 4, 5])
+    writeFileSync(join(p.dir, `m${n}.test.ts`), `import { jest } from '@jest/globals'\n${pass}`)
+  assert.match(
+    line()!,
+    /^FIX  6 test files import ubqtest and a different test tool: left\.test\.ts \(vitest\), m1\.test\.ts \(@jest\/globals\), .*, m4\.test\.ts \(@jest\/globals\), and 1 more\. /,
+  )
+})
