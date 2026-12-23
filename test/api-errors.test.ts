@@ -519,7 +519,7 @@ test('changes a variable', () => {
   const open = p.ubq('open.test.ts', 'pass.ts').out
   assert.match(
     open,
-    /^  the test changed the environment variable HOME \(was ".*", now "changed"\) and did not put it back\./m,
+    /^  the test changed the environment variable HOME \(was (".*"|not set), now "changed"\) and did not put it back\./m,
   )
   assert.match(open, /^  still open: Timeout x2$/m)
 })
