@@ -281,26 +281,34 @@ version fail on the new one, with no change to its code or its
 configuration? If it can, the change is breaking, and the release
 is a new major version.
 
-- **Major** (2.0.0): a change that can make a passing project
-  fail, or that needs a change to code or configuration. Examples:
-  a stricter rule, a new type error for code that passed the type
-  check, a new error for a call that was accepted, and the removal
-  or the new meaning of an export, a configuration key, a command,
-  an option, or an exit code. This holds also if the code that now
-  fails had a mistake in it.
-- **Minor** (1.12.0): a new feature that no project must use. A
-  new export, key, command, or option, a rule that is less strict,
-  and more information in the output.
-- **Patch** (1.11.1): a fix that makes ubq do what its documents
-  say, with no new failure for a project that passes.
+- **Major** (`X.Y.Z` -> `(X+1).0.0`): a change that can make a
+  passing project fail, or that needs a change to code or
+  configuration. Examples: a stricter rule, a new type error for
+  code that passed the type check, a new error for a call that
+  was accepted, and the removal or the new meaning of an export,
+  a configuration key, a command, an option, or an exit code.
+  This might not hold if the code that now fails a test _should_
+  have failed previously, according to the documented contract,
+  but was allowed incorrectly.
+- **Minor** (`X.Y.Z` -> `X.(Y+1).0`): a new feature added that no
+  project _must_ use, but a project _may_ rely on. A new export,
+  key, command, or option, or a rule that is less strict.
+- **Patch** (`X.Y.Z` -> `X.Y.(Z+1)`): a fix that makes ubq do
+  what its documentation says, with no new failure for a project
+  that passes.
 
-Not part of the promise: the exact text that a run prints for a
-person, what `ubq convert`, `ubq doctor`, and `ubq review` write
-or print, and the files in `.ubq/`.
+Not part of the promise: the exact text that a run prints, what
+`ubq convert`, `ubq doctor`, and `ubq review` write or print,
+bugfixes that affect snapshot shape (though this changes only
+very rarely), and the files in `.ubq/`. All of these can be fixed
+by simply running the tool, so they are not considered "user code
+changes".
 
 [CHANGELOG.md](CHANGELOG.md) has a section for each minor and
 major version. The section of a major version starts with a
-"Breaking" list, with the fix for each item.
+"Breaking" list, with the fix for each item. Non-breaking bug
+fixes are typically _not_ included unless they are extremely
+severe.
 
 ## Development
 
