@@ -189,12 +189,17 @@ export const doctor = (out: (text: string) => void): number => {
   }
 
   // The root of a monorepo has its own note above.
-  const nested = projects.length ? new Map<string, number>() : otherProjects()
+  let nested = new Map<string, number>()
+  try {
+    if (!projects.length) nested = otherProjects()
+  } catch {
+    // The check of the test files above reports an error of the config.
+  }
   if (nested.size) {
     const dirs = [...nested.keys()]
     const count = [...nested.values()].reduce((a, b) => a + b, 0)
     out(
-      counted`note ${count} file|files with the name of a test file is|are in ${dirs.length} folder|folders with a package.json of its|their own (${dirs.slice(0, 3).join(', ')}${dirs.length > 3 ? ', ...' : ''}). Such a folder is a different project, and ubq in this folder does not run its tests. To run them: ubq in that folder, or ubq with the files as arguments.`,
+      counted`note ${count} file|files with the name of a test file is|are in ${dirs.length} folder|folders with a package.json of its|their own (${dirs.join(', ')}). Such a folder is a different project, and ubq in this folder does not run its tests. To run them: ubq in that folder, or ubq with the files as arguments.`,
     )
   }
 
