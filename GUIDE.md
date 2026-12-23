@@ -204,7 +204,8 @@ with the `ubq show` command.
   does not put the change back fails. Use `env()` and `cleanup()`.
 - A test that takes more than its time limit fails (default 5000 ms),
   also a test that does not await: it fails when it ends. The message
-  lists what the test left open. Then, on Node and Deno, ubq runs
+  lists what the test left open. On Node, a socket has its address:
+  `still open: TCPSocketWrap (localhost:3031)`. Then, on Node and Deno, ubq runs
   that test one more time, and a `HANG` block names the line that opened each thing:
   `Timeout opened at test/a.test.ts:18:32`.
 - A test file whose process stays alive after its tests is an
@@ -1933,11 +1934,17 @@ A test file that imports the name of an alias does not load. The
 failure has a hint that names the config with the alias. To
 replace a module with such a name for the code under test, see "A
 name that the runtime cannot find" in `ubq guide mock`.
-On Node with no `transform` key, `ubq doctor` has a FIX for each
-import statement, in a file that the tests load, of a relative
-path or a package that is not there. It does not check an
-`import()` call, an import of only types, or a module that a test
-file names in `import()`, which can be a mock.
+`ubq doctor` has a FIX for each import statement, in a file that
+the tests load, of a relative path or a package that is not there.
+On Bun and Deno, it checks only relative paths. It does not check
+an `import()` call, an import of only types, or a module that a
+test file names in `import()`, which can be a mock. With the
+`transform` key, on Bun, and on Deno, an import whose names the
+code uses only as types is also an import of only types.
+On Node, it also has a FIX for each import of a JSON file with no
+`with { type: 'json' }`, for each import of a file that Node
+cannot load, such as a `.svelte` or a `.css` file, and for each
+`require()` call in an ES module.
 
 ## Requirements
 

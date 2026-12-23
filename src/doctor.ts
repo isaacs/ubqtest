@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 // Not a named import: Bun does not have the function that removes types.
 import * as nodeModule from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
-import { type Config, config, isBuild } from './config.ts'
+import { config, isBuild } from './config.ts'
 import { gitIgnored } from './git.ts'
 import { names } from './load-hook.ts'
 import { projectRoot } from './project.ts'
@@ -20,9 +20,15 @@ import { counted } from './counted.ts'
 // The source is `.ts`, and the bundle is `.js`.
 const INSTRUMENT = import.meta.url.endsWith('.ts') ? './instrument.ts' : './instrument.js'
 
-/** A name of a test tool that a project removes after the change to ubq. */
-export const OLD_TOOL =
-  /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bdeclare\s+module\s+|\btypes=)(['"])(vitest|@vitest\/[^'"]+|@cloudflare\/vitest-[^'"]+|cloudflare:test|jest|@jest\/[^'"]+|tap|@tapjs\/[^'"]+|tape|ava|mocha|@playwright\/test)\1/
+/** The module names of the test tools that a project removes after the change to ubq. */
+const TOOLS = String.raw`vitest|@vitest\/[^'"]+|@cloudflare\/vitest-[^'"]+|cloudflare:test|jest|@jest\/[^'"]+|tap|@tapjs\/[^'"]+|tape|ava|mocha|@playwright\/test`
+/** Text that names such a tool: an import, a module declaration, or a reference to its types. */
+export const OLD_TOOL = new RegExp(
+  String.raw`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bdeclare\s+module\s+|\btypes=)(['"])(${TOOLS})\1`,
+)
+const TOOL_NAME = new RegExp(`^(?:${TOOLS})$`)
+/** A module declaration, or a reference to types: the syntax tree has no import for them. */
+const TOOL_TYPES = new RegExp(String.raw`(?:\bdeclare\s+module\s+|\btypes=)(['"])(${TOOLS})\1`)
 
 /** An import of a relative path with the extension of a TypeScript file. */
 const TS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])\.{1,2}\/[^'"\n]*\.[cm]?tsx?\1/
@@ -30,34 +36,75 @@ const TS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])\.{1,2
 /** An import from the Workers runtime, or from the Workers helpers of ubq. */
 const WORKERS_IMPORT = /^(cloudflare:|ubqtest\/workers$)/
 
+/** TypeScript syntax that has code: a name in it can be a value. */
+const TS_CODE =
+  /^TS(As|Satisfies|NonNull|Instantiation)Expression$|^TS(TypeAssertion|Enum|Module|ExportAssignment|ParameterProperty)/
+
+interface Import {
+  from: string
+  /** A statement of only types. */
+  type: boolean
+  /** `import()` and `require()` run only when their code runs. */
+  late: boolean
+  /**
+   * False if a compiler removes the statement: the code uses none
+   * of its names as a value. Node, which only removes types, keeps
+   * such a statement.
+   */
+  kept: boolean
+  /** A call of `require()`. */
+  require: boolean
+  /** The statement has import attributes: `with { type: 'json' }`. */
+  attributes: boolean
+}
+
 /**
  * The module names that the code of a file imports, with `import`,
- * `export ... from`, `import()`, and `require()`. `type` is true for
- * a statement of only types. Text in a string or a comment is not
- * an import. Empty for a file that does not parse.
+ * `export ... from`, `import()`, and `require()`. Text in a string
+ * or a comment is not an import. Empty for a file that does not
+ * parse.
  */
-const importsOf = (source: string, file: string): { from: string; type: boolean; late: boolean }[] => {
+const importsOf = (source: string, file: string): Import[] => {
   const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
-  const found: { from: string; type: boolean; late: boolean }[] = []
-  const find = (node: Node): void => {
+  const found: (Import & { names?: string[] })[] = []
+  /** The names that the code uses as a value. */
+  const values = new Set<unknown>()
+  const find = (node: Node, types = false): void => {
     const call = node.type === 'CallExpression' && (node.callee as Node).name === 'require'
     const from = (call ? (node.arguments as Node[])[0] : node.source) as Node | undefined
+    const names = node.type === 'ImportDeclaration' ? (node.specifiers as Node[]) : []
     if (typeof from?.value === 'string')
       found.push({
         from: from.value,
         type: (node.importKind ?? node.exportKind) === 'type',
-        // `import()` and `require()` run only when their code runs.
         late: call || node.type === 'ImportExpression',
+        kept: true,
+        require: call,
+        attributes: !!(node.attributes as Node[] | undefined)?.length,
+        ...(names.length && {
+          names: names.filter(name => name.importKind !== 'type').map(name => String((name.local as Node).name)),
+        }),
       })
-    children(node).forEach(find)
+    if (names.length) return
+    if (node.type === 'Identifier' && !types) values.add(node.name)
+    types ||= node.type.startsWith('TS') && !TS_CODE.test(node.type)
+    for (const child of children(node)) find(child, types)
   }
   try {
     find(parse(source, file))
   } catch {
     // The run reports a file that does not parse.
   }
-  return found
+  return found.map(({ names, ...item }) => ({ ...item, kept: !names || names.some(name => values.has(name)) }))
 }
+
+/**
+ * True if the code of a file imports an old test tool, or names its
+ * types. The text of a string or a comment that looks like an
+ * import is not one: the tests of a tool that converts have it.
+ */
+const usesOldTool = (source: string, file: string): boolean =>
+  OLD_TOOL.test(source) && (TOOL_TYPES.test(source) || importsOf(source, file).some(i => TOOL_NAME.test(i.from)))
 
 /** True if the code of a test file imports a module of the Workers runtime. Not an import of only types. */
 export const workersTest = (source: string, file: string): boolean =>
@@ -75,6 +122,9 @@ export const typeTests = (file: string, source: string): boolean =>
 /** The text of an import statement, and of an `import()` call, with the name of the module. */
 const IMPORT_FROM = /(?:\bfrom\s*|\bimport\s*)(['"])([^'"\n]+)\1/g
 const IMPORT_CALL = /\bimport\s*\(\s*(['"])([^'"\n]+)\1/g
+
+/** The extensions of the files that Node loads, and of JSX files, which have their own check. */
+const LOADS = /\.([cm]?[jt]s|[jt]sx|json|node|wasm)$/
 
 /** Code that only Bun runs: the global, or a module of Bun. */
 const BUN_CODE = /\bBun\.[A-Za-z]|(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])bun(?::[\w/]+)?\1/
@@ -146,6 +196,8 @@ export const doctor = (out: (text: string) => void): number => {
     out(`FIX  ${text}`)
   }
   const root = projectRoot()
+  const some = (files: string[]): string =>
+    `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`
 
   const v = process.versions
   if (v.deno) ok(`Deno ${v.deno}`)
@@ -186,15 +238,15 @@ export const doctor = (out: (text: string) => void): number => {
     // ubq: not measured: select() throws only usage errors
     if (!(error instanceof UsageError)) throw error
     fix(error.message)
+    // Each check below reads the configuration.
+    out(
+      counted`doctor: ${problems} problem|problems. The other checks need a configuration with no error: correct it, and run ubq doctor again.`,
+    )
+    return problems
   }
 
   // The root of a monorepo has its own note above.
-  let nested = new Map<string, number>()
-  try {
-    if (!projects.length) nested = otherProjects()
-  } catch {
-    // The check of the test files above reports an error of the config.
-  }
+  const nested = projects.length ? new Map<string, number>() : otherProjects()
   if (nested.size) {
     const dirs = [...nested.keys()]
     const count = [...nested.values()].reduce((a, b) => a + b, 0)
@@ -204,11 +256,19 @@ export const doctor = (out: (text: string) => void): number => {
   }
 
   const sources = tests.map(file => readFileSync(join(root, file), 'utf8'))
+  const denoTests = tests.filter((_, i) => /^\s*Deno\.test\s*\(/m.test(sources[i]!))
+  if (denoTests.length)
+    fix(
+      counted`${denoTests.length} test file|files calls|call Deno.test: ${some(denoTests)}. ubq does not run a test of Deno.test, and "ubq convert" does not change it. Change each one by hand: test(name, fn) and assert from 'ubqtest'. To keep these tests in "deno test", add the files to "ubq": { "exclude": [...] } in package.json.`,
+    )
+
   // A file with no import can have no tests, such as a snapshot file
   // of tap. A file can also get ubqtest through a helper.
   const other = tests.filter(
-    (_, i) =>
-      !sources[i]!.includes('ubqtest') && (OLD_TOOL.test(sources[i]!) || !/\b(import|require)\b/.test(sources[i]!)),
+    (file, i) =>
+      !denoTests.includes(file) &&
+      !sources[i]!.includes('ubqtest') &&
+      (usesOldTool(sources[i]!, tests[i]!) || !/\b(import|require)\b/.test(sources[i]!)),
   )
   if (other.length)
     fix(
@@ -220,7 +280,7 @@ export const doctor = (out: (text: string) => void): number => {
   // makes no call.
   const both = tests.flatMap((file, i) => {
     if (!sources[i]!.includes('ubqtest') || !OLD_TOOL.test(sources[i]!)) return []
-    const tool = importsOf(sources[i]!, file).find(from => !from.type && OLD_TOOL.test(`from '${from.from}'`))
+    const tool = importsOf(sources[i]!, file).find(from => !from.type && TOOL_NAME.test(from.from))
     return tool ? [`${file} (${tool.from})`] : []
   })
   if (both.length)
@@ -240,21 +300,9 @@ export const doctor = (out: (text: string) => void): number => {
   const skip = (path: string): boolean =>
     /(^|[\\/])(node_modules$|\.)/.test(path) || existsSync(join(root, path, 'package.json'))
 
-  const some = (files: string[]): string =>
-    `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`
-  let workers: Config['workers']
-  let transform: Config['transform']
-  let dom: Config['dom']
-  let typecheck: Config['typecheck']
-  try {
-    typecheck = config().typecheck
-    workers = config().workers
-    dom = config().dom
-    // Bun and Deno compile TypeScript themselves.
-    if (!v.bun && !v.deno) transform = config().transform
-  } catch {
-    // The check of the test files above reports this.
-  }
+  const { typecheck, workers, dom } = config()
+  // Bun and Deno compile TypeScript themselves.
+  const transform = v.bun || v.deno ? undefined : config().transform
   if (dom) {
     let found = true
     try {
@@ -392,7 +440,9 @@ export const doctor = (out: (text: string) => void): number => {
   // Test files of a different tool that `ubq` does not run: a tap
   // file has no `.test.` in its name.
   const old = code
-    .filter(file => !tests.includes(file) && !isBuild(file) && OLD_TOOL.test(readFileSync(join(root, file), 'utf8')))
+    .filter(
+      file => !tests.includes(file) && !isBuild(file) && usesOldTool(readFileSync(join(root, file), 'utf8'), file),
+    )
     .sort()
   if (old.length) {
     const folders = [...new Set(old.map(file => (file.includes('/') ? file.slice(0, file.indexOf('/')) : file)))]
@@ -411,7 +461,7 @@ export const doctor = (out: (text: string) => void): number => {
   // Node removes the types of a file and makes no other change.
   // Bun has no function that does only that, and runs each syntax.
   // With the `transform` key, a compiler makes the JavaScript.
-  const strip = transform ? undefined : nodeModule.stripTypeScriptTypes
+  const strip = transform || v.deno ? undefined : nodeModule.stripTypeScriptTypes
   const hard: string[] = []
   // Node has no loader for a file with JSX. A project can have
   // such files for a web site, with no test of them.
@@ -479,11 +529,14 @@ export const doctor = (out: (text: string) => void): number => {
         }
       })
   // An import statement, in a file that the tests load, of a module
-  // that is not there: the file does not load. Only on Node with no
-  // compiler: a compiler, Bun, and Deno remove an import of only
-  // types that has no `type` keyword, and Deno has its own names.
-  // A module that a test file names in `import()` can be a mock.
-  if (!transform && !v.bun && !v.deno) {
+  // that is not there: the file does not load. A compiler, Bun, and
+  // Deno remove an import of only types that has no `type` keyword.
+  // Bun and Deno have more names for a package than Node has: the
+  // check there is of relative paths only. A module that a test
+  // file names in `import()` can be a mock.
+  const compiled = !!transform || !!v.bun || !!v.deno
+  const ownNames = !!v.bun || !!v.deno
+  {
     const mocked = new Set(sources.flatMap(source => [...source.matchAll(IMPORT_CALL)].map(m => m[2]!)))
     let own: unknown
     try {
@@ -492,6 +545,16 @@ export const doctor = (out: (text: string) => void): number => {
       // The check of package.json above reports this.
     }
     const lost: string[] = []
+    // Imports that load on Bun, and that Node refuses. Deno has
+    // messages of its own for them.
+    const onNode = !v.bun && !v.deno
+    /** The files that a test file names in `import()`: each can be a mock. */
+    const mockedFiles = new Set(
+      tests.flatMap((file, i) => [...sources[i]!.matchAll(IMPORT_CALL)].map(m => resolve(root, dirname(file), m[2]!))),
+    )
+    const noAttribute: string[] = []
+    const noLoader: string[] = []
+    const requires: string[] = []
     for (const file of [...imported()].sort()) {
       const dir = dirname(join(root, file))
       const missing = (from: string): boolean => {
@@ -503,7 +566,7 @@ export const doctor = (out: (text: string) => void): number => {
         }
         // The name of a package: `~/lib` is the package `~`. Not
         // `node:fs`, `#name`, a URL, or a full path.
-        if (/^[#/]|:/.test(from) || nodeModule.isBuiltin(from)) return false
+        if (ownNames || /^[#/]|:/.test(from) || nodeModule.isBuiltin(from)) return false
         const name = from.split('/', from.startsWith('@') ? 2 : 1).join('/')
         if (name === 'bun' || name === own) return false
         for (let folder = dir; ; folder = dirname(folder)) {
@@ -517,14 +580,46 @@ export const doctor = (out: (text: string) => void): number => {
       } catch {
         // ubq: not measured: the list has only files that exist
       }
+      /** The path of a relative import of a file that is there, with an extension. */
+      const path = (from: string): string => {
+        const name = from.replace(/[?#].*$/, '')
+        const full = resolve(dir, name)
+        return /^\.{1,2}\/.*\.\w+$/.test(name) && existsSync(full) && !mockedFiles.has(full) ? name : ''
+      }
+      // An ES module has no `require`, unless its code makes one.
+      const esm =
+        onNode &&
+        !/\.c[jt]s$/.test(file) &&
+        /\brequire\s*\(\s*['"]/.test(source) &&
+        !/createRequire|\b(const|let|var|function)\s+require\b/.test(source)
+      const named = [...source.matchAll(IMPORT_FROM)].map(m => m[2]!)
       // The search of the text selects the files to parse.
-      if ([...source.matchAll(IMPORT_FROM)].some(m => missing(m[2]!)))
-        for (const { from, type, late } of importsOf(source, file))
-          if (!type && !late && missing(from)) lost.push(`${file} imports '${from}'`)
+      if (!esm && !named.some(from => missing(from) || (onNode && path(from) && !/\.[cm]?[jt]s$/.test(path(from)))))
+        continue
+      const imports = importsOf(source, file)
+      for (const { from, type, late, kept, require, attributes } of imports) {
+        if (require && esm && imports.some(i => !i.late)) requires.push(`${file} requires '${from}'`)
+        if (type || late || (compiled && !kept)) continue
+        if (missing(from)) lost.push(`${file} imports '${from}'`)
+        else if (onNode && path(from).endsWith('.json') && !attributes) noAttribute.push(`${file} imports '${from}'`)
+        else if (onNode && path(from) && !LOADS.test(path(from))) noLoader.push(`${file} imports '${from}'`)
+      }
     }
+    if (noAttribute.length)
+      fix(
+        counted`${noAttribute.length} import|imports of a JSON file has|have no attribute: ${some(noAttribute)}. Node loads a JSON file only with the attribute: import data from './data.json' with { type: 'json' }`,
+      )
+    if (noLoader.length)
+      fix(
+        counted`${noLoader.length} import|imports in the files that the tests load names|name a file that Node cannot load: ${some(noLoader)}. Node loads JavaScript, TypeScript, JSON, and WebAssembly files. ubq has no plugins that make code from a file of a different type. Import a file that a build made, or give the test a mock of the module with mockImport.`,
+      )
+    if (requires.length)
+      fix(
+        counted`${requires.length} call|calls of require() is|are in an ES module that the tests load: ${some(requires)}. An ES module has no require: the call throws when it runs. Use import, or make the function: const require = createRequire(import.meta.url), with createRequire from 'node:module'.`,
+      )
     if (lost.length)
       fix(
-        counted`${lost.length} import|imports in the files that the tests load names|name a module that is not there: ${some(lost)}. The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config`,
+        counted`${lost.length} import|imports in the files that the tests load names|name a module that is not there: ${some(lost)}. The file does not load.${ownNames ? '' : ' Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config'}`,
       )
   }
   // A question about a file that no test loads is not necessary.
@@ -646,7 +741,7 @@ export const doctor = (out: (text: string) => void): number => {
           compilerOptions: {
             noEmit: true,
             ...(tsImport() && { allowImportingTsExtensions: true }),
-            ...(!v.bun && !hard.length && !transform && { erasableSyntaxOnly: true }),
+            ...(!v.bun && !v.deno && !hard.length && !transform && { erasableSyntaxOnly: true }),
           },
           include: ['.'],
         }
@@ -690,8 +785,9 @@ export const doctor = (out: (text: string) => void): number => {
           ...(tsImport() && !emits && options.rewriteRelativeImportExtensions !== true
             ? (['allowImportingTsExtensions'] as const)
             : []),
-          // Not for a project that must run on Bun.
-          ...(v.bun || hard.length || transform ? [] : (['erasableSyntaxOnly'] as const)),
+          // Not for a project that must run on Bun, and not on
+          // Deno, which runs each syntax.
+          ...(v.bun || v.deno || hard.length || transform ? [] : (['erasableSyntaxOnly'] as const)),
           ...(emits && tsImport() ? (['rewriteRelativeImportExtensions'] as const) : []),
         ] as const
       ).filter(key => options[key] !== true)
@@ -713,7 +809,7 @@ export const doctor = (out: (text: string) => void): number => {
       const target = typeof options.target === 'string' ? options.target.toLowerCase() : undefined
       const old = target !== undefined && /^es(3|5|6|20(1\d|2[01]))$/.test(target)
       const defines = options.useDefineForClassFields ?? (target === undefined ? undefined : !old)
-      if (defines === false && !transform && !v.bun && !fieldNote) {
+      if (defines === false && !transform && !v.bun && !v.deno && !fieldNote) {
         fieldNote = true
         // The first such field of each file: a class that extends
         // a class, and declares a field with no value and with no

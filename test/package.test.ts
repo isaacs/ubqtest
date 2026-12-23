@@ -282,12 +282,13 @@ test('the runner on deno gives the same output as on node', { skip: has('deno'),
       let text = ''
       child.stdout.on('data', data => (text += data))
       child.stderr.on('data', data => (text += data))
-      // The run number and the seed change with each run.
+      // The run number, the seed, and the port of a server change
+      // with each run.
       child.on('close', () => {
         const lines = text
           .split('\n')
           .filter(l => !l.startsWith('For the same test order'))
-          .map(l => l.replace(/ \(run \d+[^)]*\)$/, ''))
+          .map(l => l.replace(/ \(run \d+[^)]*\)$/, '').replace(/\(port \d+\)/, '(port N)'))
         // Deno has no async tracking for a server, so its hang rerun
         // does not name the line that opened one.
         const server = lines.indexOf('HANG hang.ts > times out with a server open')

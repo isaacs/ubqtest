@@ -191,7 +191,7 @@ test('each wrong use of the test API has a report with the cause', () => {
   )
   has(
     'FAIL misc.test.ts > removes an environment variable',
-    '  the test changed the environment variable UBQ_TEST_VALUE and did not put it back. Use env({ UBQ_TEST_VALUE: value }): it puts the old value back when the test ends.',
+    '  the test changed the environment variable UBQ_TEST_VALUE (was "1", now not set) and did not put it back. Use env({ UBQ_TEST_VALUE: value }): it puts the old value back when the test ends.',
     '  at misc.test.ts:17:1',
     "  > test('removes an environment variable', () => {",
     '  rerun: ubq misc.test.ts:17',
@@ -517,7 +517,10 @@ test('changes a variable', () => {
 `,
   )
   const open = p.ubq('open.test.ts', 'pass.ts').out
-  assert.match(open, /^  the test changed the environment variable HOME and did not put it back\./m)
+  assert.match(
+    open,
+    /^  the test changed the environment variable HOME \(was ".*", now "changed"\) and did not put it back\./m,
+  )
   assert.match(open, /^  still open: Timeout x2$/m)
 })
 

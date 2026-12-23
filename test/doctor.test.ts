@@ -70,11 +70,12 @@ test('doctor states the fix for each problem of the setup', () => {
   )
   rmSync(join(p.dir, 'helper.test.ts'))
 
+  // An error of the configuration: the checks after it do not run.
   p.configure({ include: ['*.ts'], retry: 2 })
-  assert.equal(
-    doctor().lines[1],
+  assert.deepEqual(doctor().lines.slice(1), [
     'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
-  )
+    'doctor: 1 problem. The other checks need a configuration with no error: correct it, and run ubq doctor again.',
+  ])
 
   p.configure({ include: ['*.ts'] })
   // Files with no import, such as the snapshot files of tap.
@@ -750,6 +751,8 @@ test('doctor names the test files of a different tool that ubq does not run', ()
   mkdirSync(join(p.dir, 'test/deep'), { recursive: true })
   const tap = "import t from 'tap'\nt.test('a', async t => t.pass())\n"
   for (const file of ['test/a.ts', 'test/deep/b.ts', 'c.spec.ts']) writeFileSync(join(p.dir, file), tap)
+  // Text in a string that looks like an import is not an import.
+  writeFileSync(join(p.dir, 'text.ts'), 'export const sample = "import { test } from \'vitest\'"\n')
   // The config of a tool is not a test file.
   writeFileSync(
     join(p.dir, 'vitest.config.ts'),
@@ -974,6 +977,7 @@ import { s } from '@scope/none/sub'
 export * from './gone-too'
 // These are there, or are not names of files or packages.
 import type { T } from 'only-types'
+import { U } from 'used-as-a-type'
 import fs from 'node:fs'
 import path from 'path'
 import '#internal'
@@ -987,7 +991,7 @@ import { u } from 'ubqtest'
 import { v } from 'virtual-module'
 const late = () => import('./late.ts')
 const text = "import { n } from 'in-a-string'"
-export const a = [x, y, z, s, fs, path, o, b, t, j, d, u, v, late, text] as unknown as T
+export const a = [x, y, z, s, fs, path, o, b, t, j, d, u, v, late, text] as unknown as T & U
 `,
   )
   writeFileSync(join(p.dir, 'src/types.d.ts'), 'export declare const t: number\n')
@@ -1001,18 +1005,92 @@ export const a = [x, y, z, s, fs, path, o, b, t, j, d, u, v, late, text] as unkn
       .ubq('doctor')
       .out.split('\n')
       .find(line => line.includes('is not there'))
+  // Bun has more names for a package than Node has: the check
+  // there is of relative paths only.
+  const relative =
+    "FIX  2 imports in the files that the tests load name a module that is not there: src/a.ts imports './gone.ts', src/a.ts imports './gone-too'. The file does not load."
+  const first =
+    "src/a.ts imports './gone.ts', src/a.ts imports 'no-such-package', src/a.ts imports '~/alias', src/a.ts imports '@/alias', src/a.ts imports '@scope/none/sub'"
+  const end =
+    'The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config'
+  // Node keeps an import with names that the code uses only as types.
   assert.equal(
     line(),
-    `FIX  7 imports in the files that the tests load name a module that is not there: src/a.ts imports './gone.ts', src/a.ts imports 'no-such-package', src/a.ts imports '~/alias', src/a.ts imports '@/alias', src/a.ts imports '@scope/none/sub', and 2 more. The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config`,
+    `FIX  8 imports in the files that the tests load name a module that is not there: ${first}, and 3 more. ${end}`,
   )
-  // A compiler removes an import of only types with no "type" keyword.
-  writeFileSync(join(p.dir, 'package.json'), JSON.stringify({ type: 'module', ubq: { transform: 'swc' } }))
-  assert.equal(line(), undefined)
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+  if (spawnSync('bun', ['--version']).status === 0)
+    assert.equal(
+      spawnSync('bun', [cli, 'doctor'], { cwd: p.dir, encoding: 'utf8' })
+        .stdout.split('\n')
+        .find(line => line.includes('is not there')),
+      relative,
+    )
+  // A compiler removes it.
+  writeFileSync(join(p.dir, 'package.json'), JSON.stringify({ name: 'own', type: 'module', ubq: { transform: 'swc' } }))
+  assert.equal(
+    line(),
+    `FIX  7 imports in the files that the tests load name a module that is not there: ${first}, and 2 more. ${end}`,
+  )
   // A package.json that is not JSON has no name.
   writeFileSync(join(p.dir, 'package.json'), '{')
-  writeFileSync(join(p.dir, 'src/a.ts'), "import 'one-gone'\nexport const a = 1\n")
+  writeFileSync(join(p.dir, 'src/a.ts'), "import 'one-gone'\nimport './one-gone.ts'\nexport const a = 1\n")
   assert.match(
     line()!,
-    /^FIX  1 import in the files that the tests load names a module that is not there: src\/a\.ts imports 'one-gone'\. /,
+    /^FIX  2 imports in the files that the tests load name a module that is not there: src\/a\.ts imports 'one-gone', /,
   )
+})
+
+test('doctor names the imports that Node refuses, and the calls of Deno.test', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const file of globSync('*.ts', { cwd: p.dir })) rmSync(join(p.dir, file))
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+import { a } from './src/a.ts'
+import './src/made.cjs'
+import './src/own.ts'
+const mocked = await mockImport(() => import('./src/b.ts'), [[() => import('./src/mocked.svelte'), {}]])
+test('a', () => assert(a && mocked))
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'src/a.ts'),
+    `import page from './page.svelte'
+import style from './style.css?inline'
+import data from './data.json'
+import more from './data.json' with { type: 'json' }
+import type { T } from './data.json'
+export const a = [page, style, data, more, () => require('node:fs'), () => import('./page.svelte')] as T[]
+`,
+  )
+  writeFileSync(join(p.dir, 'src/b.ts'), "import mocked from './mocked.svelte'\nexport default mocked\n")
+  // A CommonJS file has require, and so has a module that makes it.
+  writeFileSync(join(p.dir, 'src/made.cjs'), "require('node:fs')\n")
+  writeFileSync(
+    join(p.dir, 'src/own.ts'),
+    "import { createRequire } from 'node:module'\nconst require = createRequire(import.meta.url)\nrequire('node:fs')\n",
+  )
+  for (const file of ['page.svelte', 'style.css', 'mocked.svelte']) writeFileSync(join(p.dir, 'src', file), '')
+  writeFileSync(join(p.dir, 'src/data.json'), '{}')
+  writeFileSync(join(p.dir, 'deno.test.ts'), "Deno.test('a', () => {})\n")
+  const fixes = (out: string) => out.split('\n').filter(line => line.startsWith('FIX'))
+  assert.deepEqual(fixes(p.ubq('doctor').out), [
+    'FIX  1 test file calls Deno.test: deno.test.ts. ubq does not run a test of Deno.test, and "ubq convert" does not change it. Change each one by hand: test(name, fn) and assert from \'ubqtest\'. To keep these tests in "deno test", add the files to "ubq": { "exclude": [...] } in package.json.',
+    "FIX  1 import of a JSON file has no attribute: src/a.ts imports './data.json'. Node loads a JSON file only with the attribute: import data from './data.json' with { type: 'json' }",
+    "FIX  2 imports in the files that the tests load name a file that Node cannot load: src/a.ts imports './page.svelte', src/a.ts imports './style.css?inline'. Node loads JavaScript, TypeScript, JSON, and WebAssembly files. ubq has no plugins that make code from a file of a different type. Import a file that a build made, or give the test a mock of the module with mockImport.",
+    "FIX  1 call of require() is in an ES module that the tests load: src/a.ts requires 'node:fs'. An ES module has no require: the call throws when it runs. Use import, or make the function: const require = createRequire(import.meta.url), with createRequire from 'node:module'.",
+  ])
+  // Bun loads each of them.
+  if (spawnSync('bun', ['--version']).status === 0)
+    assert.deepEqual(
+      fixes(
+        spawnSync('bun', [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'doctor'], {
+          cwd: p.dir,
+          encoding: 'utf8',
+        }).stdout,
+      ).map(line => line.slice(0, 35)),
+      ['FIX  1 test file calls Deno.test: d'],
+    )
 })

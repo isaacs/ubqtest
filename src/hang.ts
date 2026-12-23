@@ -60,7 +60,7 @@ export const trackOpened = (file: string, whole: boolean): ((pending: string[]) 
   }).enable()
   return pending => {
     // The hook has `TCPSERVERWRAP` for the `TCPServerWrap` of the list.
-    const types = new Map(pending.map(p => p.replace(/ x\d+$/, '')).map(t => [t.toLowerCase(), t]))
+    const types = new Map(pending.map(p => p.replace(/( x\d+)?( \(.*\))?$/, '')).map(t => [t.toLowerCase(), t]))
     // The list of a file can lack a type: the counts of the type at
     // the start and at the end of the file can be the same.
     if (whole) for (const name of KEEP_ALIVE) types.set(name.toLowerCase(), name)

@@ -301,10 +301,12 @@ test('opens a server and a socket', async () => {
     '  TCPServerWrap opened at open.ts:9:33, in test: open.ts > opens a server and a socket',
     '  TCPSocketWrap opened at open.ts:11:18, in test: open.ts > opens a server and a socket',
   ] as const
-  assert.deepEqual(r.out, [
+  // A TCP type has its addresses: a port of the system here.
+  const out = r.out.map(line => line.replace(/\((port \d+|localhost:\d+, [\w.:]+:\d+)\)/g, '(ADDRESS)'))
+  assert.deepEqual(out, [
     'ERROR open.ts',
     '  the tests ended, but the process did not exit. Something that a test or the file opened is still open. Close it in the test that opened it.',
-    '  still open: TCPServerWrap, TCPSocketWrap x2',
+    '  still open: TCPServerWrap (ADDRESS), TCPSocketWrap x2 (ADDRESS)',
     '',
     'HANG open.ts',
     places[0],

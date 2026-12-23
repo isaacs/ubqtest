@@ -300,6 +300,13 @@ test('the place of a load error in a folder whose name has a space', () => {
   ]
   for (const text of texts) assert.deepEqual(loadFailure(text)?.at, at, text)
   // A URL that is not valid stays as it is.
+  // Node gives the fix for a name that a CommonJS package does not export.
+  assert.equal(
+    loadFailure(
+      "SyntaxError: Named export 'a' not found. The requested module 'cjs' is a CommonJS module.\nCommonJS modules can always be imported via the default export, for example using:\n\nimport pkg from 'cjs';\nconst { a } = pkg;\n",
+    )?.message,
+    "the test file did not load: Named export 'a' not found. The requested module 'cjs' is a CommonJS module. Use the default export: import pkg from 'cjs'; const { a } = pkg;",
+  )
   assert.deepEqual(loadFailure('error: bad file://[x\n    at file://[x:4:1'), {
     kind: 'error',
     message: 'the test file did not load: bad file://[x',

@@ -580,12 +580,15 @@ export const loadFailure = (text: string): Failure | undefined => {
   if (!error) return undefined
   // A name can have spaces, but does not start with one.
   const at = /^(?:\s+at )?([^\s:()'"][^:()'"]*\.[cm]?[jt]sx?):(\d+)(?::(\d+))?$/m.exec(plain)
+  // Node gives the fix for a name that a CommonJS package does not export.
+  const viaDefault = /for example using:\s+(import [^\n]+)\n([^\n]+)/.exec(plain)
   const inProject = at && !at[1]!.startsWith('/') && !at[1]!.includes('node_modules') && !/^\w+:/.test(at[1]!)
   return {
     kind: 'error',
     message:
       `the test file did not load: ${error[1]}` +
       aliasHint(error[1]!) +
+      (viaDefault ? ` Use the default export: ${viaDefault[1]} ${viaDefault[2]}` : '') +
       // Node removes types and makes no other change.
       (/strip-only mode/.test(error[1]!)
         ? '. Node runs only TypeScript syntax that can be erased. Change this syntax, or run `ubq doctor`: it has the other choices for the person who owns the project.'

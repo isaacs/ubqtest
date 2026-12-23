@@ -545,11 +545,43 @@ const openNow = (): Map<string, number> => {
 // first test. These are not a fault of a test.
 let openAtStart = new Map<string, number>()
 
-/** What was opened after `before`, as `Type` or `Type xN`. */
+/**
+ * What the TCP sockets and servers of the process connect to, or
+ * listen on: ` (localhost:3031)`. Empty for a different type, and
+ * on a runtime that cannot list them.
+ */
+const addresses = (type: string): string => {
+  if (type !== 'TCPSocketWrap' && type !== 'TCPServerWrap') return ''
+  type Handle = {
+    _host?: string | null
+    remoteAddress?: string
+    remotePort?: number
+    address?: () => { port?: number } | string | null
+  }
+  // Not a documented function: a runtime can be without it.
+  const list = (process as { _getActiveHandles?: () => Handle[] })._getActiveHandles
+  // ubq: not measured: Node, Bun, and Deno have the function
+  if (!list) return ''
+  const handles = list.call(process)
+  const found = handles.flatMap(handle => {
+    if (type === 'TCPSocketWrap')
+      return handle.remotePort ? [`${handle._host ?? handle.remoteAddress}:${handle.remotePort}`] : []
+    const at = handle.remotePort === undefined && typeof handle.address === 'function' ? handle.address() : undefined
+    return at && typeof at === 'object' && at.port ? [`port ${at.port}`] : []
+  })
+  // ubq: not measured: on Node, each TCP handle has an address
+  if (!found.length) return ''
+  return ` (${found.join(', ')})`
+}
+
+/**
+ * What was opened after `before`, as `Type` or `Type xN`. A TCP
+ * type also has its addresses: `Type (localhost:3031)`.
+ */
 const stillOpen = (before = openAtStart): string[] =>
   [...openNow()].flatMap(([type, n]) => {
     const more = n - (before.get(type) ?? 0)
-    return more > 1 ? [`${type} x${more}`] : more === 1 ? [type] : []
+    return more > 1 ? [`${type} x${more}${addresses(type)}`] : more === 1 ? [type + addresses(type)] : []
   })
 
 /**
@@ -596,6 +628,12 @@ const runCleanups = async <F extends CleanupFn | ((ctx: TestContext) => unknown)
   return failure
 }
 
+/** A name of an environment variable whose value a report must not show. */
+const SECRET = /KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL/i
+/** The value of an environment variable in a message: its first 40 characters. */
+const shown = (value: string | undefined): string =>
+  value === undefined ? 'not set' : JSON.stringify(value.length > 40 ? `${value.slice(0, 40)}...` : value)
+
 /**
  * Puts back the environment variables and the working directory
  * that a test changed. Returns a message if it changed one.
@@ -627,7 +665,12 @@ const restore = (envBefore: NodeJS.ProcessEnv, envObject: NodeJS.ProcessEnv, cwd
   if (assigned && changed.length)
     return 'the test assigned a new object to process.env and did not put the old one back. Do not assign process.env: code that has the old object does not see the change. Use env({ NAME: value }): it puts the old value back when the test ends.'
   if (changed.length)
-    return `the test changed the environment variable ${changed.sort().join(', ')} and did not put it back. Use env({ ${changed[0]}: value }): it puts the old value back when the test ends.`
+    return `the test changed the environment variable ${changed
+      .sort()
+      .map(name => `${name}${SECRET.test(name) ? '' : ` (was ${shown(envBefore[name])}, now ${shown(now[name])})`}`)
+      .join(
+        ', ',
+      )} and did not put it back. Use env({ ${changed[0]}: value }): it puts the old value back when the test ends.`
   if (cwd !== cwdBefore)
     return `the test changed the working directory to ${cwd} and did not put it back. Put it back with cleanup(): const old = process.cwd(); cleanup(() => process.chdir(old))`
   return undefined

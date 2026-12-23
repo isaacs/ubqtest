@@ -6,6 +6,8 @@ const cwd = process.cwd()
 test('sets a variable', () => {
   process.env.LEAK_A = 'a'
   delete process.env.LEAK_B
+  process.env.LEAK_LONG = 'x'.repeat(50)
+  process.env.LEAK_TOKEN = 'not shown'
   assert.equal(1, 1)
 })
 

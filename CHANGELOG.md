@@ -45,10 +45,18 @@ New:
   pass.
 
 - `ubq doctor` has a FIX for a test file that imports `ubqtest`
-  and a different test tool, and, on Node, for an import of a
-  module that is not there. It has a note for test files in a
-  folder with a `package.json` of its own, and for a project with
-  no `tsconfig.json`. The class field note names the files.
+  and a different test tool, for an import of a module that is
+  not there, and for a test file with `Deno.test` calls. On Node,
+  it has a FIX for a JSON import with no attribute, an import of
+  a file that Node cannot load, and `require()` in an ES module.
+  It has a note for test files in a folder with a `package.json`
+  of its own, and for a project with no `tsconfig.json`. The
+  class field note names the files.
+
+- Messages say more. `still open:` has the address of a socket
+  and the port of a server. A test that changed an environment
+  variable gets the old and the new value. A named import that a
+  CommonJS package does not have gets the fix of Node.
 
 - `ubq convert` does more forms: the types `Mock` and
   `MockInstance`, `vi.mocked(spy)`, `process.env['NAME']`, a
