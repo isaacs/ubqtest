@@ -2,7 +2,7 @@
 // in a new instance of what the mocks reach.
 import { readFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
-import { dirname, isAbsolute, join, sep } from 'node:path'
+import { dirname, isAbsolute, join, normalize, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { aliasOf } from './config.ts'
 import { AssertionFailure } from './assert.ts'
@@ -575,9 +575,17 @@ const CODE = /\.[cm]?([jt]sx?)$/
 
 /** On Bun, a module is a path. A project module is a code file that is not in a package. */
 const ownPath = (path: string): boolean => CODE.test(path) && !/[\\/]node_modules[\\/]/.test(path)
+/**
+ * The module that Bun finds for a name. A path has one form: on
+ * Windows, a name with `/` and a name with `\\` give the same key.
+ */
+const bunPath = (name: string, from: string): string => {
+  const found = Bun.resolveSync(name, from)
+  return isAbsolute(found) ? normalize(found) : found
+}
 const resolveBun = (specifier: string, parent: string): string | undefined => {
   try {
-    return Bun.resolveSync(aliasOf(specifier) ?? specifier, dirname(parent))
+    return bunPath(aliasOf(specifier) ?? specifier, dirname(parent))
     // ubq: not measured: Bun resolves each import of the tests
   } catch {
     return undefined
@@ -605,7 +613,7 @@ const registerBun = (): void => {
         // `resolveSync` calls this hook again.
         capture = undefined
         // A loader names its module, and must not load it.
-        c.url = Bun.resolveSync(path, dirname(importer))
+        c.url = bunPath(path, dirname(importer))
         return { path: 'stub', namespace: 'ubqstub' }
       })
       build.onLoad({ filter: /.*/, namespace: 'ubqstub' }, () => ({ contents: '', loader: 'js' }))
@@ -621,7 +629,7 @@ const registerBun = (): void => {
         const renamed = (specifier: string): string | undefined => {
           let dep = noneOf(id, specifier)
           try {
-            dep ??= Bun.resolveSync(specifier, dirname(file))
+            dep ??= bunPath(specifier, dirname(file))
             // ubq: not measured: Bun resolves each import of the tests
           } catch {
             return undefined
@@ -668,7 +676,7 @@ const bare = (load: Loader<unknown>, from: string): string | undefined => {
   const m = /import\((['"])([^'"]+)\1\)/.exec(String(load))
   if (!m) return undefined
   try {
-    const found = Bun.resolveSync(m[2]!, from)
+    const found = bunPath(m[2]!, from)
     if (isAbsolute(found) && !PATH.test(m[2]!)) written.set(found, m[2]!)
     return found
   } catch (error) {

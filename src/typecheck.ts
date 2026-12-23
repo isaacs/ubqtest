@@ -1,7 +1,7 @@
 // Type checks next to the tests: the runner starts the type checker
 // of the project, and reports each error as an event.
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TypeCheckError } from './events.ts'
@@ -388,6 +388,16 @@ const check = (
 export const typeCheck = (background = false, files: string[] = [], part = false): Checking | undefined => {
   const root = projectRoot()
   const tsc = compiler(root)
+  // A path of the command can have a link to the project in it.
+  // The root has none.
+  files = files.map(file => {
+    try {
+      return rel(realpathSync(join(root, file)))
+    } catch {
+      // ubq: not measured: the run has only test files that exist
+      return file
+    }
+  })
   const configs = tsc ? configFiles(root, files) : []
   if (!tsc || !configs.length) return undefined
   const paths = files.map(file => join(root, file))
