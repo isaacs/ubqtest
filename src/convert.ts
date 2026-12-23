@@ -573,7 +573,7 @@ const VI: Record<string, string> = {
   runOnlyPendingTimersAsync: RUN_PENDING,
   retryTimes: 'Delete this call. For retries: "retries" in "ubq" in package.json, for each test of the project.',
   useRealTimers:
-    'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails.',
+    'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails. If no clock runs at this place, delete this call: the clock of a test ends with the test, and the next test starts with the real timers.',
   stubGlobal: "Use stub(globalThis, 'name', value). It puts the old value back when the test ends.",
   stubEnv: "Use env({ NAME: 'value' }). It puts the variable back when the test ends.",
   unstubAllGlobals: 'Delete this call. stub() puts back each value when the test ends.',
@@ -3014,16 +3014,23 @@ export const convertSource = (
     replace(callee.start, callee.end, name)
   }
 
-  /** True if the innermost function of the path is the function of a test, not of a group. */
+  /**
+   * True if the innermost function of the path is the function of a
+   * test, also of `it.each(table)`, or of a `beforeEach` hook, and
+   * not of a group.
+   */
   const inTestFunction = (path: Node[]): boolean => {
     const at = path.findLastIndex(n => FUNCTION.has(n.type) || n.type === 'FunctionDeclaration')
     const fn = path[at]
     const owner = path[at - 1]
     if (!fn || groupFunctions.has(fn) || owner?.type !== 'CallExpression') return false
     const callee = owner.callee as Node
-    const root = callee.type === 'MemberExpression' ? (callee.object as Node) : callee
+    let root = callee
+    while (root.type === 'MemberExpression' || root.type === 'CallExpression')
+      root = (root.type === 'CallExpression' ? root.callee : root.object) as Node
     return (
       roleOf(root) === 'test' ||
+      (roleOf(callee) === 'hook' && nameOf(callee) === 'beforeEach') ||
       tapTests.has(nameOf(callee) ?? '') ||
       (roleOf(root) === 'tap' && nameOf((callee as { property?: Node }).property) === 'test')
     )
@@ -3213,10 +3220,16 @@ export const convertSource = (
       const e = node.expression as Node
       const target = (e.type === 'UnaryExpression' && e.operator === 'delete' ? e.argument : e.left) as Node | undefined
       const value = e.type === 'AssignmentExpression' && e.operator === '=' ? (e.right as Node) : undefined
+      const key = target?.type === 'MemberExpression' ? (target.property as Node) : undefined
+      // process.env.NAME, process.env['NAME']
       const name =
-        target?.type === 'MemberExpression' && !target.computed && text(target.object as Node) === 'process.env'
-          ? nameOf(target.property as Node)
-          : undefined
+        !key || text(target!.object as Node) !== 'process.env'
+          ? undefined
+          : !target!.computed
+            ? nameOf(key)
+            : key.type === 'Literal' && /^[A-Za-z_$][\w$]*$/.test(String(key.value))
+              ? String(key.value)
+              : undefined
       const plain =
         e.type === 'UnaryExpression'
           ? 'undefined'
@@ -3225,6 +3238,10 @@ export const convertSource = (
             ? text(value)
             : undefined
       if (name && plain) {
+        // The call has no type error: a comment that expects one goes.
+        const above = lineStart(lineStart(node.start) - 1)
+        if (/^\s*\/\/ *@ts-expect-error.*\n$/.test(source.slice(above, lineStart(node.start))))
+          replace(above, lineStart(node.start), '')
         replace(e.start, e.end, `env({ ${name}: ${plain} })`)
         used.add('env')
         changes++

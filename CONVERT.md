@@ -131,9 +131,11 @@ count of type errors in other files: those are not yours.
 - A promise that an assertion needs gets `await`, and its
   function becomes `async`.
 - A tap test with subtests becomes `describe`.
-- `process.env.NAME = 'text'` in a test becomes
-  `env({ NAME: 'text' })`: the old value comes back when the test
-  ends.
+- `process.env.NAME = 'text'` in a test, or in a `beforeEach`
+  hook, becomes `env({ NAME: 'text' })`: the old value comes back
+  when the test ends. The same is true for `process.env['NAME']`
+  and for `delete`. A `// @ts-expect-error` comment above the
+  statement goes: the call has no type error.
 
 It does not change the name of a file or the source of the
 project. It changes `package.json` in these cases:
@@ -1269,6 +1271,10 @@ Things to check by hand:
   A test that ends with a timer that waits on its clock fails.
   `clock.restore()` drops each timer that waits, as
   `vi.useRealTimers()` does.
+  A `vi.useRealTimers()` call at a place where no clock runs
+  (such as the first statement of a test) keeps a TODO: delete
+  the call, if no hook and no setup file makes a clock for that
+  test.
 
   | vitest | ubq |
   | --- | --- |

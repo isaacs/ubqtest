@@ -1221,7 +1221,7 @@ describe.runIf(a)('c', () => {})
     '  s.calls.length = 0',
     '  spy.clear()',
     ...todo(
-      'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails.',
+      'Use clock.restore(), with the clock of fakeClock(). It ends the clock and drops each timer that waits. A test that ends with a timer that waits on its clock fails. If no clock runs at this place, delete this call: the clock of a test ends with the test, and the next test starts with the real timers.',
       '  ',
     ),
     '  vi.useRealTimers()',

@@ -807,6 +807,46 @@ test('vi.mocked(s) and a cast of s, where the file makes s as a spy, are s', () 
   )
 })
 
+test('env() for a key in brackets, in a beforeEach hook, and in a test of each', () => {
+  assert.deepEqual(
+    convert([
+      "import { beforeEach, expect, it } from 'vitest'",
+      'beforeEach(() => {',
+      "  process.env.A = 'x'",
+      '})',
+      "it('a', () => {",
+      "  process.env['B'] = 'y'",
+      "  delete process.env['C']",
+      "  process.env['a-b'] = 'y'",
+      '  // @ts-expect-error read only',
+      "  process.env.NODE_ENV = 'production'",
+      '  expect(1).toBe(1)',
+      '})',
+      "it.each(['a', 'b'])('%s', v => {",
+      "  process.env.F = 'z'",
+      '  expect(v).toBe(v)',
+      '})',
+    ]),
+    [
+      "import { assert, beforeEach, env, test } from 'ubqtest'",
+      'beforeEach(() => {',
+      "  env({ A: 'x' })",
+      '})',
+      "test('a', () => {",
+      "  env({ B: 'y' })",
+      '  env({ C: undefined })',
+      "  process.env['a-b'] = 'y'",
+      "  env({ NODE_ENV: 'production' })",
+      '  assert.equal(1, 1)',
+      '})',
+      "for (const v of ['a', 'b']) test(`${v}`, () => {",
+      "  env({ F: 'z' })",
+      '  assert.equal(v, v)',
+      '})',
+    ],
+  )
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))
