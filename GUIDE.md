@@ -1831,6 +1831,11 @@ A test file that imports the name of an alias does not load. The
 failure has a hint that names the config with the alias. To
 replace a module with such a name for the code under test, see "A
 name that the runtime cannot find" in `ubq guide mock`.
+On Node with no `transform` key, `ubq doctor` has a FIX for each
+import statement, in a file that the tests load, of a relative
+path or a package that is not there. It does not check an
+`import()` call, an import of only types, or a module that a test
+file names in `import()`, which can be a mock.
 
 ## Requirements
 

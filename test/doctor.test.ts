@@ -951,3 +951,68 @@ test('doctor names the test files that import ubqtest and a different tool', () 
     /^FIX  6 test files import ubqtest and a different test tool: left\.test\.ts \(vitest\), m1\.test\.ts \(@jest\/globals\), .*, m4\.test\.ts \(@jest\/globals\), and 1 more\. /,
   )
 })
+
+test('doctor names each import of a module that is not there, in the files that the tests load', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  for (const file of globSync('*.ts', { cwd: p.dir })) rmSync(join(p.dir, file))
+  writeFileSync(join(p.dir, 'package.json'), JSON.stringify({ name: 'own', type: 'module' }))
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+const { a } = await mockImport(() => import('./src/a.ts'), [[() => import('virtual-module'), {}]])
+test('a', () => assert(a))
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'src/a.ts'),
+    `import './gone.ts'
+import { x } from 'no-such-package'
+import { y } from '~/alias'
+import { z } from '@/alias'
+import { s } from '@scope/none/sub'
+export * from './gone-too'
+// These are there, or are not names of files or packages.
+import type { T } from 'only-types'
+import fs from 'node:fs'
+import path from 'path'
+import '#internal'
+import '/full/path.js'
+import { o } from 'own'
+import { b } from 'bun'
+import { t } from './types'
+import { j } from './b.js'
+import { d } from './dir'
+import { u } from 'ubqtest'
+import { v } from 'virtual-module'
+const late = () => import('./late.ts')
+const text = "import { n } from 'in-a-string'"
+export const a = [x, y, z, s, fs, path, o, b, t, j, d, u, v, late, text] as unknown as T
+`,
+  )
+  writeFileSync(join(p.dir, 'src/types.d.ts'), 'export declare const t: number\n')
+  writeFileSync(join(p.dir, 'src/b.ts'), "import 'also-gone'\nexport const j = 1\n")
+  mkdirSync(join(p.dir, 'src/dir'))
+  writeFileSync(join(p.dir, 'src/dir/index.ts'), 'export const d = 1\n')
+  // A file that no test loads.
+  writeFileSync(join(p.dir, 'src/unused.ts'), "import 'not-loaded'\n")
+  const line = () =>
+    p
+      .ubq('doctor')
+      .out.split('\n')
+      .find(line => line.includes('is not there'))
+  assert.equal(
+    line(),
+    `FIX  7 imports in the files that the tests load name a module that is not there: src/a.ts imports './gone.ts', src/a.ts imports 'no-such-package', src/a.ts imports '~/alias', src/a.ts imports '@/alias', src/a.ts imports '@scope/none/sub', and 2 more. The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config`,
+  )
+  // A compiler removes an import of only types with no "type" keyword.
+  writeFileSync(join(p.dir, 'package.json'), JSON.stringify({ type: 'module', ubq: { transform: 'swc' } }))
+  assert.equal(line(), undefined)
+  // A package.json that is not JSON has no name.
+  writeFileSync(join(p.dir, 'package.json'), '{')
+  writeFileSync(join(p.dir, 'src/a.ts'), "import 'one-gone'\nexport const a = 1\n")
+  assert.match(
+    line()!,
+    /^FIX  1 import in the files that the tests load names a module that is not there: src\/a\.ts imports 'one-gone'\. /,
+  )
+})

@@ -7,6 +7,7 @@ import * as nodeModule from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { type Config, config, isBuild } from './config.ts'
 import { gitIgnored } from './git.ts'
+import { names } from './load-hook.ts'
 import { projectRoot } from './project.ts'
 import { select, UsageError, workspaces } from './runner.ts'
 import type { Node } from './instrument.ts'
@@ -35,17 +36,19 @@ const WORKERS_IMPORT = /^(cloudflare:|ubqtest\/workers$)/
  * a statement of only types. Text in a string or a comment is not
  * an import. Empty for a file that does not parse.
  */
-const importsOf = (source: string, file: string): { from: string; type: boolean }[] => {
+const importsOf = (source: string, file: string): { from: string; type: boolean; late: boolean }[] => {
   const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
-  const found: { from: string; type: boolean }[] = []
+  const found: { from: string; type: boolean; late: boolean }[] = []
   const find = (node: Node): void => {
-    const from = (
-      node.type === 'CallExpression' && (node.callee as Node).name === 'require'
-        ? (node.arguments as Node[])[0]
-        : node.source
-    ) as Node | undefined
+    const call = node.type === 'CallExpression' && (node.callee as Node).name === 'require'
+    const from = (call ? (node.arguments as Node[])[0] : node.source) as Node | undefined
     if (typeof from?.value === 'string')
-      found.push({ from: from.value, type: (node.importKind ?? node.exportKind) === 'type' })
+      found.push({
+        from: from.value,
+        type: (node.importKind ?? node.exportKind) === 'type',
+        // `import()` and `require()` run only when their code runs.
+        late: call || node.type === 'ImportExpression',
+      })
     children(node).forEach(find)
   }
   try {
@@ -68,6 +71,10 @@ export const workersTest = (source: string, file: string): boolean =>
  */
 export const typeTests = (file: string, source: string): boolean =>
   /\.(test|spec)-d\.[cm]?tsx?$/.test(file) && !/\bassert\b/.test(source)
+
+/** The text of an import statement, and of an `import()` call, with the name of the module. */
+const IMPORT_FROM = /(?:\bfrom\s*|\bimport\s*)(['"])([^'"\n]+)\1/g
+const IMPORT_CALL = /\bimport\s*\(\s*(['"])([^'"\n]+)\1/g
 
 /** Code that only Bun runs: the global, or a module of Bun. */
 const BUN_CODE = /\bBun\.[A-Za-z]|(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])bun(?::[\w/]+)?\1/
@@ -456,6 +463,55 @@ export const doctor = (out: (text: string) => void): number => {
           return false
         }
       })
+  // An import statement, in a file that the tests load, of a module
+  // that is not there: the file does not load. Only on Node with no
+  // compiler: a compiler, Bun, and Deno remove an import of only
+  // types that has no `type` keyword, and Deno has its own names.
+  // A module that a test file names in `import()` can be a mock.
+  if (!transform && !v.bun && !v.deno) {
+    const mocked = new Set(sources.flatMap(source => [...source.matchAll(IMPORT_CALL)].map(m => m[2]!)))
+    let own: unknown
+    try {
+      own = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name
+    } catch {
+      // The check of package.json above reports this.
+    }
+    const lost: string[] = []
+    for (const file of [...imported()].sort()) {
+      const dir = dirname(join(root, file))
+      const missing = (from: string): boolean => {
+        if (mocked.has(from)) return false
+        if (/^\.{1,2}\//.test(from)) {
+          const path = from.replace(/[?#].*$/, '')
+          // A file of types has no code: tsc reports its imports.
+          return ![path, `${path}.d.ts`, ...names(path)].some(name => existsSync(resolve(dir, name)))
+        }
+        // The name of a package: `~/lib` is the package `~`. Not
+        // `node:fs`, `#name`, a URL, or a full path.
+        if (/^[#/]|:/.test(from) || nodeModule.isBuiltin(from)) return false
+        const name = from.split('/', from.startsWith('@') ? 2 : 1).join('/')
+        if (name === 'bun' || name === own) return false
+        for (let folder = dir; ; folder = dirname(folder)) {
+          if (existsSync(join(folder, 'node_modules', name))) return false
+          if (folder === dirname(folder)) return true
+        }
+      }
+      let source = ''
+      try {
+        source = readFileSync(join(root, file), 'utf8')
+      } catch {
+        // ubq: not measured: the list has only files that exist
+      }
+      // The search of the text selects the files to parse.
+      if ([...source.matchAll(IMPORT_FROM)].some(m => missing(m[2]!)))
+        for (const { from, type, late } of importsOf(source, file))
+          if (!type && !late && missing(from)) lost.push(`${file} imports '${from}'`)
+    }
+    if (lost.length)
+      fix(
+        counted`${lost.length} import|imports in the files that the tests load names|name a module that is not there: ${some(lost)}. The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config`,
+      )
+  }
   // A question about a file that no test loads is not necessary.
   hard.push(...jsx.filter(file => imported().has(file)).sort())
   const reached = hard.filter(file => imported().has(file))
