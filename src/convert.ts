@@ -161,6 +161,7 @@ const NOT_CONVERTED: Record<string, string> = {
   mocha: 'mocha',
   sinon: 'sinon',
   jasmine: 'jasmine',
+  '@effect/vitest': '@effect/vitest',
 }
 
 // `$0` is argument 0 as it is. `<$0>` gets parentheses if it is not

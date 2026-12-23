@@ -1085,3 +1085,18 @@ test('not.toThrowError() is not.toThrow()', () => {
     ["import { assert, test } from 'ubqtest'", "test('a', () => {", '  fn()', '  fn(1)', '  assert.equal(1, 1)', '})'],
   )
 })
+
+test('a file of @effect/vitest does not change', () => {
+  assert.equal(
+    convert([
+      "import { describe, expect, it } from '@effect/vitest'",
+      "describe('a', () => {",
+      "  it.effect('x', () => run())",
+      "  it('y', () => {",
+      '    expect(1).toBe(1)',
+      '  })',
+      '})',
+    ]),
+    undefined,
+  )
+})

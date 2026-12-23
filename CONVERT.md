@@ -660,6 +660,11 @@ with one of the names (`export function test(url, callback)`, a
 class, or a variable that is not `base.extend(...)` or an other
 name) is not the tool: the import of that module stays.
 
+**A file of `@effect/vitest`.** The command does not change a
+file that imports its test functions from `@effect/vitest`:
+`it.effect` has no form in ubq. The report names the file as a
+file with no known test tool. Write it by hand.
+
 **A file that imports no test tool.** jest, vitest with `globals:
 true`, and mocha give `describe`, `it`, and `expect` as globals.
 For such a file, the command reads the tool from the project. It
