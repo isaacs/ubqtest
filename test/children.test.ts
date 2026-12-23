@@ -135,7 +135,7 @@ test('a different test', async () => {
 let env: NodeJS.ProcessEnv
 test('copies the environment', () => {
   env = { ...process.env }
-  assert(env.PATH)
+  assert(env.UBQ_CHILD_COVERAGE)
 })
 test('a copy of the environment from an earlier test', async () => {
   const child = spawn('node', ['lib/cli.ts', 'a'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
