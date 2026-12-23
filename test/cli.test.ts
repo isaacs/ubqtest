@@ -210,6 +210,45 @@ test('much output', () => {
   assert.equal(p.ubq('covers', 'spaced.test.ts:3').out, 'spaced.test.ts > s\nspaced.test.ts (while the file loads)\n')
 })
 
+test('a beforeAll hook in a helper keeps the coverage of the load of the helper', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'helper.ts'),
+    `import { beforeAll, describe, test } from 'ubqtest'
+export function makeTests(name: string, callback: (t: typeof test) => void): void {
+  const label = name + ' made'
+  beforeAll(() => {
+    void 0
+  })
+  describe(label, () => {
+    callback(test)
+  })
+}
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    `import { assert, describe } from 'ubqtest'
+import { makeTests } from './helper.ts'
+describe('group', () => {
+  makeTests('x', test => {
+    test('one', () => {
+      assert.equal(1, 1)
+    })
+  })
+})
+`,
+  )
+  assert.equal(p.ubq('a.test.ts').last, 'pass: 1 test')
+  // The code of the function, and the code of the hook.
+  for (const line of [3, 5])
+    assert.equal(p.ubq('covers', `helper.ts:${line}`).out, 'a.test.ts (while the file loads)\n')
+  // A change to the function selects the test.
+  writeFileSync(join(p.dir, 'helper.ts'), readFileSync(join(p.dir, 'helper.ts'), 'utf8').replace("' made'", "' built'"))
+  assert.equal(p.ubq('--changed').last, 'pass: 1 test')
+})
+
 test('a reader that closes the pipe early', async () => {
   const child = spawn('node', [cli, 'help'], { stdio: ['ignore', 'pipe', 'pipe'] })
   child.stdout.destroy()

@@ -3,6 +3,7 @@ import { clearTimeout, setTimeout } from './real.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
+import { mergeRanges } from './coverage.ts'
 import { DID_NOT_EXIT, type Failure, type RunStart, type Sink, type TestId, type UbqEvent } from './events.ts'
 import { projectRoot, stateDir } from './project.ts'
 import { checkConfig, config, entryConfig, runName } from './config.ts'
@@ -412,6 +413,8 @@ export const openStore = (): Store => {
       const addCov = db.prepare(
         'insert or replace into coverage (entry, tfile, test, file, run, ranges, hash) values (?, ?, ?, ?, ?, ?, ?)',
       )
+      /** The ranges of this run that no test has, by test file and file. */
+      const outside = new Map<string, number[]>()
       const addOutput = db.prepare('insert into output (run, file, test, stream, text) values (?, ?, ?, ?, ?)')
       const setFile = db.prepare(
         'insert or replace into test_file (entry, tfile, run, coverage, hash, inputs) values (?, ?, ?, ?, ?, ?)',
@@ -556,12 +559,24 @@ export const openStore = (): Store => {
             // `.ubq` has the state of ubq, and builds that tests make:
             // not code of the project.
             const own = event.files.filter(f => !f.file.startsWith('.ubq/'))
-            for (const f of own)
-              addCov.run(entry, file, event.id ?? '', f.file, run, JSON.stringify(f.ranges), keep(f.file))
+            for (const f of own) {
+              let ranges = f.ranges
+              // A file has more than one event with no test: the
+              // load of the file, each `beforeAll` and `afterAll`
+              // hook, and the end of the file. They are one row.
+              if (!event.id) {
+                const key = `${file}\n${f.file}`
+                const before = outside.get(key)
+                if (before) ranges = mergeRanges(before, ranges)
+                outside.set(key, ranges)
+              }
+              addCov.run(entry, file, event.id ?? '', f.file, run, JSON.stringify(ranges), keep(f.file))
+            }
             const names = own.map(f => f.file)
             if (event.id) setCode.run(codeOf(file, names), run, event.id)
             else {
-              const files = new Map(names.map(f => [f, hashOf(f)]))
+              const files = new Map(loaded.get(file)?.files)
+              for (const f of names) files.set(f, hashOf(f))
               files.set(file, hashOf(file))
               loaded.set(file, { files, code: digest(files) })
             }
