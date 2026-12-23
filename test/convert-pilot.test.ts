@@ -470,6 +470,7 @@ test('getMockImplementation, an async describe, and a spy on the namespace of im
       '  })',
       "  it('b', async () => {",
       '    const other = 1',
+      "    const ns = await import('../src/ns')",
       '  })',
       '})',
     ]),
@@ -496,6 +497,7 @@ test('getMockImplementation, an async describe, and a spy on the namespace of im
       '  })',
       "  test('b', async () => {",
       '    const other = 1',
+      "    const ns = await import('../src/ns')",
       '  })',
       '})',
     ],
@@ -678,6 +680,7 @@ test('a hook with only mockRestore calls goes, and the results of a spy have the
       '  const s = vi.fn()',
       '  expect(s.mock.results[0].value).toBe(1)',
       '  expect(s.mock.invocationCallOrder[0]).toBe(1)',
+      '  expect(s.mock.settledResults[0].value).toBe(1)',
       '})',
     ]),
     [
@@ -694,6 +697,11 @@ test('a hook with only mockRestore calls goes, and the results of a spy have the
       '  // adds a name to one list: spy(() => order.push("a")). Then assert on',
       '  // the list.',
       '  assert.equal(s.mock.invocationCallOrder[0], 1)',
+      '  // TODO(ubq): A call of a spy is s.calls[i]: { args, result, error }.',
+      '  // s.mock.results[i].value is s.calls[i]?.result for a call that',
+      '  // returned, and s.calls[i]?.error for a call that threw. The result of',
+      '  // an async function is its promise: await it.',
+      '  assert.equal(s.mock.settledResults[0].value, 1)',
       '})',
     ],
   )
@@ -768,7 +776,7 @@ test('vi.mocked(s) and a cast of s, where the file makes s as a spy, are s', () 
     code(
       convert([
         "import { expect, it, vi, type Mock } from 'vitest'",
-        'const send = vi.fn()',
+        'const send = vi.fn() as Mock',
         'let other = vi.fn()',
         'other = 1',
         "it('a', () => {",
@@ -858,6 +866,7 @@ test('toHaveProperty with a list of one key, and with a path and a value', () =>
         '  expect(o).not.toHaveProperty([KEY])',
         "  expect(o).toHaveProperty('a.b', 1)",
         "  expect(o).not.toHaveProperty('a.b-c', expect.any(String))",
+        "  expect(o).not.toHaveProperty('a.b', 2)",
         "  expect(o).toHaveProperty(['a', 'b'], 1)",
         '  expect(o).toHaveProperty([f()])',
         "  expect(f()).toHaveProperty('a.b', 1)",
@@ -865,7 +874,7 @@ test('toHaveProperty with a list of one key, and with a path and a value', () =>
       ]),
     ),
     [
-      "import { any, assert, isMatch, test } from 'ubqtest'",
+      "import { any, assert, isDeepEqual, isMatch, test } from 'ubqtest'",
       "import { expect } from 'vitest'",
       "test('a', () => {",
       "  assert(Reflect.has(Object(o), 'a.b'))",
@@ -873,6 +882,7 @@ test('toHaveProperty with a list of one key, and with a path and a value', () =>
       '  assert(!Reflect.has(Object(o), KEY))',
       "  assert.deepEqual(Reflect.has(Object(o), 'a.b') ? Object(o)['a.b'] : Object(o)?.a?.b, 1)",
       "  assert(!isMatch(Reflect.has(Object(o), 'a.b-c') ? Object(o)['a.b-c'] : Object(o)?.a?.['b-c'], any.string))",
+      "  assert(!isDeepEqual(Reflect.has(Object(o), 'a.b') ? Object(o)['a.b'] : Object(o)?.a?.b, 2))",
       "  expect(o).toHaveProperty(['a', 'b'], 1)",
       '  expect(o).toHaveProperty([f()])',
       "  expect(f()).toHaveProperty('a.b', 1)",
@@ -904,6 +914,8 @@ test('vi.mock above the import of the module under test', () => {
     '  assert.equal(a(), 2)',
     '})',
   ])
+  // A factory with no export: an empty mock.
+  assert.contains(convert(source.map(line => line.replace('{ b: vi.fn(() => 2) }', '{}'))), 'const bMock = {}')
   // A statement above the call reads the import: the new line would
   // be below it.
   assert.contains(
@@ -932,6 +944,9 @@ test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest s
   assert.deepEqual(notes(), [
     'note: jest and vitest set NODE_ENV to "test" for the tests, and ubq does not. 1 file of the project reads NODE_ENV: src/mode.ts. If the code under test needs that value, add to "ubq" in package.json: "env": { "NODE_ENV": "test" }',
   ])
+  for (const name of ['a', 'b', 'c', 'd', 'e'])
+    writeFileSync(join(p.dir, `src/${name}.ts`), 'export const mode = process.env.NODE_ENV\n')
+  assert.match(notes(), [/6 files of the project read NODE_ENV: src\/a\.ts, .*, and 1 more\. If/])
   p.configure({ env: { NODE_ENV: 'test' } })
   assert.deepEqual(notes(), [])
 })
@@ -947,6 +962,10 @@ test('an import of test from a local module with its own function of that name s
       'import { it } from "vitest";\nexport const test = (name: string, fn: () => void): void => it(name, fn);\n',
     'extended.ts':
       'import { test as base } from "vitest";\nexport const test = base.extend({});\nexport { test as it };\n',
+    // Two modules that export each other, with no tool.
+    'bare.ts': 'export { test } from "./hollow";\n',
+    'hollow.ts': 'export * from "./bare";\n',
+    'e.test.ts': 'import { test } from "./bare";\ntest("x", () => {\n  expect(1).toBe(1);\n});\n',
     'a.test.ts':
       'import { expect } from "vitest";\nimport { test } from "./utils";\ntest(import.meta.url, ({ n }) => {\n  expect(n).toBe(1);\n});\n',
     'b.test.ts':
@@ -957,7 +976,7 @@ test('an import of test from a local module with its own function of that name s
       'import { expect } from "vitest";\nimport { it } from "./extended";\nit("x", () => {\n  expect(1).toBe(1);\n});\n',
   }
   for (const [name, text] of Object.entries(files)) writeFileSync(join(p.dir, name), text)
-  p.ubq('convert', 'a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts')
+  p.ubq('convert', 'a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts', 'e.test.ts')
   const read = (name: string): string[] => readFileSync(join(p.dir, name), 'utf8').split('\n')
   assert.deepEqual(read('a.test.ts').slice(0, 3), [
     'import { assert } from "ubqtest";',
@@ -968,6 +987,7 @@ test('an import of test from a local module with its own function of that name s
   assert.equal(read('c.test.ts')[1], 'import { test } from "./arrow";')
   // The value of base.extend(...) is the test function of the tool.
   assert.deepEqual(read('d.test.ts').slice(0, 2), ['import { assert, test } from "ubqtest";', 'test("x", () => {'])
+  assert.contains(read('e.test.ts'), 'import { test as testCase } from "./bare";')
 })
 
 test('a spy on a namespace, with a second import of the module', () => {
@@ -1013,6 +1033,7 @@ test('not.toHaveLength, and the TODO texts for the context of a test', () => {
       "test('len', () => {",
       '  expect(list).not.toHaveLength(0)',
       '  expect(f()).not.toHaveLength(2)',
+      '  expect(a || b).not.toHaveLength(2)',
       '  expect(new Set([1])).not.toHaveLength(0)',
       '})',
       'export function wrap(name: string, cb: (p: { ctx: TestContext }) => void) {',
@@ -1030,6 +1051,7 @@ test('not.toHaveLength, and the TODO texts for the context of a test', () => {
       "test('len', () => {",
       '  assert.notEqual(list.length ?? 0, 0)',
       '  assert.notEqual(f().length ?? 2, 2)',
+      '  assert.notEqual((a || b).length ?? 2, 2)',
       '  // TODO(ubq): ubq has no not.toHaveLength. Write an assertion with',
       '  // assert, assert.equal, assert.deepEqual, or assert.match.',
       '  expect(new Set([1])).not.toHaveLength(0)',

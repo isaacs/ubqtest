@@ -1346,7 +1346,9 @@ export const convertSource = (
     if (parent?.type === 'AwaitExpression' || parent?.type === 'ReturnStatement') return
     if (parent?.type === 'ArrowFunctionExpression' && parent.body === node) return
     // Other code of the test gets the promise, and awaits it later.
-    if (/^(VariableDeclarator|AssignmentExpression|ArrayExpression|CallExpression|Property)$/.test(parent?.type ?? ''))
+    if (
+      /^(VariableDeclarator|AssignmentExpression|ArrayExpression|CallExpression|Property)$/.test(String(parent?.type))
+    )
       return
     edits.push({ start: node.start, end: node.start, text: 'await ' })
     asyncFunction(path)
@@ -2533,7 +2535,7 @@ export const convertSource = (
     // Promise.reject, are the same in each call.
     const plain = (n: Node): boolean =>
       n.type === 'NewExpression'
-        ? (nameOf(n.callee as Node) ?? '').endsWith('Error')
+        ? String(nameOf(n.callee as Node)).endsWith('Error')
         : n.type === 'CallExpression' && /^Promise\.(resolve|reject)$/.test(text(n.callee as Node))
     const runs = (n: Node): boolean =>
       plain(n)
@@ -3991,7 +3993,7 @@ export const convertSource = (
       return undefined
     }
     // `s.getMockImplementation()` is `s.impl`.
-    if (method === 'getMockImplementation' && !args.length && /^(vitest|jest|bun:test)$/.test(framework ?? '')) {
+    if (method === 'getMockImplementation' && !args.length && /^(vitest|jest|bun:test)$/.test(String(framework))) {
       replace((callee.property as Node).start, node.end, 'impl')
       changes++
       return [object]
@@ -4239,7 +4241,7 @@ export const convertSource = (
       const others = (n: Node): number =>
         (n.type === 'CallExpression' && roleOf(n.callee as Node) === 'expect' ? 1 : 0) -
         (n.type === 'MemberExpression' &&
-        /^toThrow(Error)?$/.test(nameOf(n.property as Node) ?? '') &&
+        /^toThrow(Error)?$/.test(String(nameOf(n.property as Node))) &&
         (n.object as Node).type === 'MemberExpression' &&
         nameOf((n.object as Node).property as Node) === 'not'
           ? 1
@@ -4632,7 +4634,7 @@ export const convertSource = (
     if (
       method === 'toHaveLength' &&
       made.type === 'NewExpression' &&
-      /^(Set|Map)$/.test(nameOf(made.callee as Node) ?? '') &&
+      /^(Set|Map)$/.test(String(nameOf(made.callee as Node))) &&
       !declares(nameOf(made.callee as Node)!)
     )
       rule = rule.replace('.length', '.size')
@@ -6887,7 +6889,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       )
       if (!('include' in keys.dom) && noDomFiles.length)
         out(
-          counted`note: ${noDomFiles.length} test file|files had a comment that asks for the node environment: ${noDomFiles.slice(0, 5).join(', ')}${noDomFiles.length > 5 ? `, and ${noDomFiles.length - 5} more` : ''}. The command removed the comment, and the "dom" key gives each test file the DOM. To give a file no DOM, name the other test files in "include" of the "dom" key.`,
+          counted`note: ${noDomFiles.length} test file|files had a comment that asks for the node environment: ${noDomFiles.join(', ')}. The command removed the comment, and the "dom" key gives each test file the DOM. To give a file no DOM, name the other test files in "include" of the "dom" key.`,
         )
     }
   }
