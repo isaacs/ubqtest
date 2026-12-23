@@ -186,14 +186,14 @@ file with a call of `assert.type` is a test file: add it to
 - A test that imports the build output (`'../dist/index.js'`)
   works only after a build. Import the source (`'../src/index.ts'`):
   then a run needs no build, and coverage has the source lines.
-- An alias for imports (`resolve.alias`, `test.alias`) has no key
-  in ubq, and the command prints a note. ubq does not change the
-  name of an import: use the `imports` key of `package.json`
-  (`"#lib": "./lib/index.ts"`, and `import '#lib'`), a package of
-  the workspace, or a relative path. A test file that imports a
-  name of an alias, or of the `paths` of a tsconfig, does not
-  load, and the failure has a hint with the config that has the
-  name.
+- An alias for imports (`resolve.alias`, `test.alias`, the
+  `paths` of a tsconfig): the command prints a note. Add each one
+  to the `alias` key: `"alias": { "$lib/*": "./src/lib/*" }`. A
+  name that the runtime finds needs no key: the `imports` key of
+  `package.json` (`"#lib": "./lib/index.ts"`, and `import '#lib'`),
+  a package of the workspace, or a relative path. A test file
+  that imports a name of an alias that the key does not have does
+  not load, and the failure has a hint with the entry to add.
 
 ## Source that Node cannot run
 
@@ -246,6 +246,13 @@ file with a call of `assert.type` is a test file: add it to
   tests run. Do not add `"type": "module"` to stop the warning:
   it changes how the package loads for its users. Tell the user
   about it.
+
+- Source that needs a compiler of its own, such as a `.svelte`
+  file, the JSX of Solid, or a block that a plugin of the old
+  config removes: the `compile` key names a module of the project
+  whose function makes the code of a file from its source. See
+  "Source that Node cannot run" in `ubq guide requirements`. Ask
+  the user first, as for the `transform` key.
 
 ## The old configuration
 

@@ -4,23 +4,34 @@
 import { createRequire, registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { announce } from './child-coverage.ts'
-import { setDefines } from './config.ts'
+import { isAbsolute } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { aliasOf, compileHook, config, setDefines } from './config.ts'
+import { rel } from './project.ts'
 import { setDom } from './dom.ts'
 import { parserBeforeHooks, startCounters } from './counter-collector.ts'
 import { builtin, isFile, liveTimers, names, withCounters } from './load-hook.ts'
 
 const deno = !!process.versions.deno
+/** A file that Node loads with no compiler. */
+const RUNS = /\.([cm]?[jt]s|json|node|wasm)$/
 /** The codes of an import or a require that names no file, or names a folder. */
 const NOT_FOUND = new Set(['ERR_MODULE_NOT_FOUND', 'ERR_UNSUPPORTED_DIR_IMPORT', 'MODULE_NOT_FOUND'])
 
 parserBeforeHooks()
+const alias = config().alias
 registerHooks({
   resolve(specifier, context, next) {
     // A `require` reads the module object at each call.
     const live = deno && context.conditions.includes('import') ? liveTimers(specifier, context.parentURL) : undefined
     // ubq: not measured: this module loads before the counters start
     if (live) return { url: pathToFileURL(live).href, shortCircuit: true }
-    if (!/^\.\.?(\/|$)/.test(specifier)) return next(specifier, context)
+    // The `alias` key: a target in the project is a path, which
+    // gets the search of names below.
+    const to = alias && aliasOf(specifier, alias)
+    // ubq: not measured: this module loads before the counters start
+    if (to !== undefined) specifier = isAbsolute(to) ? pathToFileURL(to).href : to
+    if (!/^\.\.?(\/|$)/.test(specifier) && !(to !== undefined && isAbsolute(to))) return next(specifier, context)
     let result: ReturnType<typeof next> | undefined
     let missing: unknown
     try {
@@ -82,7 +93,29 @@ if (counters?.transformed)
   }
 // The processes that the tests start count too.
 if (counters) announce()
-if (counters)
+if (counters) {
+  const compile = compileHook()
+  /** The counters for code that the function of the `compile` key made. */
+  const made = {
+    ...counters,
+    change: (path: string, source: string | undefined) => counters.change(path, source, true),
+  }
+  type Load = NonNullable<Parameters<typeof registerHooks>[0]['load']>
+  /**
+   * The load of a module, with its counters. With the `compile`
+   * key, a project file that Node cannot load, such as JSX, is
+   * the ES module that the function of the key makes from it.
+   */
+  const load = (...[url, context, next]: Parameters<Load>): ReturnType<Load> => {
+    const path = compile && url.startsWith('file:') ? fileURLToPath(url.replace(/\?.*$/, '')) : undefined
+    // ubq: not measured: this module loads before the counters start
+    if (path && !RUNS.test(path) && counters.wants(path)) {
+      const source = compile!(readFileSync(path, 'utf8'), rel(path))
+      // ubq: not measured: this module loads before the counters start
+      if (source !== undefined) return withCounters(url, { format: 'module', source, shortCircuit: true }, () => made)
+    }
+    return withCounters(url, next(url, context), path => (counters.wants(path) ? counters : undefined))
+  }
   registerHooks({
     load: counters.transformed
       ? // The `transform` key: this hook reads each TypeScript file of the project.
@@ -91,11 +124,11 @@ if (counters)
           // ubq: not measured: this module loads before the counters start
           (url.startsWith('file:') ? counters.transformed!(fileURLToPath(url.replace(/\?.*$/, ''))) : undefined) ??
           // ubq: not measured: this module loads before the counters start
-          withCounters(url, next(url, context), path => (counters.wants(path) ? counters : undefined))
+          load(url, context, next)
       : (url, context, next) =>
-          (builtin(url, context) as ReturnType<typeof next> | undefined) ??
-          withCounters(url, next(url, context), path => (counters.wants(path) ? counters : undefined)),
+          (builtin(url, context) as ReturnType<typeof next> | undefined) ?? load(url, context, next),
   })
+}
 
 // The JavaScript of the `transform` key can be CommonJS. On Node
 // 22, a `require` of this library from such a file fails if the

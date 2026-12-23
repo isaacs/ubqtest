@@ -4,8 +4,8 @@ import { existsSync, globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 // Not a named import: Bun does not have the function that removes types.
 import * as nodeModule from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
-import { config, isBuild } from './config.ts'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { aliasOf, config, isBuild } from './config.ts'
 import { gitIgnored } from './git.ts'
 import { names } from './load-hook.ts'
 import { projectRoot } from './project.ts'
@@ -300,7 +300,7 @@ export const doctor = (out: (text: string) => void): number => {
   const skip = (path: string): boolean =>
     /(^|[\\/])(node_modules$|\.)/.test(path) || existsSync(join(root, path, 'package.json'))
 
-  const { typecheck, workers, dom } = config()
+  const { typecheck, workers, dom, alias, compile } = config()
   // Bun and Deno compile TypeScript themselves.
   const transform = v.bun || v.deno ? undefined : config().transform
   if (dom) {
@@ -398,10 +398,11 @@ export const doctor = (out: (text: string) => void): number => {
       } catch {
         // ubq: not measured: the list has only files that exist
       }
-      for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])(\.{1,2}\/[^'"]*)\1/g)) {
-        const path = relative(root, resolve(root, dirname(file), m[2]!))
-          .split('\\')
-          .join('/')
+      for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])([^'"\n]+)\1/g)) {
+        // A relative path, or a name of the `alias` key for a file of the project.
+        const to = /^\.{1,2}\//.test(m[2]!) ? resolve(root, dirname(file), m[2]!) : alias && aliasOf(m[2]!, alias)
+        if (!to || !isAbsolute(to)) continue
+        const path = relative(root, to).split('\\').join('/')
         const base = path.replace(/\.[cm]?js$/, '')
         const found = [
           path,
@@ -559,7 +560,10 @@ export const doctor = (out: (text: string) => void): number => {
       const dir = dirname(join(root, file))
       const missing = (from: string): boolean => {
         if (mocked.has(from)) return false
-        if (/^\.{1,2}\//.test(from)) {
+        // The target of the `alias` key: a path, or a different name.
+        const to = alias && aliasOf(from, alias)
+        if (to !== undefined) from = to
+        if (/^\.{1,2}\//.test(from) || (to !== undefined && isAbsolute(to))) {
           const path = from.replace(/[?#].*$/, '')
           // A file of types has no code: tsc reports its imports.
           return ![path, `${path}.d.ts`, ...names(path)].some(name => existsSync(resolve(dir, name)))
@@ -602,7 +606,7 @@ export const doctor = (out: (text: string) => void): number => {
         if (type || late || (compiled && !kept)) continue
         if (missing(from)) lost.push(`${file} imports '${from}'`)
         else if (onNode && path(from).endsWith('.json') && !attributes) noAttribute.push(`${file} imports '${from}'`)
-        else if (onNode && path(from) && !LOADS.test(path(from))) noLoader.push(`${file} imports '${from}'`)
+        else if (onNode && !compile && path(from) && !LOADS.test(path(from))) noLoader.push(`${file} imports '${from}'`)
       }
     }
     if (noAttribute.length)
@@ -619,11 +623,12 @@ export const doctor = (out: (text: string) => void): number => {
       )
     if (lost.length)
       fix(
-        counted`${lost.length} import|imports in the files that the tests load names|name a module that is not there: ${some(lost)}. The file does not load.${ownNames ? '' : ' Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config'}`,
+        counted`${lost.length} import|imports in the files that the tests load names|name a module that is not there: ${some(lost)}. The file does not load.${ownNames ? '' : ' Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. For a name of the "paths" of a tsconfig, or of an alias of the old test tool, add the "alias" key: see "Aliases and export conditions" in: ubq guide config'}`,
       )
   }
   // A question about a file that no test loads is not necessary.
-  hard.push(...jsx.filter(file => imported().has(file)).sort())
+  // With the `compile` key, its function makes the code of a JSX file.
+  if (!compile) hard.push(...jsx.filter(file => imported().has(file)).sort())
   const reached = hard.filter(file => imported().has(file))
   const which =
     reached.length && reached.length < hard.length

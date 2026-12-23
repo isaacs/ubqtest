@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { addCoverage, type Collector, flatten, sourceCoverage } from './coverage.ts'
 import { COLUMN, COUNTERS, hideCounters, mutated, originalColumn, type Region, snapshot } from './counters.ts'
 import type { Coverage } from './events.ts'
-import { config, hasCoverageRoot } from './config.ts'
+import { compileHook, config, hasCoverageRoot } from './config.ts'
 import type { Instrumented } from './instrument.ts'
 import { projectRoot, rel } from './project.ts'
 import { builtSources, mapOf, type SourceRegions, sourcePlace, sourceRegions } from './source-map.ts'
@@ -111,11 +111,15 @@ export interface Counters {
   /**
    * The source of a project file with counters. Returns undefined
    * if the parser cannot read the source: the file then runs with no
-   * counters, and coverage is not complete.
+   * counters, and coverage is not complete. With the `compile` key,
+   * the source is first the code that its function makes. With
+   * `made`, `source` is that code. Such code comes back also if
+   * the parser cannot read it.
    */
   change(
     path: string,
     source: string | undefined,
+    made?: boolean,
   ):
     | {
         source: string
@@ -409,6 +413,7 @@ export const startCounters = (): Counters | undefined => {
     originalColumn(shifts.get(file)?.[line], column)
 
   const compiler = transformer()
+  const compile = compileHook()
 
   shared[KEY] = {
     // Coverage is not complete if a project file has no counters.
@@ -475,8 +480,17 @@ export const startCounters = (): Counters | undefined => {
       use(file, { ...result, regions: mapped })
       return result.code
     },
-    change(path, source) {
+    change(path, source, made = false) {
       const file = rel(path)
+      // The `compile` key: the code of the file is what its
+      // function returns. The counters go into that code.
+      // ubq: not measured: this module loads before the counters start
+      const from = made || source === undefined ? undefined : compile?.(source, file)
+      // ubq: not measured: this module loads before the counters start
+      if (from !== undefined) {
+        source = from
+        made = true
+      }
       // The source of a mutation check is not for the cache.
       // ubq: not measured: this module loads before the counters start
       const changed = source === undefined ? undefined : mutated(path, source)
@@ -488,7 +502,9 @@ export const startCounters = (): Counters | undefined => {
             : parse()?.(changed, file)
       if (!result) {
         unread++
-        return undefined
+        // With no counters, the file still needs its code.
+        // ubq: not measured: this module loads before the counters start
+        return made ? { source: source!, js: false, imports: -1, counted: source! } : undefined
       }
       // The source of a mutation check is not in the cache.
       // ubq: not measured: this module loads before the counters start

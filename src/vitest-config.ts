@@ -526,7 +526,7 @@ export const viteDefine = (
       )
     if (alias.length)
       notes.push(
-        `${file} has an alias for imports (${alias.join(', ')}). ubq does not change the name of an import. Use a name that the runtime finds: a relative path, the "imports" key of package.json, or a package of the workspace.`,
+        `${file} has an alias for imports (${alias.join(', ')}). Add each one to "alias" in "ubq" in package.json, such as "alias": { "$lib/*": "./src/lib/*" }: a target that starts with "./" is a path from the project root. Or use a name that the runtime finds: a relative path, the "imports" key of package.json, or a package of the workspace.`,
       )
     if (setup.length)
       notes.push(

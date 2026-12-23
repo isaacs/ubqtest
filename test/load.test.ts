@@ -1,7 +1,7 @@
 // A test file that does not load: a syntax error, or an import of a
 // file that does not exist.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assert, cleanup, test } from 'ubqtest'
@@ -441,8 +441,8 @@ test('an import of a name that only a config maps to a path has a hint', () => {
     "import { assert, test } from 'ubqtest'\nimport { one } from '@lib/one'\ntest('one', () => assert.equal(one, 1))\n"
   writeFileSync(join(p.dir, 'alias.ts'), file)
   writeFileSync(join(p.dir, 'alias2.ts'), file)
-  const fix =
-    'Use a name that the runtime finds: the "imports" key of package.json ("#name": "./path", and import "#name"), a package of the workspace, or a relative path.'
+  const fix = (entry: string): string =>
+    `Add the name to the "alias" key of "ubq" in package.json: "alias": { ${entry} }. Or use a name that the runtime finds: the "imports" key of package.json ("#name": "./path", and import "#name"), a package of the workspace, or a relative path.`
   const hint = (...files: string[]): string | undefined =>
     p
       .ubq(...files)
@@ -451,7 +451,7 @@ test('an import of a name that only a config maps to a path has a hint', () => {
   // No config has the name.
   assert.equal(hint('alias.ts'), undefined)
   writeFileSync(join(p.dir, 'vite.config.ts'), "export default { resolve: { alias: { '@lib': './lib' } } }\n")
-  const vite = `  hint: vite.config.ts has an alias for imports, and ubq does not read it. ${fix}`
+  const vite = `  hint: vite.config.ts has an alias for imports, and ubq does not read it. ${fix('"@lib/one": "<the target of the alias>"')}`
   // In the process of the runner, and in a child process.
   assert.equal(hint('alias.ts'), vite)
   assert.equal(hint('alias.ts', 'alias2.ts'), vite)
@@ -460,12 +460,157 @@ test('an import of a name that only a config maps to a path has a hint', () => {
   assert.equal(hint('alias.ts'), vite)
   writeFileSync(
     join(p.dir, 'base.json'),
-    '{ "compilerOptions": { "paths": { "@lib/*": ["./lib/*"], "@x": ["./x.ts"] } } }',
+    '{ "compilerOptions": { "baseUrl": ".", "paths": { "@lib/*": ["lib/*"], "@x": ["./x.ts"] } } }',
   )
   writeFileSync(join(p.dir, 'tsconfig.json'), '{ "extends": "./base.json", "include": ["none.d.ts"] }')
   assert.equal(
     hint('alias.ts'),
-    `  hint: tsconfig.json has "paths" for "@lib/*". The type checker reads "paths", and the runtime does not. ${fix}`,
+    `  hint: tsconfig.json has "paths" for "@lib/*". The type checker reads "paths", and the runtime does not. ${fix('"@lib/*": "./lib/*"')}`,
+  )
+  // With that entry, the file loads: on each runtime, also for an
+  // import in a package, and for a mock of the name.
+  mkdirSync(join(p.dir, 'lib'))
+  writeFileSync(join(p.dir, 'lib/one.ts'), "import two from 'other'\nexport const one = 1\nexport { two }\n")
+  for (const name of ['real', 'user']) mkdirSync(join(p.dir, 'node_modules', name))
+  writeFileSync(
+    join(p.dir, 'node_modules/real/package.json'),
+    '{ "name": "real", "type": "module", "exports": "./i.js" }',
+  )
+  writeFileSync(join(p.dir, 'node_modules/real/i.js'), 'export default 2\n')
+  writeFileSync(
+    join(p.dir, 'node_modules/user/package.json'),
+    '{ "name": "user", "type": "module", "exports": "./i.js" }',
+  )
+  writeFileSync(join(p.dir, 'node_modules/user/i.js'), "export { default } from 'other'\n")
+  writeFileSync(
+    join(p.dir, 'alias.ts'),
+    `import { assert, mockImport, test } from 'ubqtest'
+import { one, two } from '@lib/one'
+import viaPackage from 'user'
+test('one', () => assert.deepEqual([one, two, viaPackage], [1, 2, 2]))
+test('a mock of the name', async () => {
+  const m = await mockImport(() => import('./use.ts'), [[() => import('@lib/one'), { one: 3 }]])
+  assert.equal(m.used, 3)
+})
+`,
+  )
+  writeFileSync(join(p.dir, 'use.ts'), "import { one } from '@lib/one'\nexport const used = one\n")
+  p.configure({ typecheck: false, alias: { '@lib/*': './lib/*', other: 'real' } })
+  assert.equal(p.ubq('alias.ts').last, 'pass: 2 tests')
+  for (const [runtime, ...args] of [['bun'], ['deno', 'run', '-A']] as const) {
+    if (spawnSync(runtime, ['--version']).status !== 0) continue
+    const r = spawnSync(runtime, [...args, cli, 'alias.ts'], {
+      cwd: p.dir,
+      encoding: 'utf8',
+      env: { ...process.env, CI: '' },
+    })
+    assert.match(r.stdout, /^pass: 2 tests/, runtime + r.stdout + r.stderr)
+  }
+  // ubq doctor finds the file of the name, and a target that is not there.
+  writeFileSync(
+    join(p.dir, 'gone.test.ts'),
+    "import { test } from 'ubqtest'\nimport '@lib/gone'\nimport 'other'\ntest('x', () => {})\n",
+  )
+  p.configure({
+    typecheck: false,
+    include: ['alias.ts', 'gone.test.ts'],
+    alias: { '@lib/*': './lib/*', other: 'real' },
+  })
+  const doctor = p.ubq('doctor').out
+  assert.match(
+    doctor,
+    /FIX  1 import in the files that the tests load names a module that is not there: gone\.test\.ts imports '@lib\/gone'\./,
+  )
+})
+
+test('the compile key: a function of the project makes the code of a file', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'c'))
+  writeFileSync(
+    join(p.dir, 'c/compile.ts'),
+    `// Removes the blocks for a different build, and makes a module from a template.
+export default (source: string, file: string): string | undefined => {
+  if (file.endsWith('.tpl')) return \`export default \${JSON.stringify(source.trim())}\`
+  if (file.endsWith('bad.ts')) throw new Error('the function failed for ' + file)
+  if (file.endsWith('syntax.ts')) return 'export const x = ('
+  if (!source.includes('cjs-only')) return undefined
+  // Each position stays the same.
+  return source.replace(/\\/\\*! cjs-only \\*\\/[\\s\\S]*?\\/\\*! end \\*\\//g, text => text.replace(/[^\\n]/g, ' '))
+}
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'c/main.ts'),
+    `export const where = (): string => {
+  /*! cjs-only */
+  if (1) return __filename
+  /*! end */
+  return 'esm'
+}
+export const never = (): number => 1
+`,
+  )
+  writeFileSync(join(p.dir, 'c/hello.tpl'), 'hello\n')
+  writeFileSync(join(p.dir, 'c/tpl.ts'), "import text from './hello.tpl'\nexport const hello = text\n")
+  writeFileSync(
+    join(p.dir, 'c/a.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { where } from './main.ts'\ntest('compile', () => assert.equal(where(), 'esm'))\n",
+  )
+  writeFileSync(
+    join(p.dir, 'c/b.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport { hello } from './tpl.ts'\ntest('a file that Node cannot load', () => assert.equal(hello, 'hello'))\n",
+  )
+  const configure = (more = {}): void =>
+    p.configure({ typecheck: false, include: ['c/*.test.ts'], compile: './c/compile.ts', ...more })
+  configure()
+  const r = p.ubq()
+  assert.equal(r.last, 'pass: 2 tests', r.out + r.err)
+  // In the process of the runner, too.
+  assert.equal(p.ubq('c/a.test.ts').last, 'pass: 1 test')
+  assert.equal(p.ubq('c/b.test.ts').last, 'pass: 1 test')
+  // The places of the coverage are the places of the source.
+  assert.match(p.ubq('uncovered', 'c/main.ts').out, /^c\/main\.ts:7:22 {2}\(\): number => 1\n1 uncovered range/)
+  // Bun gives the function only JavaScript and TypeScript files.
+  for (const [runtime, ...args] of [['bun'], ['deno', 'run', '-A']] as const) {
+    if (spawnSync(runtime, ['--version']).status !== 0) continue
+    const files = runtime === 'bun' ? ['c/a.test.ts'] : ['c/a.test.ts', 'c/b.test.ts']
+    const on = spawnSync(runtime, [...args, cli, ...files], {
+      cwd: p.dir,
+      encoding: 'utf8',
+      env: { ...process.env, CI: '' },
+    })
+    assert.match(on.stdout, /^pass: [12] tests?/, runtime + on.stdout + on.stderr)
+  }
+  // ubq doctor has no FIX for the file that the function loads.
+  assert(!p.ubq('doctor').out.includes('a file that Node cannot load'))
+  // A change of the module runs each test again.
+  assert.match(p.ubq('--changed').err, /no changes, no new tests, no failed tests/)
+  appendFileSync(join(p.dir, 'c/compile.ts'), '\nexport const more = 1\n')
+  assert.match(p.ubq('--changed').out, /^changed: c\/compile\.ts\n/)
+  // An error of the function is the error of the file.
+  writeFileSync(join(p.dir, 'c/bad.ts'), 'export const bad = 1\n')
+  writeFileSync(join(p.dir, 'c/c.test.ts'), "import { test } from 'ubqtest'\nimport './bad.ts'\ntest('x', () => {})\n")
+  assert.match(
+    p.ubq('c/c.test.ts').out,
+    /ERROR c\/c\.test\.ts\n  the test file did not load: the function failed for c\/bad\.ts/,
+  )
+  // Code that the parser cannot read gets no counters, and Node reports it.
+  writeFileSync(join(p.dir, 'c/syntax.ts'), 'export const x = 1\n')
+  writeFileSync(
+    join(p.dir, 'c/d.test.ts'),
+    "import { test } from 'ubqtest'\nimport './syntax.ts'\ntest('x', () => {})\n",
+  )
+  assert.match(
+    p.ubq('c/d.test.ts').out,
+    /ERROR c\/d\.test\.ts\n  the test file did not load: Expression expected\n  at c\/syntax\.ts:1:1/,
+  )
+  // A module with no function.
+  writeFileSync(join(p.dir, 'c/none.ts'), 'export default 1\n')
+  configure({ compile: './c/none.ts' })
+  assert.match(
+    p.ubq('c/a.test.ts').out + p.ubq('c/a.test.ts').err,
+    /the default export of \.\/c\/none\.ts, which "ubq\.compile" in package\.json names, must be a function/,
   )
 })
 

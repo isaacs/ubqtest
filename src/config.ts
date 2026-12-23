@@ -34,12 +34,16 @@ export interface Config {
   define?: Record<string, unknown>
   /** The compiler for source that Node cannot run with only its types removed. */
   transform?: 'typescript' | 'swc'
+  /** A module of the project whose default export makes the code of a file from its source. */
+  compile?: string
   /** The version of the decorators proposal that swc compiles a decorator of JavaScript to. */
   decoratorVersion?: '2022-03' | '2023-11'
   /** Values of the environment for each test process, as `test.env` of vitest gives them. */
   env?: Record<string, string>
   /** Export conditions for the imports of each test process, such as "browser". */
   conditions?: string[]
+  /** Import names and the module that each one loads, as `resolve.alias` of vite gives them. */
+  alias?: Record<string, string>
   /** Environment variables that a test can leave changed: the old value comes back after each test, with no failure. */
   restoreEnv?: string[]
   /** False: a run does not check the types. "warn": a type error does not fail the run. */
@@ -191,6 +195,14 @@ const dom = (v: unknown): boolean => {
 const define = (v: unknown): boolean =>
   typeof v === 'object' && !!v && !Array.isArray(v) && Object.keys(v).every(name => /^[A-Za-z_$][\w$]*$/.test(name))
 
+/** True for a value of the `alias` key: a name and its target have one `*` at most, and a target has one only if its name has. */
+const alias = (v: unknown): boolean =>
+  textValues(v) &&
+  Object.entries(v as Record<string, string>).every(
+    ([name, target]) =>
+      !!name && !!target && name.split('*').length <= 2 && target.split('*').length <= (name.includes('*') ? 2 : 1),
+  )
+
 const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]> = {
   include: [globs, 'a list of glob patterns, such as ["test/**/*.test.ts"]'],
   exclude: [globs, 'a list of glob patterns, such as ["test/slow/**"]'],
@@ -221,9 +233,17 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'an object of names and JSON values, such as { "__DEBUG_BUILD__": true }. Each name is a global name: a dot is not permitted',
   ],
   transform: [v => v === 'typescript' || v === 'swc', '"typescript" or "swc"'],
+  compile: [
+    v => typeof v === 'string' && !!v,
+    'the path of a module from the project root, such as "./test/compile.ts". Its default export is a function (source, file) that returns the code of the file, or undefined for no change',
+  ],
   decoratorVersion: [v => v === '2022-03' || v === '2023-11', '"2022-03" or "2023-11"'],
   env: [textValues, 'an object of names and text values, such as { "MODE": "dev" }'],
   conditions: [globs, 'a list of export conditions, such as ["browser"]'],
+  alias: [
+    alias,
+    'an object of import names and the module that each one loads, such as { "$lib/*": "./src/lib/*", "solid-js": "solid-js-2" }. A name has one "*" at most, and its target has one only if the name has. A target that starts with "./" is a path from the project root',
+  ],
   restoreEnv: [globs, 'a list of names of environment variables, such as ["NODE_ENV"]'],
   typecheck: [v => typeof v === 'boolean' || v === 'warn', 'true, false, or "warn"'],
   skipTypecheck: [v => typeof v === 'boolean', 'true or false'],
@@ -257,6 +277,7 @@ const ENV_KEYS = [
   'bunInspectorCoverage',
   'baseline',
   'transform',
+  'compile',
   'decoratorVersion',
   'typecheck',
   'skipTypecheck',
@@ -482,6 +503,76 @@ export const checkConfig = (raw: unknown): Config => {
         `the entry "${entry.name}" of "ubq.runs" in package.json has a "browser" with "command" and no "url", and the top-level "browser" has no "url". Add "url" to one of them: ubq waits for that address`,
       )
   return all
+}
+
+/**
+ * The module that an import of `specifier` loads by the `alias`
+ * key: a full path for a target in the project, or the name of the
+ * target as it is, such as a package. Undefined for a name that the
+ * key does not have. The first entry that matches wins.
+ */
+export const aliasOf = (specifier: string, all = config().alias): string | undefined => {
+  for (const name in all) {
+    const star = name.indexOf('*')
+    const [start, end] = star < 0 ? [name, ''] : [name.slice(0, star), name.slice(star + 1)]
+    if (
+      star < 0
+        ? specifier !== name
+        : specifier.length < start.length + end.length || !specifier.startsWith(start) || !specifier.endsWith(end)
+    )
+      continue
+    const target = all[name]!.replace('*', specifier.slice(start.length, specifier.length - end.length))
+    return /^\.\.?\//.test(target) ? resolve(projectRoot(), target) : target
+  }
+  return undefined
+}
+
+// `from '...'`, `import '...'`, `import('...')`, `require('...')`
+const IMPORTS = /(\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])([^'"\n]+)\2/g
+
+/**
+ * Source with the target of the `alias` key in place of each import
+ * name that the key has. It is for Bun, which gives a plugin no
+ * import of a name that is not a path.
+ */
+export const withAlias = (source: string, all = config().alias): string =>
+  all
+    ? source.replace(IMPORTS, (text: string, head: string, quote: string, specifier: string) => {
+        const to = aliasOf(specifier, all)
+        // A path of Windows has `\`, which starts an escape in a string.
+        return to === undefined ? text : `${head}${quote}${to.replaceAll('\\', '\\\\')}${quote}`
+      })
+    : source
+
+/** The function of the `compile` key: the code of a file from its source, or undefined for no change. */
+export type Compile = (source: string, file: string) => string | undefined
+
+let hook: Compile | undefined | null = null
+
+/**
+ * The function of the module that the `compile` key names, or
+ * undefined with no key. While the module loads, there is none: the
+ * module and what it imports run as they are.
+ */
+export const compileHook = (): Compile | undefined => {
+  if (hook !== null) return hook
+  hook = undefined
+  const path = config().compile
+  if (!path) return undefined
+  let made: unknown
+  try {
+    const { createRequire } = process.getBuiltinModule('node:module')
+    made = (createRequire(import.meta.url)(resolve(projectRoot(), path)) as { default?: unknown }).default
+  } catch (error) {
+    throw new UsageError(
+      `"ubq.compile" in package.json names the module ${path}, which did not load: ${(error as Error).message}`,
+    )
+  }
+  if (typeof made !== 'function')
+    throw new UsageError(
+      `the default export of ${path}, which "ubq.compile" in package.json names, must be a function (source, file) that returns the code of the file, or undefined`,
+    )
+  return (hook = made as Compile)
 }
 
 /** The `dom` key, if the test file `file` gets a DOM. `file` is a path from the project root. */

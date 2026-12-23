@@ -32,9 +32,11 @@ test('each key takes its correct forms', () => {
     workers: [[{ config: 'wrangler.jsonc', include: ['t/**'] }], [{ config: 'w.json', include: ['t/**'], vars: {} }]],
     define: [{ __DEBUG_BUILD__: true }],
     transform: ['typescript', 'swc'],
+    compile: ['./test/compile.ts'],
     decoratorVersion: ['2022-03', '2023-11'],
     env: [{ MODE: 'dev' }],
     conditions: [['browser'], ['workerd', 'worker']],
+    alias: [{}, { 'solid-js': 'solid-js-2', '$lib/*': './src/lib/*', '@/*.css': './empty.ts' }],
     restoreEnv: [['NODE_ENV']],
     typecheck: [true, false, 'warn'],
     skipTypecheck: [true],
@@ -104,9 +106,11 @@ test('a value that is not correct is an error that names the key', () => {
     ],
     define: [null, [], { 'a.b': 1 }],
     transform: ['babel'],
+    compile: ['', 1],
     decoratorVersion: ['2021-12', 2023],
     env: [null, [], { MODE: 1 }],
     conditions: ['browser', [], [1]],
+    alias: [null, ['a'], { a: 1 }, { a: '' }, { '': 'a' }, { 'a/*/*': './b/*' }, { a: './b/*' }, { 'a/*': './*/*' }],
     restoreEnv: ['NODE_ENV', []],
     typecheck: ['error', 1],
     skipTypecheck: ['no'],
@@ -303,6 +307,55 @@ test('a variable of the environment replaces a key, conditions go to NODE_OPTION
   )
   write({ runs: './gone.ts' })
   assert.throws(() => read(), /^"ubq\.runs" in package\.json names the module \.\/gone\.ts, which did not load: /)
+})
+
+test('compileHook gives the function of the module of the compile key', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ubq-config-'))
+  cleanup(() => rmSync(dir, { recursive: true }))
+  env({ UBQ_RUN: undefined, UBQ_COMPILE: undefined })
+  /** The function of a new instance of the module, for the value of the key. */
+  const hook = async (compile?: string) => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', ubq: { compile } }))
+    const { compileHook } = await mockImport(load, [[() => import('../src/project.ts'), { projectRoot: () => dir }]])
+    return compileHook
+  }
+  assert.equal((await hook())(), undefined)
+  writeFileSync(join(dir, 'made.ts'), 'export default (source: string, file: string): string => `${file}: ${source}`\n')
+  const made = await hook('./made.ts')
+  assert.equal(made()?.('x', 'a.ts'), 'a.ts: x')
+  // The second call gives the same function.
+  assert.equal(made(), made())
+  writeFileSync(join(dir, 'none.ts'), 'export default 1\n')
+  assert.throws(
+    await hook('./none.ts'),
+    /^the default export of \.\/none\.ts, which "ubq\.compile" in package\.json names, must be a function \(source, file\)/,
+  )
+  assert.throws(
+    await hook('./gone.ts'),
+    /^"ubq\.compile" in package\.json names the module \.\/gone\.ts, which did not load: /,
+  )
+})
+
+test('aliasOf gives the target of an import name, and withAlias writes it into source', async () => {
+  const dir = join(tmpdir(), 'ubq-alias')
+  const { aliasOf, withAlias } = await mockImport(load, [
+    [() => import('../src/project.ts'), { projectRoot: () => dir }],
+  ])
+  const all = { 'solid-js': 'solid-js-2', '$lib/*': './src/lib/*', '*.css': './empty.ts', 'solid-js/*': 'never' }
+  assert.equal(aliasOf('solid-js', all), 'solid-js-2')
+  assert.equal(aliasOf('$lib/a/b', all), join(dir, 'src/lib/a/b'))
+  assert.equal(aliasOf('./x.css', all), join(dir, 'empty.ts'))
+  assert.equal(aliasOf('solid-js/web', all), 'never')
+  for (const name of ['solid', '$lib', 'css', 'node:fs']) assert.equal(aliasOf(name, all), undefined)
+  assert.equal(aliasOf('solid-js', undefined), undefined)
+  const source =
+    "import a from 'solid-js'\nexport * from \"x\"\nconst b = await import('$lib/b')\nrequire('solid-js')\n"
+  const path = join(dir, 'src/lib/b').replaceAll('\\', '\\\\')
+  assert.equal(
+    withAlias(source, all),
+    `import a from 'solid-js-2'\nexport * from "x"\nconst b = await import('${path}')\nrequire('solid-js-2')\n`,
+  )
+  assert.equal(withAlias(source, undefined), source)
 })
 
 test('coverageRoots: the root, and the package of each include pattern with ../', async () => {

@@ -346,7 +346,7 @@ test('the env of a vitest config, and a note for its aliases', () => {
     env: { MODE: 'dev', LIMIT: '3' },
     notes: [
       'vitest.config.ts has values in test.env that are not plain text (a computed key, SECRET). Add them to "env" in "ubq" in package.json by hand.',
-      'vitest.config.ts has an alias for imports (not a plain object, @lib, a computed key). ubq does not change the name of an import. Use a name that the runtime finds: a relative path, the "imports" key of package.json, or a package of the workspace.',
+      'vitest.config.ts has an alias for imports (not a plain object, @lib, a computed key). Add each one to "alias" in "ubq" in package.json, such as "alias": { "$lib/*": "./src/lib/*" }: a target that starts with "./" is a path from the project root. Or use a name that the runtime finds: a relative path, the "imports" key of package.json, or a package of the workspace.',
     ],
   })
   writeFileSync(join(dir, 'vitest.config.ts'), 'export default { test: { env: values } }')

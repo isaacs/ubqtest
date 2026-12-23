@@ -378,11 +378,11 @@ const sameTree = (a: unknown, b: unknown): boolean => {
 /**
  * True if two contents of a source file have the same code: they
  * differ only in comments and in white space between the tokens.
- * Not with the `transform` key and not for a JSX file: there a
- * compiler can read a comment.
+ * Not with the `transform` or the `compile` key and not for a JSX
+ * file: there a compiler can read a comment.
  */
 export const sameCode = (old: string, now: string, file: string): boolean => {
-  if (config().transform || file.endsWith('sx')) return false
+  if (config().transform || config().compile || file.endsWith('sx')) return false
   try {
     // The parser loads only for a file that changed.
     const { parse } = nodeModule.createRequire(import.meta.url)(
@@ -578,25 +578,31 @@ const aliasHint = (message: string): string => {
   const name = /Cannot find (?:package|module) '([^'./][^']*)'/.exec(message)?.[1]
   if (!name) return ''
   const root = projectRoot()
-  const fix =
-    'Use a name that the runtime finds: the "imports" key of package.json ("#name": "./path", and import "#name"), a package of the workspace, or a relative path.'
+  const fix = (entry: string): string =>
+    `Add the name to the "alias" key of "ubq" in package.json: "alias": { ${entry} }. Or use a name that the runtime finds: the "imports" key of package.json ("#name": "./path", and import "#name"), a package of the workspace, or a relative path.`
   for (const file of [OWN_CONFIG, 'tsconfig.json']) {
-    let paths: Record<string, unknown> = {}
+    let options: Record<string, unknown> = {}
     try {
-      paths = (tsOptions(join(root, file)).paths ?? {}) as Record<string, unknown>
+      options = tsOptions(join(root, file))
     } catch {
       // No such config, or one that this code cannot read.
     }
+    const paths = (options.paths ?? {}) as Record<string, unknown>
     const key = Object.keys(paths).find(k => k === name || (k.endsWith('/*') && name.startsWith(k.slice(0, -1))))
-    if (key)
-      return `\nhint: ${file} has "paths" for "${key}". The type checker reads "paths", and the runtime does not. ${fix}`
+    if (key) {
+      // The first target of the name, as a path from the project root.
+      const first = String([paths[key]].flat()[0])
+      const base = typeof options.baseUrl === 'string' ? options.baseUrl : '.'
+      const target = `./${join(base, first).split(sep).join('/')}`
+      return `\nhint: ${file} has "paths" for "${key}". The type checker reads "paths", and the runtime does not. ${fix(`${JSON.stringify(key)}: ${JSON.stringify(target)}`)}`
+    }
   }
   for (const tool of ['vitest', 'vite'])
     for (const end of ['ts', 'mts', 'js', 'mjs']) {
       const file = `${tool}.config.${end}`
       try {
         if (/\balias\b/.test(readFileSync(join(root, file), 'utf8')))
-          return `\nhint: ${file} has an alias for imports, and ubq does not read it. ${fix}`
+          return `\nhint: ${file} has an alias for imports, and ubq does not read it. ${fix(`${JSON.stringify(name)}: "<the target of the alias>"`)}`
       } catch {
         // No such config.
       }

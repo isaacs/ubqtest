@@ -73,7 +73,7 @@ test('doctor states the fix for each problem of the setup', () => {
   // An error of the configuration: the checks after it do not run.
   p.configure({ include: ['*.ts'], retry: 2 })
   assert.deepEqual(doctor().lines.slice(1), [
-    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, conditions, restoreEnv, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
+    'FIX  unknown key "retry" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, compile, decoratorVersion, env, conditions, alias, restoreEnv, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs',
     'doctor: 1 problem. The other checks need a configuration with no error: correct it, and run ubq doctor again.',
   ])
 
@@ -1012,7 +1012,7 @@ export const a = [x, y, z, s, fs, path, o, b, t, j, d, u, v, late, text] as unkn
   const first =
     "src/a.ts imports './gone.ts', src/a.ts imports 'no-such-package', src/a.ts imports '~/alias', src/a.ts imports '@/alias', src/a.ts imports '@scope/none/sub'"
   const end =
-    'The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. ubq has no key for an alias of imports: see "Aliases and export conditions" in: ubq guide config'
+    'The file does not load. Node finds a relative path, a package in node_modules, and a name of the "imports" key of package.json. For a name of the "paths" of a tsconfig, or of an alias of the old test tool, add the "alias" key: see "Aliases and export conditions" in: ubq guide config'
   // Node keeps an import with names that the code uses only as types.
   assert.equal(
     line(),

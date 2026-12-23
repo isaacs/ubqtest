@@ -1835,9 +1835,11 @@ Most projects need none. The keys of the `ubq` key of
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |
 | `restoreEnv` | Names of environment variables that a test can leave changed, such as one that the code under test sets: `"restoreEnv": ["NODE_ENV"]`. The old value comes back after each test, with no failure. |
 | `conditions` | Export conditions for the imports of each test process: `"conditions": ["browser"]`. See below. |
+| `alias` | Import names and the module that each one loads: `"alias": { "$lib/*": "./src/lib/*" }`. See below. |
 | `typecheck` | `"warn"`: a type error does not fail the run. `false`: no type check. See `ubq guide types`. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
+| `compile` | A module of the project whose function makes the code of a file from its source, such as a `.svelte` file: `ubq guide requirements`. |
 | `decoratorVersion` | With `"transform": "swc"`, the version of the decorators proposal: `"2023-11"` (the default, as `tsc`) or `"2022-03"`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
 | `runs` | Runs of the tests, each with its own files, `env`, `timeout`, and `browser`. See below. |
@@ -1959,10 +1961,10 @@ of brackets that the source does not have.
 
 ### Aliases and export conditions
 
-ubq has no key for an alias of imports, such as `resolve.alias`
-of vite or the `paths` of a tsconfig. The tests load each import
-as the runtime loads it in production. Use a name that the
-runtime finds:
+The runtime does not read an alias of imports, such as
+`resolve.alias` of vite or the `paths` of a tsconfig. The best
+name is one that the runtime finds, because then the tests load
+each import as production does:
 
 - The `imports` key of `package.json`. Each name starts with `#`.
   Node, Bun, Deno, and TypeScript (`"module": "nodenext"`) read
@@ -1979,6 +1981,25 @@ runtime finds:
 - A package of the workspace, with its name.
 - A relative path.
 
+For a name that must stay, the `alias` key gives the module that
+each import name loads:
+
+```json
+"alias": { "$lib/*": "./src/lib/*", "solid-js": "solid-js-2" }
+```
+
+A name has one `*` at most, and the target has the text of the
+`*` in the place of its own `*`. A target that starts with `./` is
+a path from the project root, and a path with no extension gets
+the search of `./a` for `./a.ts`. A different target is a name
+that the runtime finds, such as a package. The first entry that
+matches wins. The key is for each import of a test process, also
+an import in a package, and `mockImport` can replace a module
+that has such a name. On Bun, an import in a package gets only a
+name with no `*`. The type checker does not read the key: keep
+the `paths` of the tsconfig for it. A test file that runs as a
+plain program does not get the key.
+
 For an export condition, such as `browser`, or a `source`
 condition that points to the TypeScript of the packages of a
 workspace, use the `conditions` key: `"conditions": ["source"]`.
@@ -1986,8 +2007,9 @@ Each test process gets them in the form of its runtime, and so
 does each process that a test starts. An entry of `runs` can have
 its own list, which replaces the top-level one.
 
-A test file that imports the name of an alias does not load. The
-failure has a hint that names the config with the alias. To
+A test file that imports the name of an alias that the key does
+not have does not load. The failure has a hint that names the
+config with the alias, and the entry to add to the key. To
 replace a module with such a name for the code under test, see "A
 name that the runtime cannot find" in `ubq guide mock`.
 `ubq doctor` has a FIX for each import statement, in a file that
@@ -2091,6 +2113,38 @@ maintainer.
    imports with no `import type`.
 
 With each of the three, do not set `"erasableSyntaxOnly"`.
+
+For source that needs a compiler of its own, such as a `.svelte`
+file, the JSX of Solid, or a block that a plugin of the build
+removes, the `compile` key names a module of the project:
+`"compile": "./test/compile.ts"`. Its default export is a function
+that gets the source of a file and its path from the project
+root, and returns the code of the file, or `undefined` for no
+change:
+
+```ts
+// test/compile.ts
+import { compile } from 'svelte/compiler'
+export default (source: string, file: string): string | undefined =>
+  file.endsWith('.svelte') ? compile(source, { filename: file }).js.code : undefined
+```
+
+- The function gets each file of the project that a test process
+  loads, and no file of a package. It does not use `await`.
+- For a `.ts` or `.js` file, the result is source of the same
+  kind: ubq removes its types and adds its counters as for the
+  file itself. For each other file, such as `.tsx` or `.svelte`,
+  the result is the JavaScript of an ES module.
+- Coverage has the places of the result. If the result keeps each
+  position of the source, such as with spaces in the place of a
+  block that it removes, the places are those of the source.
+- On Bun, the function gets only JavaScript and TypeScript files.
+- A change of the module runs each test again with `ubq
+  --changed`. A test file that runs as a plain program does not
+  get the function.
+- This is a build step in the test run, and the tests then run
+  code that production does not have in that form. It is a choice
+  for the person who owns the project.
 
 With the `transform` key, on Node:
 

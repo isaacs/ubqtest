@@ -1,7 +1,7 @@
 // The run store: one SQLite file at `.ubq/runs.db` in the project.
 import { clearTimeout, setTimeout } from './real.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
 import { mergeRanges } from './coverage.ts'
 import { DID_NOT_EXIT, type Failure, type RunStart, type Sink, type TestId, type UbqEvent } from './events.ts'
@@ -280,6 +280,11 @@ export const inputs = (): Record<string, string> => {
     const own = entryConfig(checkConfig(pkg.ubq ?? {}), runName())
     const ubq = Object.entries(own).filter(([key]) => !FILE_KEYS.has(key))
     out['package.json'] = hash('sha1', JSON.stringify([...PACKAGE_KEYS.map(key => pkg[key] ?? null), ubq]))
+    // The module of the `compile` key makes the code of each file.
+    if (own.compile) {
+      const file = relative(root, resolve(root, own.compile)).replaceAll('\\', '/')
+      out[file] = fileHash(file)
+    }
   } catch {
     // No package.json, or one that is not JSON.
   }

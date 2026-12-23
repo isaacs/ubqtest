@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { aliasOf } from './config.ts'
 import { AssertionFailure } from './assert.ts'
 import { SOURCE } from './counters.ts'
 import { cleanup, watch } from './fixtures.ts'
@@ -576,7 +577,7 @@ const CODE = /\.[cm]?([jt]sx?)$/
 const ownPath = (path: string): boolean => CODE.test(path) && !/[\\/]node_modules[\\/]/.test(path)
 const resolveBun = (specifier: string, parent: string): string | undefined => {
   try {
-    return Bun.resolveSync(specifier, dirname(parent))
+    return Bun.resolveSync(aliasOf(specifier) ?? specifier, dirname(parent))
     // ubq: not measured: Bun resolves each import of the tests
   } catch {
     return undefined
@@ -741,9 +742,13 @@ const register = (): void => {
         // `next`. So this hook does the search of the hook of
         // `counters-preload.ts`, for `./a` and `./a.js` of `./a.ts`.
         const find = (name: string, parentURL: string): string | undefined => {
+          // The `alias` key, which that hook reads too.
+          const to = deno ? aliasOf(name) : undefined
+          const path = to !== undefined && isAbsolute(to)
+          if (to !== undefined) name = path ? pathToFileURL(to).href : to
           const url = at(name, parentURL)
           // ubq: not measured: only Deno runs this search
-          if (!deno || !url || isFile(url) || !/^\.\.?(\/|$)/.test(name)) return url
+          if (!deno || !url || isFile(url) || !(path || /^\.\.?(\/|$)/.test(name))) return url
           // ubq: not measured: only Deno runs this search
           for (const other of names(name)) {
             const found = at(other, parentURL)

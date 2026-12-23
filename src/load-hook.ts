@@ -15,6 +15,8 @@ export interface Counting {
   change(
     path: string,
     source: string | undefined,
+    /** True if `source` is the result of the function of the `compile` key. */
+    compiled?: boolean,
   ): { source: string; js: boolean; format?: 'commonjs' | 'module' } | undefined
   /** The same for JavaScript that the runtime made from a JSX file, with a source map. */
   compiled?(path: string, made: string): string | undefined

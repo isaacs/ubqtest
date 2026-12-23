@@ -62,8 +62,13 @@ New:
 - Configuration: `UBQ_<KEY>` in the environment replaces a key
   for one run, such as `UBQ_TYPECHECK=false` in one job of CI.
   The `conditions` key gives export conditions to each test
-  process, on each runtime. The value of `runs` can be the path
-  of a module whose default export is the list.
+  process, on each runtime. The `alias` key gives the module
+  that an import name loads, as `resolve.alias` of vite and the
+  `paths` of a tsconfig do, and `ubq doctor` reads it. The
+  `compile` key names a module of the project whose function
+  makes the code of a file from its source, such as a `.svelte`
+  file. The value of `runs` can be the path of a module whose
+  default export is the list.
 
 - `ubq review` and `ubq check` read through `as` casts and `!`,
   count a call of an assertion helper as an assertion, give one

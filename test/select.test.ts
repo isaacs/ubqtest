@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assert, cleanup, env, test } from 'ubqtest'
 import { sameCode } from '../src/runner.ts'
-import { cli, project } from './setup.ts'
+import { cli, project, remove } from './setup.ts'
 
 test('a test ID selects one test, and a group ID selects its tests', () => {
   const p = project()
@@ -142,7 +142,8 @@ test('a path with --changed or --failed is a filter', () => {
 
 test('--watch runs --changed now, and again after a change', { timeout: 60_000 }, async () => {
   const p = project()
-  cleanup(() => rmSync(p.dir, { recursive: true, force: true }))
+  // On Windows, a process that ends keeps its folder for a short time.
+  cleanup(() => remove(p.dir))
   p.configure({ include: ['pass.ts'] })
   // A file that git ignores does not start a run.
   spawnSync('git', ['init', '-q'], { cwd: p.dir })
@@ -153,7 +154,11 @@ test('--watch runs --changed now, and again after a change', { timeout: 60_000 }
   )
   assert.equal(p.ubq('--watch', 'nope.ts').code, 4)
   const child = spawn('node', [cli, '--watch'], { cwd: p.dir, env: { ...process.env, CI: '' } })
-  cleanup(() => void child.kill())
+  cleanup(async () => {
+    const closed = new Promise(done => child.once('close', done))
+    child.kill()
+    await closed
+  })
   let out = ''
   child.stdout.setEncoding('utf8').on('data', text => (out += text))
   const waits = (): number => out.split('watch: waiting for a change. Stop with Ctrl-C.\n').length - 1
@@ -277,7 +282,7 @@ test('a wrong ubq key in package.json is an error that names the keys', () => {
   }
   assert.deepEqual(err({ testMatch: ['x'] }), [
     4,
-    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, decoratorVersion, env, conditions, restoreEnv, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs\n',
+    'ubq: unknown key "testMatch" in "ubq" in package.json. The keys are: include, exclude, helpers, build, timeout, retries, hangRerun, bunInspectorCoverage, browser, parallel, baseline, workers, define, transform, compile, decoratorVersion, env, conditions, alias, restoreEnv, typecheck, skipTypecheck, coverage, dom, junit, pretest, posttest, service, runs\n',
   ])
   assert.deepEqual(err({ include: 'test' }), [
     4,

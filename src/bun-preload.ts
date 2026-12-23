@@ -3,7 +3,7 @@
 // compiles it. The runner starts each Bun test process this way.
 import { readFileSync } from 'node:fs'
 import { announce } from './child-coverage.ts'
-import { setDefines } from './config.ts'
+import { aliasOf, config, setDefines, withAlias } from './config.ts'
 import { startCounters } from './counter-collector.ts'
 import { liveTimers } from './load-hook.ts'
 import { setDom } from './dom.ts'
@@ -15,6 +15,7 @@ declare const Bun: {
   plugin(options: {
     name: string
     setup(build: {
+      module(name: string, callback: () => { contents: string; loader: string }): void
       onResolve(
         options: { filter: RegExp; namespace: string },
         callback: (args: { path: string; importer: string }) => { path: string } | undefined,
@@ -40,6 +41,25 @@ Bun.plugin({
     })
   },
 })
+// The `alias` key, for an import in a package: Bun gives a plugin
+// no import of a name that is not a path, so each name with no `*`
+// is a module that has the exports of its target. An import in a
+// project file names the target itself (`withAlias`).
+const alias = config().alias
+// ubq: not measured: this module loads before the counters start
+if (alias)
+  Bun.plugin({
+    name: 'ubqtest alias',
+    setup(build) {
+      for (const name of Object.keys(alias).filter(name => !name.includes('*'))) {
+        const to = JSON.stringify(aliasOf(name, alias))
+        build.module(name, () => ({
+          contents: `export * from ${to}; import * as all from ${to}; export default all.default`,
+          loader: 'js',
+        }))
+      }
+    },
+  })
 const counters = startCounters()
 if (counters) {
   // The processes that the tests start count too.
@@ -47,7 +67,7 @@ if (counters) {
   const read = (path: string): string => {
     const source = readFileSync(path, 'utf8')
     // ubq: not measured: this module loads before the counters start
-    return (counters.wants(path) ? counters.change(path, source)?.source : undefined) ?? source
+    return withAlias((counters.wants(path) ? counters.change(path, source)?.source : undefined) ?? source)
   }
   ;(globalThis as Record<symbol, unknown>)[Symbol.for(SOURCE)] = read
   Bun.plugin({
