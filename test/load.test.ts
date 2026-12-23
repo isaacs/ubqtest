@@ -70,12 +70,17 @@ test('the message of an error has a line for each cause', () => {
     join(p.dir, 'cause.ts'),
     `import { test } from 'ubqtest'
 test('chain', () => {
-  const inner = Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' })
+  const inner = Object.assign(new AggregateError([new Error('connect ECONNREFUSED ::1:9'), 'a text'], ''), {
+    code: 'ECONNREFUSED',
+  })
   const mid = Object.assign(new Error('connect ECONNREFUSED', { cause: inner }), { code: 'ECONNREFUSED' })
   throw new TypeError('fetch failed', { cause: mid })
 })
 test('text', () => {
   throw new Error('top', { cause: 'a text' })
+})
+test('errors', () => {
+  throw new AggregateError([new Error('one')], '')
 })
 test('loop', () => {
   const e = new Error('top')
@@ -87,8 +92,9 @@ test('loop', () => {
   const out = p.ubq('cause.ts').out
   assert.contains(
     out,
-    'TypeError: fetch failed\n  cause: Error: connect ECONNREFUSED\n  cause: AggregateError (code ECONNREFUSED)\n  at',
+    'TypeError: fetch failed\n  cause: Error: connect ECONNREFUSED\n  cause: AggregateError (code ECONNREFUSED)\n  error: Error: connect ECONNREFUSED ::1:9\n  error: a text\n  at',
   )
+  assert.contains(out, 'AggregateError: \n  error: Error: one\n  at')
   assert.contains(out, 'Error: top\n  cause: a text\n  at')
   assert.contains(out, `Error: top${'\n  cause: Error: top'.repeat(5)}\n  at`)
   assert.contains(p.ubq('show', 'cause.ts > chain').out, 'cause: Error: connect ECONNREFUSED\n')

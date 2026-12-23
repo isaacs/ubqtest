@@ -115,7 +115,10 @@ test('wrong option', async () => {
   )
   const r = p.ubq('page.test.ts')
   assert.equal(r.last, 'fail: 2 failed, 2 passed')
-  assert.match(r.out, /FAIL page\.test\.ts > page error\n  an error in the page: bad click\n/)
+  assert.match(
+    r.out,
+    /FAIL page\.test\.ts > page error\n  an error in the page: bad click\n  hint: for a page that makes this error on purpose: browser\(\{ pageErrors: 'allow' \}\)\n/,
+  )
   assert.match(r.out, /FAIL page\.test\.ts > no element\n  .*Timeout 2000ms exceeded/)
   assert.match(r.out, /waiting for locator\('#absent'\)/)
   assert.equal(r.code, 1)

@@ -470,17 +470,32 @@ const hookHint = (text: string): string => {
 }
 
 /**
+ * A line for each error of an AggregateError, at most 5. A refused
+ * connection to `localhost` is such an error with no message: its
+ * errors have the addresses.
+ */
+const errorLines = (error: Error): string =>
+  error instanceof AggregateError
+    ? error.errors
+        .slice(0, 5)
+        .map(one => `\nerror: ${one instanceof Error ? `${one.name}: ${one.message}` : String(one)}`)
+        .join('')
+    : ''
+
+/**
  * A line for each `cause` of an error, at most 5. A line has the
  * name, the message, and the `code` if the message does not have it.
+ * Before them, a line for each error of an AggregateError, at most 5.
  */
 const causeLines = (error: Error): string => {
-  let out = ''
+  let out = errorLines(error)
   let cause = error.cause
   for (let n = 0; n < 5 && cause !== undefined; n++) {
     if (!(cause instanceof Error)) return `${out}\ncause: ${String(cause)}`
     const code = (cause as { code?: unknown }).code
     out += `\ncause: ${cause.name}${cause.message && `: ${cause.message}`}`
     if (code !== undefined && !cause.message.includes(String(code))) out += ` (code ${String(code)})`
+    out += errorLines(cause)
     cause = cause.cause
   }
   return out

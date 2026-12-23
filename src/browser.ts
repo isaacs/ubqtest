@@ -82,14 +82,17 @@ const start = async (own: BrowserLaunch): Promise<Browser> => {
       )
     throw error
   }
-  // The process ends at once. Playwright then removes the folder of
-  // the browser, and that can take seconds on Windows on a machine
-  // with much work, so this cleanup has a long limit.
+  // Playwright removes the folder of the browser, and that can take
+  // seconds on Windows on a machine with much work, so this cleanup
+  // has a long limit.
   fileCleanups.push(
     Object.assign(
       async () => {
-        // After this signal, `kill` of WebKit does not end.
-        if (browserName !== 'webkit') server.process().kill()
+        // On Windows, the process ends at once. On the other systems
+        // this call sends SIGTERM, and `kill` then waits for the
+        // browser to end by itself, which can take seconds. After
+        // the signal, `kill` of WebKit does not end.
+        if (process.platform === 'win32' && browserName !== 'webkit') server.process().kill()
         await server.kill()
       },
       { limit: 60_000 },
@@ -200,7 +203,11 @@ export const browser = async ({ pageErrors, launch = {}, ...options }: BrowserOp
   }
   if (!pageErrors)
     page.on('pageerror', error => {
-      if (!state.ended) state.fail({ kind: 'error', message: `an error in the page: ${error.message}` })
+      if (!state.ended)
+        state.fail({
+          kind: 'error',
+          message: `an error in the page: ${error.message}\nhint: for a page that makes this error on purpose: browser({ pageErrors: 'allow' })`,
+        })
     })
   return page
 }
