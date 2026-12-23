@@ -1,5 +1,7 @@
 # Notes for Claude
 
+@AGENTS.md
+
 Checks before each commit:
 
 ```

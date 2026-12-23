@@ -1,6 +1,26 @@
 # Change Log
 
-## 1.12
+## 2.0
+
+Breaking: a project that passes on 1.11 can fail on 2.0 in these
+three cases.
+
+- `calls[n].args` of a typed spy has the types of the parameters.
+  It was `unknown[]`. An `assert.deepEqual` or `assert.equal` on
+  `args` with an expected value of a different type is a type
+  error. Correct the expected value, or compare on purpose with
+  `assert.deepEqual<unknown>(...)`. The hint names that form.
+
+- A mock of `mockImport` with a key that is not an export of the
+  real module is an error, when the real module loads. Before,
+  such a key replaced nothing, and the call passed. Remove the
+  key, or correct its name.
+
+- With `"typecheck": "warn"`, a type error in a file of type
+  tests (`*.test-d.ts`, `*.spec-d.ts`) fails the run. Before, it
+  was a warning. Correct the type test.
+
+New:
 
 - A mock of `mockImport` for a name that the runtime cannot
   resolve or cannot load, such as `$app/stores` of a framework or
@@ -13,12 +33,9 @@
   names the line that opened each timer, server, or socket, and
   its test. A timer with `unref()` is not in a `HANG` block.
 
-- `calls[n].args` of a typed spy has the types of the parameters.
-  `assert.wasCalledWith` takes an array literal for an array
+- `assert.wasCalledWith` takes an array literal for an array
   parameter, and more values than the spy has parameters. The
-  type check of such a call is much faster. An `assert.deepEqual`
-  on `args` with an expected value of a different type is now a
-  type error: the hint names `<unknown>`.
+  type check of such a call is much faster.
 
 - `ubq review` and `ubq check` read through `as` casts and `!`,
   count a call of an assertion helper as an assertion, give one
@@ -61,12 +78,7 @@
   each rejection, and resolves to the reason as `unknown`. It is
   for a reason that is not an Error.
 
-- With `"typecheck": "warn"`, a type error in a file of type
-  tests (`*.test-d.ts`) fails the run.
-
-- A mock of `mockImport` with a key that is not an export of the
-  real module is an error, when the real module loads: such a key
-  replaces nothing. A failed test has a hint if its file has an
+- A failed test has a hint if its file has an
   import statement for a linked package of the workspace that
   `mockImport` made a new instance of. The guide has the form for
   an import that must fail, and the rule for `import.meta.url`.
