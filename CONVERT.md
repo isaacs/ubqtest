@@ -829,8 +829,9 @@ Things to check by hand:
   becomes the real module: `typeof moduleReal.name`. The command
   does not do this in a file with a `vi.mock` call that stays,
   with a `require` call,
-  or with a second import of the module of the namespace. There,
-  the command leaves the call with a TODO.
+  or with a second import of the module of the namespace, if the
+  module is a project module, or if that import has a spied
+  export. There, the command leaves the call with a TODO.
 
   A name of a module under test that is a type and a value, such
   as a class, gets the two: the `const` of `mockImport` is the

@@ -5444,12 +5444,19 @@ export const convertSource = (
       [...dynamic.keys()].some(node => modules.has((node.source as Node).value as string)) ||
       subjects.some(n => specifiers(n).length > 1 && whole(n)) ||
       spied.some(([name]) => declares(`${name}Real`)) ||
-      // A second import of the module of a spied namespace.
+      // A second import of the module of a spied namespace. For a
+      // package, only with a spied export: the name of the file is
+      // the real export. The other exports of a project module are
+      // those of the new instance, and an import of the file is not.
       imports.some(
         n =>
           n.importKind !== 'type' &&
           spied.some(
-            ([name]) => namespaces.get(name) === moduleOf(n) && !specifiers(n).some(one => local(one) === name),
+            ([name, keys]) =>
+              namespaces.get(name) === moduleOf(n) &&
+              !specifiers(n).some(one => local(one) === name) &&
+              (moduleOf(n).startsWith('.') ||
+                specifiers(n).some(one => one.type !== 'ImportSpecifier' || keys.has(from(one)))),
           ),
       )
     )

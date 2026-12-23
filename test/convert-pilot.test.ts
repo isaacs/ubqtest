@@ -969,3 +969,37 @@ test('an import of test from a local module with its own function of that name s
   // The value of base.extend(...) is the test function of the tool.
   assert.deepEqual(read('d.test.ts').slice(0, 2), ['import { assert, test } from "ubqtest";', 'test("x", () => {'])
 })
+
+test('a spy on a namespace, with a second import of the module', () => {
+  const source = (names: string): string[] => [
+    "import { expect, it, vi } from 'vitest'",
+    `import { ${names} } from 'dep'`,
+    "import * as Dep from 'dep'",
+    "import { run } from '../src/a'",
+    "it('x', () => {",
+    "  const s = vi.spyOn(Dep, 'fn').mockReturnValue(1)",
+    '  run(other)',
+    '  expect(s).toHaveBeenCalled()',
+    '})',
+  ]
+  assert.deepEqual(convert(source('other')), [
+    "import { assert, mockImport, spy, spyOn, test } from 'ubqtest'",
+    "import { other } from 'dep'",
+    "import * as DepReal from 'dep'",
+    'const Dep = { fn: spy(DepReal.fn) }',
+    "const { run } = await mockImport(() => import('../src/a'), [[() => import('dep'), Dep]])",
+    "test('x', () => {",
+    "  const s = spyOn(Dep, 'fn', () => 1)",
+    '  run(other)',
+    '  assert(s.calls.length > 0)',
+    '})',
+  ])
+  // The second import has the spied export: fn of the file is the
+  // real one.
+  assert.contains(convert(source('other, fn')), "  const s = vi.spyOn(Dep, 'fn').mockReturnValue(1)")
+  // A project module: its other exports are those of the new instance.
+  assert.contains(
+    convert(source('other').map(line => line.replace("'dep'", "'../src/dep'"))),
+    "  const s = vi.spyOn(Dep, 'fn').mockReturnValue(1)",
+  )
+})
