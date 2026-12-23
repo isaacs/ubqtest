@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { config, eachEntry, UsageError } from './config.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
 
-const START_MS = 30_000
+const START_MS = 60_000
 
 /**
  * The arguments of `install` of Playwright for the browsers of the
@@ -71,7 +71,7 @@ export const startBrowserServer = async (files: string[], started: (pid: number)
     const why = ended
       ? `(${ended[0]}) ended with exit code ${ended[1]}`
       : Date.now() > end
-        ? `(${[command].flat().join(', ')}) did not answer at ${url} in ${START_MS / 1000} seconds` // ubq: not measured: a test of this waits 30 seconds
+        ? `(${[command].flat().join(', ')}) did not answer at ${url} in ${START_MS / 1000} seconds` // ubq: not measured: a test of this waits 60 seconds
         : undefined
     if (why) {
       const output = readFileSync(log, 'utf8').trim().split('\n').slice(-5).join('\n  ')

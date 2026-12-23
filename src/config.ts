@@ -92,11 +92,15 @@ export class UsageError extends Error {}
 
 const globs = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.every(s => typeof s === 'string' && s)
 
-const browser = (v: unknown): boolean => {
+/**
+ * True for a value of the `browser` key. With `part`, the value is
+ * of an entry of `runs`: its `url` can be the top-level one.
+ */
+const browser = (v: unknown, part = false): boolean => {
   if (typeof v !== 'object' || !v || Array.isArray(v)) return false
   const { url, command, type, launch, ...more } = v as Record<string, unknown>
   return (
-    (url === undefined ? command === undefined : typeof url === 'string' && URL.canParse(url)) &&
+    (url === undefined ? part || command === undefined : typeof url === 'string' && URL.canParse(url)) &&
     (command === undefined || (typeof command === 'string' && !!command) || globs(command)) &&
     (type === undefined || type === 'chromium' || type === 'firefox' || type === 'webkit') &&
     (launch === undefined || (typeof launch === 'object' && !!launch && !Array.isArray(launch))) &&
@@ -155,7 +159,7 @@ const runs = (v: unknown): boolean =>
       (env === undefined || textValues(env)) &&
       (timeout === undefined || (typeof timeout === 'number' && timeout > 0)) &&
       (again === undefined || retries(again)) &&
-      (page === undefined || browser(page)) &&
+      (page === undefined || browser(page, true)) &&
       !Object.keys(more).length
     )
   })
@@ -362,7 +366,13 @@ export const checkConfig = (raw: unknown): Config => {
       )
     if (!known[0](value)) throw new UsageError(`"ubq.${key}" in package.json must be ${known[1]}`)
   }
-  return raw as Config
+  const all = raw as Config
+  for (const entry of all.runs ?? [])
+    if (entry.browser?.command && !entry.browser.url && !all.browser?.url)
+      throw new UsageError(
+        `the entry "${entry.name}" of "ubq.runs" in package.json has a "browser" with "command" and no "url", and the top-level "browser" has no "url". Add "url" to one of them: ubq waits for that address`,
+      )
+  return all
 }
 
 /** The `dom` key, if the test file `file` gets a DOM. `file` is a path from the project root. */

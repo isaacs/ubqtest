@@ -57,7 +57,9 @@
   that looks like an import in a type or a comment. Coverage: a
   `beforeAll` hook in a helper does not remove the coverage of
   the load of the file. Browser: the stop of the browser takes
-  milliseconds, not seconds, on macOS and Linux. Output: an
+  milliseconds, not seconds, on macOS and Linux, the server of
+  `command` has 60 seconds to answer (it had 30), and a `browser`
+  of an entry of `runs` with a `command` uses the top-level `url`. Output: an
   `AggregateError` shows its errors, a long type shows its start
   and end, and `wasCalledTimes` shows one line for each call.
   `"transform": "swc"` keeps import attributes, and

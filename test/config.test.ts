@@ -167,6 +167,16 @@ test('the browser of an entry of runs adds to the top-level browser', () => {
   assert.deepEqual(entryConfig(all, 'b').browser, { url, type: 'firefox' })
 })
 
+test('the command of the browser of an entry of runs uses the top-level url', () => {
+  const url = 'http://localhost:5173'
+  const all = checkConfig({ browser: { url }, runs: [{ name: 'a', browser: { command: 'node server.js' } }] })
+  assert.deepEqual(entryConfig(all, 'a').browser, { url, command: 'node server.js' })
+  assert.throws(
+    () => checkConfig({ runs: [{ name: 'a', browser: { command: 'node server.js' } }] }),
+    /^the entry "a" of "ubq\.runs" in package\.json has a "browser" with "command" and no "url", and the top-level "browser" has no "url"\. Add "url" to one of them: ubq waits for that address$/,
+  )
+})
+
 test('an entry of runs replaces the top-level keys, and adds to env', () => {
   const all = checkConfig({
     include: ['a/**'],
