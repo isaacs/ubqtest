@@ -5567,9 +5567,10 @@ it('a', () => {
       "  assert(Reflect.has(Object(a?.b!.c), 'http.header.x-for') || Reflect.has(Object(Object(a?.b!.c).http?.header), 'x-for'))",
       "  assert(Reflect.has(Object(call), 'message.parameter.0') || Reflect.has(Object(Object(call).message?.parameter), '0'))",
       "  assert(Reflect.has(Object(o), 'x-a.y-b.c') || Reflect.has(Object(Object(o)['x-a']?.['y-b']), 'c'))",
-      // The subject would run two times, a value, and an index.
+      // The subject would run two times.
       "  expect(f(x).attributes).not.toHaveProperty('a.b')",
-      "  expect(o).toHaveProperty('a.b', 1)",
+      "  assert.deepEqual(Reflect.has(Object(o), 'a.b') ? Object(o)['a.b'] : Object(o)?.a?.b, 1)",
+      // An index.
       "  expect(o).toHaveProperty('a[0].b')",
       '})',
     ],

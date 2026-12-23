@@ -1034,10 +1034,17 @@ Things to check by hand:
   `a.b`, and for the key `b` of the object at the key `a`. The
   command writes a check of the two: `assert(Reflect.has(Object(x),
   'a.b') || Reflect.has(Object(Object(x).a), 'b'))`. If you know
-  which one the value has, keep that half. A TODO stays for a
+  which one the value has, keep that half. With a value, for
+  vitest, `toHaveProperty('a.b', value)` becomes
+  `assert.deepEqual(Reflect.has(Object(x), 'a.b') ?
+  Object(x)['a.b'] : Object(x)?.a?.b, value)`. A list with one
+  key is that key, with its dots: `toHaveProperty(['a.b'])`
+  becomes `assert(Reflect.has(Object(x), 'a.b'))`, and
+  `toHaveProperty([KEY], value)` becomes
+  `assert.deepEqual(Object(x)[KEY], value)`. A TODO stays for a
   subject that is not a path of names (it would run two times),
-  for a key that is not text, for a key with `[0]`, and for a key
-  with dots and a value. A key with no dot becomes
+  for a key that is not text, for a list of two or more keys, and
+  for a key with `[0]`. A key with no dot becomes
   `assert(Reflect.has(Object(x), 'k'))`. With a value,
   `toHaveProperty('k', value)` becomes
   `assert.deepEqual(Object(x)['k'], value)`, and with `not`,

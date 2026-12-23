@@ -4510,8 +4510,38 @@ export const convertSource = (
       changes++
       return []
     }
+    // toHaveProperty('a.b', value) of vitest: the value of the key
+    // 'a.b' if the object has it, else of the path.
+    const path2 =
+      method === 'toHaveProperty' && args.length === 2 && !promise && args[0]!.type === 'Literal'
+        ? /^[\w-]+(\.[\w-]+)+$/.exec(String(args[0]!.value))?.[0].split('.')
+        : undefined
+    if (path2 && framework === 'vitest' && purePath(subject)) {
+      const object = `Object(${text(subject)})`
+      const flat = `'${path2.join('.')}'`
+      const deep = path2.map(k => (/^[A-Za-z_]\w*$/.test(k) ? `?.${k}` : `?.['${k}']`)).join('')
+      const kind = patternArgs(node, [args[1]!])
+      const check = not ? `assert(!${kind ? IS[kind] : 'isDeepEqual'}(` : `assert.${kind ?? 'deepEqual'}(`
+      replace(
+        node.start,
+        args[1]!.start,
+        `${check}Reflect.has(${object}, ${flat}) ? ${object}[${flat}] : ${object}${deep}, `,
+      )
+      replace(args[1]!.end, node.end, not ? '))' : ')')
+      used.add('assert')
+      if (not) used.add(kind ? IS[kind] : 'isDeepEqual')
+      changes++
+      return [args[1]!]
+    }
     if (method === 'toMatchInlineSnapshot' && args[0] && staticText(args[0]) === undefined) return fail()
-    if (method === 'toHaveProperty' && !/^(['"])[\w$-]+\1$/.test(args[0] ? text(args[0]) : '')) return fail()
+    // toHaveProperty(['a.b']): a list with one key is that key, with
+    // its dots.
+    const listed =
+      method === 'toHaveProperty' && args[0]?.type === 'ArrayExpression' && (args[0].elements as Node[]).length === 1
+        ? (args[0].elements as (Node | null)[])[0]
+        : undefined
+    const key = listed && ((listed.type === 'Literal' && typeof listed.value === 'string') || plainPath(listed))
+    if (method === 'toHaveProperty' && !key && !/^(['"])[\w$-]+\1$/.test(args[0] ? text(args[0]) : '')) return fail()
     let rule = pick((not ? NOT_MATCHERS[method] : undefined) ?? MATCHERS[method] ?? '$9', all.length)
     if (!rule || rule === '$9') return fail()
     // A value of toHaveProperty with a matcher is a pattern.
@@ -4562,7 +4592,7 @@ export const convertSource = (
     )
       rule = rule.replace('.length', '.size')
     if (method === 'toEqual' && !not) toEqual++
-    return rewrite(node, rule, all)
+    return rewrite(node, rule, key ? [subject, listed!, ...args.slice(1)] : all)
   }
 
   const assertCall = (node: Node, path: Node[], method: string): Node[] | undefined => {

@@ -847,6 +847,45 @@ test('env() for a key in brackets, in a beforeEach hook, and in a test of each',
   )
 })
 
+test('toHaveProperty with a list of one key, and with a path and a value', () => {
+  assert.deepEqual(
+    code(
+      convert([
+        "import { expect, it } from 'vitest'",
+        "it('a', () => {",
+        "  expect(o).toHaveProperty(['a.b'])",
+        "  expect(o).toHaveProperty(['a.b'], 1)",
+        '  expect(o).not.toHaveProperty([KEY])',
+        "  expect(o).toHaveProperty('a.b', 1)",
+        "  expect(o).not.toHaveProperty('a.b-c', expect.any(String))",
+        "  expect(o).toHaveProperty(['a', 'b'], 1)",
+        '  expect(o).toHaveProperty([f()])',
+        "  expect(f()).toHaveProperty('a.b', 1)",
+        '})',
+      ]),
+    ),
+    [
+      "import { any, assert, isMatch, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      "test('a', () => {",
+      "  assert(Reflect.has(Object(o), 'a.b'))",
+      "  assert.deepEqual(Object(o)['a.b'], 1)",
+      '  assert(!Reflect.has(Object(o), KEY))',
+      "  assert.deepEqual(Reflect.has(Object(o), 'a.b') ? Object(o)['a.b'] : Object(o)?.a?.b, 1)",
+      "  assert(!isMatch(Reflect.has(Object(o), 'a.b-c') ? Object(o)['a.b-c'] : Object(o)?.a?.['b-c'], any.string))",
+      "  expect(o).toHaveProperty(['a', 'b'], 1)",
+      '  expect(o).toHaveProperty([f()])',
+      "  expect(f()).toHaveProperty('a.b', 1)",
+      '})',
+    ],
+  )
+  // jest reads only the path.
+  assert.contains(
+    convert(["it('a', () => {", "  expect(o).toHaveProperty('a.b', 1)", '})'], 'a.test.js'),
+    "  expect(o).toHaveProperty('a.b', 1)",
+  )
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))
