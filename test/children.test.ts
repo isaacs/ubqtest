@@ -102,6 +102,75 @@ console.log(greet(name) + '!')
   )
 })
 
+/** A project with a child that runs code after its test ended, and a child with an old copy of the environment. */
+const late = () => {
+  const p = make()
+  writeFileSync(
+    join(p.dir, 'lib/late.ts'),
+    `const late = (): number => 5
+console.log('ready')
+setTimeout(() => {
+  console.log(late())
+}, 1500)
+`,
+  )
+  writeFileSync(
+    join(p.dir, 'test/late.test.ts'),
+    `import { spawn } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { assert, test } from 'ubqtest'
+
+test('starts the child', async () => {
+  const child = spawn('node', ['lib/late.ts'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const line = await new Promise(done => child.stdout.once('data', done))
+  assert.equal(String(line).trim(), 'ready')
+  // The child writes its first counts in this time. The store adds
+  // the later counts of the same file to them.
+  await sleep(600)
+})
+test('a different test', async () => {
+  await sleep(1500)
+  assert.equal(1, 1)
+})
+let env: NodeJS.ProcessEnv
+test('copies the environment', () => {
+  env = { ...process.env }
+  assert(env.PATH)
+})
+test('a copy of the environment from an earlier test', async () => {
+  const child = spawn('node', ['lib/cli.ts', 'a'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  const line = await new Promise(done => child.stdout.once('data', done))
+  assert.equal(String(line).trim(), 'hello a')
+  await new Promise(done => child.on('close', done))
+})
+`,
+  )
+  return p
+}
+/** Checks the test of the first statement and of the timer of the child, and the test of the copy. */
+const checkLate = (p: ReturnType<typeof make>, copy: string): void => {
+  for (const line of [2, 4])
+    assert.deepEqual(lines(p.ubq('covers', `lib/late.ts:${line}`).out), ['test/late.test.ts > starts the child'])
+  assert.deepEqual(lines(p.ubq('covers', 'lib/cli.ts:7').out), [`test/late.test.ts > ${copy}`])
+}
+
+test('the code that a child runs after its test ended is coverage of that test', () => {
+  const p = late()
+  assert.equal(p.ubq().last, 'pass: 4 tests')
+  checkLate(p, 'a copy of the environment from an earlier test')
+})
+
+test(
+  'with the runner on Deno, a child with an old copy of the environment has the test of the copy',
+  { skip: !deno && 'deno is not installed' },
+  () => {
+    const p = late()
+    const r = spawnSync('deno', ['run', '-A', cli], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, CI: '' } })
+    assert.match(r.stdout, /^pass: 4 tests/m, r.stdout + r.stderr)
+    checkLate(p, 'copies the environment')
+  },
+)
+
 test('a test turns off coverage in a child and the processes below it', () => {
   const p = make()
   writeFileSync(

@@ -4,7 +4,7 @@ import { closeSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { Worker } from 'node:worker_threads'
 import { AssertionFailure } from './assert.ts'
-import { readChildren } from './child-read.ts'
+import { childrenOf, readChildren } from './child-read.ts'
 import { config } from './config.ts'
 import { COLUMN, COUNTER_NAME } from './counters.ts'
 import { type Collector, mergeRanges } from './coverage.ts'
@@ -128,8 +128,12 @@ export const setCollector = (c: Collector | undefined): void => {
 
 /** Emits a `coverage` event for the code that ran since the last one. */
 const cover = async (id?: string): Promise<void> => {
-  const more = [...moreCoverage.splice(0), ...readChildren()]
+  const children = readChildren()
+  const more = [...moreCoverage.splice(0), ...(children.get('') ?? []), ...((id && children.get(id)) || [])]
   if (!collector) return
+  // A child can write counts after its test ended.
+  for (const [test, files] of children)
+    if (test && test !== id) emit({ type: 'coverage', tfile: currentFile(), id: test, late: true, files })
   const files = await collector.take()
   for (const extra of more) {
     const same = files.find(f => f.file === extra.file)
@@ -827,6 +831,7 @@ const runOne = async (entry: Entry): Promise<void> => {
     },
   }
   const envObject = process.env
+  childrenOf(entry.id)
   const envBefore = { ...envObject }
   const cwdBefore = process.cwd()
   let controller: AbortController | undefined
@@ -917,6 +922,7 @@ const runOne = async (entry: Entry): Promise<void> => {
   // The test must leave the process as it found it. The old
   // values come back, so that the next test is not affected.
   const leak = restore(envBefore, envObject, cwdBefore)
+  childrenOf()
   if (leak) state.failure ??= { kind: 'leak', message: leak, ...(entry.at && { at: entry.at }) }
   if (state.failure) for (const hint of hints) state.failure.message += `\nhint: ${hint}`
   const ms = now() - t0

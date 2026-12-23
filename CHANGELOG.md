@@ -159,6 +159,14 @@ New:
   test. A call at the top level is for each test of the file. See
   "After a change" in GUIDE.md.
 
+Fixed:
+
+- The code that a child process runs after its test ended is
+  coverage of the test that started the child. Before, it was
+  coverage of the test that ran at that time, so `ubq covers` and
+  `ubq mutate` used the wrong test for a server that lives until
+  the cleanup of the file.
+
 ## 1.11
 
 - With `"transform": "swc"`, a decorator of JavaScript compiles to

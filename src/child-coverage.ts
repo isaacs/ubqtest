@@ -9,20 +9,12 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import * as nodeModule from 'node:module'
 import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type ChildCounts, type Children, CHILDREN } from './child-read.ts'
+import { type ChildCounts, type Children, CHILDREN, ENV, type Scope } from './child-read.ts'
 import { builtMap, cached, cachePath } from './counter-collector.ts'
 import { COUNTERS, hideCounters, mutated, SOURCE } from './counters.ts'
 import { builtin, type Counting, withCounters } from './load-hook.ts'
 import { projectRoot } from './project.ts'
 
-/**
- * The variable with the projects that a process counts for: a JSON
- * list of pairs, the root of a project and the folder for the
- * counts. A list, because a test of one project can start the
- * tests of a second one, and each test process wants the counts of
- * the processes below it.
- */
-const ENV = 'UBQ_CHILD_COVERAGE'
 /**
  * The value of the variable that a test gives to a child, to turn
  * off coverage in that child and in each process below it.
@@ -38,7 +30,6 @@ const REQUIRE = fileURLToPath(new URL('./child-preload.cjs', import.meta.url))
   .split(sep)
   .join('/')
 
-type Scope = [root: string, dir: string]
 const scopes = (text = process.env[ENV]): Scope[] => {
   try {
     // ubq: not measured: ubq sets this for each test process
@@ -114,7 +105,8 @@ const STARTED = Symbol.for('ubqtest.child')
  * each environment that a spawn function of Node or of Bun gets.
  * Deno does not have these functions in a form that a module can
  * change: there, a child gets the variables only if it gets the
- * environment of its parent.
+ * environment of its parent, and a copy of that environment from
+ * an earlier time has the tag of the test of that time.
  */
 export const patchSpawn = (): void => {
   // The change of `ubq mutate` for the processes that a test starts.
@@ -130,7 +122,9 @@ export const patchSpawn = (): void => {
     const options = args[at] as { env?: Env } | undefined
     if (!process.env[ENV] || !options?.env) return args
     const env: Env = { ...options.env }
-    env[ENV] ??= process.env[ENV]
+    // The value of this process has the tag of the test that runs
+    // now. A copy of the environment from an earlier time does not.
+    if (env[ENV] !== OFF) env[ENV] = process.env[ENV]
     withPreload(env)
     if (process.env[MUTANT]) env[MUTANT] ??= process.env[MUTANT]
     return args.with(at, { ...options, env })
@@ -158,7 +152,9 @@ export const patchSpawn = (): void => {
         const at = options.envPairs.findIndex(pair => pair.startsWith(name + '='))
         if (at >= 0) env[name] = options.envPairs.splice(at, 1)[0]!.slice(name.length + 1)
       }
-      env[ENV] ??= list
+      // The value of this process has the tag of the test that runs
+      // now. A copy of the environment from an earlier time does not.
+      if (env[ENV] !== OFF) env[ENV] = list
       withPreload(env)
       if (mutant && !options.envPairs.some(pair => pair.startsWith(MUTANT + '='))) env[MUTANT] = mutant
       for (const [name, value] of Object.entries(env)) options.envPairs.push(`${name}=${value}`)
@@ -193,7 +189,7 @@ export const patchSpawn = (): void => {
 export const announce = (): void => {
   const root = projectRoot()
   const dir = join(root, '.ubq', 'children', String(process.pid))
-  process.env[ENV] = JSON.stringify([...scopes().filter(scope => scope[0] !== root), [root, dir]])
+  process.env[ENV] = JSON.stringify([...scopes().filter(scope => scope[0] !== root), [root, dir] satisfies Scope])
   withPreload(process.env)
   ;(globalThis as { [CHILDREN]?: Children })[CHILDREN] = { dir, root }
   patchSpawn()
@@ -208,7 +204,7 @@ const writers: (() => void)[] = []
 
 /** Counts for the files of one project, and writes the counts to `dir`. */
 // ubq: not measured: child-preload.ts runs it before counters start
-const count = ([root, dir]: Scope): Counting => {
+const count = ([root, dir, tag]: Scope): Counting => {
   const shared = globalThis as Record<symbol, unknown>
   const all = (shared[Symbol.for(COUNTERS)] ??= new Map<string, Uint32Array>()) as Map<string, Uint32Array>
   hideCounters()
@@ -234,7 +230,7 @@ const count = ([root, dir]: Scope): Counting => {
     try {
       mkdirSync(dir, { recursive: true })
       // The reader must not get half of a file.
-      const path = join(dir, `${process.pid}-${threadId}.json`)
+      const path = join(dir, `${tag === undefined ? '' : `t${tag}-`}${process.pid}-${threadId}.json`)
       writeFileSync(path + '.tmp', JSON.stringify(data))
       renameSync(path + '.tmp', path)
     } catch {

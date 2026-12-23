@@ -1579,6 +1579,14 @@ test('the command prints its version', () => {
   the last item of this list says. On Bun, the
   `.cjs` and `.cts` files of a child have no coverage: Bun does
   not run CommonJS code that a plugin gives it.
+- The code of a child is coverage of the test that started it,
+  also if the child runs the code after that test ended. A child
+  that no test started, such as a server from a `beforeAll` hook,
+  gives its code to the test that runs at the time. If the runner
+  is Deno, a child knows its test from the environment of the
+  test process at the time of the start. So a child that gets a
+  copy of `process.env` from an earlier time gives its code to
+  the test of that time.
 - Stop a server with `child.kill()` in `cleanup`, and wait for its
   `close` event. The child writes its counts when it gets the
   signal. A child that ends with SIGKILL, and each child that is

@@ -418,6 +418,9 @@ export const openStore = (): Store => {
       const addCov = db.prepare(
         'insert or replace into coverage (entry, tfile, test, file, run, ranges, hash) values (?, ?, ?, ?, ?, ?, ?)',
       )
+      const covOf = db.prepare(
+        'select file, ranges from coverage where entry = ? and tfile = ? and test = ? and run = ?',
+      )
       /** The ranges of this run that no test has, by test file and file. */
       const outside = new Map<string, number[]>()
       const addOutput = db.prepare('insert into output (run, file, test, stream, text) values (?, ?, ?, ?, ?)')
@@ -564,8 +567,18 @@ export const openStore = (): Store => {
             // `.ubq` has the state of ubq, and builds that tests make:
             // not code of the project.
             const own = event.files.filter(f => !f.file.startsWith('.ubq/'))
+            // The rows that the test has from its earlier event.
+            const early = new Map(
+              event.late
+                ? (covOf.all(entry, file, event.id!, run) as { file: string; ranges: string }[]).map(row => [
+                    row.file,
+                    JSON.parse(row.ranges) as number[],
+                  ])
+                : [],
+            )
             for (const f of own) {
-              let ranges = f.ranges
+              const had = early.get(f.file)
+              let ranges = had ? mergeRanges(had, f.ranges) : f.ranges
               // A file has more than one event with no test: the
               // load of the file, each `beforeAll` and `afterAll`
               // hook, and the end of the file. They are one row.
@@ -577,7 +590,7 @@ export const openStore = (): Store => {
               }
               addCov.run(entry, file, event.id ?? '', f.file, run, JSON.stringify(ranges), keep(f.file))
             }
-            const names = own.map(f => f.file)
+            const names = [...new Set([...early.keys(), ...own.map(f => f.file)])]
             if (event.id) setCode.run(codeOf(file, names), run, event.id)
             else {
               const files = new Map(loaded.get(file)?.files)

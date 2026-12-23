@@ -236,7 +236,11 @@ or a server, and with no such data `--changed` gives wrong
 answers. Each child loads a small preload from `NODE_OPTIONS` or
 `BUN_OPTIONS`, adds counters to project files, and writes its
 counts to a folder of the test process each 200 ms and at its
-end. The test process adds them to its `coverage` event.
+end. The environment of a child has a tag for the test that
+started it, and the name of its file has the tag. The test process
+adds the counts to the `coverage` event of that test. For counts
+that arrive after the test ended, it sends a second event for the
+test, with `late: true`, and the store adds it to the first.
 
 **Browser.** A page from `browser()` of `'ubqtest/browser'`
 records coverage in Chromium. The ranges of a script go to the

@@ -12,6 +12,17 @@ import type { SourceRegions } from './source-map.ts'
 const hash = (algorithm: 'sha1', data: string | Buffer): string =>
   process.getBuiltinModule('node:crypto').hash(algorithm, data)
 
+/**
+ * The variable with the projects that a process counts for: a JSON
+ * list of scopes. A scope is the root of a project, the folder for
+ * the counts, and the tag of the test that started the process, if
+ * a test did. A list, because a test of one project can start the
+ * tests of a second one, and each test process wants the counts of
+ * the processes below it.
+ */
+export const ENV = 'UBQ_CHILD_COVERAGE'
+export type Scope = [root: string, dir: string, tag?: number]
+
 /** The key of the folder that the children of this test process write to. */
 export const CHILDREN = Symbol.for('ubqtest.children')
 export interface Children {
@@ -30,24 +41,54 @@ const regions = new Map<string, { regions: Region[]; sources?: SourceRegions[] }
 /** Files that had their first snapshot from a child. */
 const seen = new Set<string>()
 
+/** The tests that started a child. The tag of a test is its place here. */
+const tests: string[] = []
+
 /**
- * The code that the child processes ran since the last call. A
- * child writes its counts when it ends, and on a timer. The counts
- * that arrive after a test ended go to the next call.
+ * Gives the tag of a test to each process that starts from now on,
+ * through the environment. With no test, such a process has no tag.
  */
-export const readChildren = (): Coverage['files'] => {
+export const childrenOf = (id?: string): void => {
   const mine = (globalThis as { [CHILDREN]?: Children })[CHILDREN]
-  if (!mine) return []
+  if (!mine) return
+  let list: unknown
+  try {
+    list = JSON.parse(process.env[ENV] ?? '')
+  } catch {
+    return
+  }
+  // A test can turn the coverage of its children off.
+  if (!Array.isArray(list)) return
+  process.env[ENV] = JSON.stringify(
+    (list as Scope[]).map(scope =>
+      scope[1] !== mine.dir ? scope : id === undefined ? scope.slice(0, 2) : [scope[0], scope[1], tests.push(id) - 1],
+    ),
+  )
+}
+
+/**
+ * The code that the child processes ran since the last call, by
+ * test. A child writes its counts when it ends, and on a timer. The
+ * key is the test that started the child. The counts of a child
+ * that no test started have the key `''`.
+ */
+export const readChildren = (): Map<string, Coverage['files']> => {
+  const all = new Map<string, Coverage['files']>()
+  const mine = (globalThis as { [CHILDREN]?: Children })[CHILDREN]
+  if (!mine) return all
   let names: string[]
   try {
     names = readdirSync(mine.dir)
   } catch {
     // No child wrote a file.
-    return []
+    return all
   }
-  const out = new Map<string, number[]>()
+  const outs = new Map<string, Map<string, number[]>>()
   for (const name of names) {
     if (!name.endsWith('.json')) continue
+    const test = tests[Number(/^t(\d+)-/.exec(name)?.[1])] ?? ''
+    const out = outs.get(test) ?? new Map<string, number[]>()
+    outs.set(test, out)
     let data: ChildCounts
     try {
       data = JSON.parse(readFileSync(join(mine.dir, name), 'utf8')) as ChildCounts
@@ -93,5 +134,11 @@ export const readChildren = (): Coverage['files'] => {
       }
     }
   }
-  return [...out].map(([file, ranges]) => ({ file, ranges }))
+  for (const [test, out] of outs)
+    if (out.size)
+      all.set(
+        test,
+        [...out].map(([file, ranges]) => ({ file, ranges })),
+      )
+  return all
 }

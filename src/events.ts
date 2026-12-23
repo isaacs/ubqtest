@@ -200,6 +200,11 @@ export interface Coverage {
   tfile: string
   /** Absent for code that ran while the file loaded. */
   id?: TestId
+  /**
+   * True for code that a child process of a test ran after the test
+   * ended. The test has an earlier event, and this one adds to it.
+   */
+  late?: true
   files: {
     file: string
     /**
