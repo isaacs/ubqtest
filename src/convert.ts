@@ -5491,11 +5491,14 @@ export const convertSource = (
     const ready = Math.max(lastImport.end, lastFactory?.statement.end ?? 0)
     if ([...dynamic].some(([node, inner]) => !inner && node.start < ready)) return
     if (lastFactory) {
-      if (lastFactory.statement.start < lastImport.end) return
       const late = [...subjects.flatMap(n => specifiers(n).map(local)), ...moved]
+      // With an import after the last vi.mock call, the new lines
+      // are before that import: each statement above them counts.
+      const first = lastFactory.statement.start < lastImport.end ? 0 : lastImport.end
       const between = (program.body as Node[]).filter(
         n =>
-          n.start > lastImport.end &&
+          n.type !== 'ImportDeclaration' &&
+          n.start >= first &&
           n.end < lastFactory.statement.start &&
           !factories.some(f => f.statement === n) &&
           !same.includes(n),

@@ -886,6 +886,32 @@ test('toHaveProperty with a list of one key, and with a path and a value', () =>
   )
 })
 
+test('vi.mock above the import of the module under test', () => {
+  const source = [
+    "import { expect, it, vi } from 'vitest'",
+    "vi.mock('../src/b', () => ({ b: vi.fn(() => 2) }))",
+    "import { a } from '../src/a'",
+    "it('x', () => {",
+    '  expect(a()).toBe(2)',
+    '})',
+  ]
+  assert.deepEqual(convert(source), [
+    "import { assert, mockImport, spy, test } from 'ubqtest'",
+    'const bMock = { b: spy(() => 2) }',
+    '',
+    "const { a } = await mockImport(() => import('../src/a'), [[() => import('../src/b'), bMock]])",
+    "test('x', () => {",
+    '  assert.equal(a(), 2)',
+    '})',
+  ])
+  // A statement above the call reads the import: the new line would
+  // be below it.
+  assert.contains(
+    convert([source[0]!, 'const x = a()', ...source.slice(1)]),
+    "vi.mock('../src/b', () => ({ b: spy(() => 2) }))",
+  )
+})
+
 test('ubq convert: a note if the project reads NODE_ENV, which jest and vitest set', () => {
   const p = project()
   cleanup(() => remove(p.dir))

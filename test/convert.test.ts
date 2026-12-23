@@ -5071,9 +5071,10 @@ it('a', () => {
   keeps("vi.mock('./dep', () => ({ a: 1 }))", "import { a, b } from './dep'", 'read(a, b)')
   keeps("vi.mock('dep', () => ({ a: 1 }))", "import * as dep from 'dep'", "read(vi.spyOn(dep, 'b'))")
   // Code between the imports and the last vi.mock call that uses a
-  // name of the new instance, and a vi.mock call before an import.
+  // name of the new instance, also with an import below the call.
   keeps("const now = read()\nvi.mock('dep', () => ({ a: 1 }))")
   const early = convert(`import { expect, it, vi } from 'vitest'
+const now = read()
 vi.mock('dep', () => ({ a: 1 }))
 import { read } from '../src/a'
 it('a', () => {
