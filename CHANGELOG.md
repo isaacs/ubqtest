@@ -1,11 +1,69 @@
 # Change Log
 
+## 1.12
+
+- A mock of `mockImport` for a name that the runtime cannot
+  resolve or cannot load, such as `$app/stores` of a framework or
+  `cloudflare:workers` on Node, is the full module. An import of a
+  name that the mock does not have is an error that names it. See
+  "A name that the runtime cannot find" in GUIDE.md.
+
+- For "the tests ended, but the process did not exit", ubq runs
+  the file one more time on Node and Deno, and a `HANG` block
+  names the line that opened each timer, server, or socket, and
+  its test. A timer with `unref()` is not in a `HANG` block.
+
+- `calls[n].args` of a typed spy has the types of the parameters.
+  `assert.wasCalledWith` takes an array literal for an array
+  parameter, and more values than the spy has parameters. The
+  type check of such a call is much faster. An `assert.deepEqual`
+  on `args` with an expected value of a different type is now a
+  type error: the hint names `<unknown>`.
+
+- `ubq review` and `ubq check` read through `as` casts and `!`,
+  count a call of an assertion helper as an assertion, give one
+  note with a count for new `undefined` keys, show at most 200
+  characters of an assertion, and do not list a test that moved
+  into a loop as removed. `ubq check` prints the review notes on a
+  pass.
+
+- `ubq doctor` has a FIX for a test file that imports `ubqtest`
+  and a different test tool, and, on Node, for an import of a
+  module that is not there. It has a note for test files in a
+  folder with a `package.json` of its own, and for a project with
+  no `tsconfig.json`. The class field note names the files.
+
+- `ubq convert` does more forms: the types `Mock` and
+  `MockInstance`, `vi.mocked(spy)`, `process.env['NAME']`, a
+  getter spy that returns a value, `vi.mock` above an import, and
+  more. It keeps the import of a local function with the name of
+  a test function, gives a TODO for an assertion in `waitFor`, and
+  for two tests with one name. See CONVERT.md.
+
 ## 1.11
 
 - With `"transform": "swc"`, a decorator of JavaScript compiles to
   the `2023-11` version of the proposal, as `tsc` does. The
   `decoratorVersion` key selects `"2022-03"`, the version of ubq
   1.10. See `decoratorVersion` in docs/config.md.
+
+- Fixes from a second trial conversion of sentry-javascript.
+  Tests: a test can emit `beforeExit` or a signal, a library can
+  replace the global `Promise`, a file that throws while it loads
+  with a timer open ends, and a last test that never settles gets
+  no false `process.exit` error. Mocks: paths with no extension
+  on Bun, a `require` in a `.js` file of a package with no
+  `"type"`, a package with a second file for `require`, and text
+  that looks like an import in a type or a comment. Coverage: a
+  `beforeAll` hook in a helper does not remove the coverage of
+  the load of the file. Browser: the stop of the browser takes
+  milliseconds, not seconds, on macOS and Linux. Output: an
+  `AggregateError` shows its errors, a long type shows its start
+  and end, and `wasCalledTimes` shows one line for each call.
+  `"transform": "swc"` keeps import attributes, and
+  `"transform": "typescript"` refuses TypeScript 4. `ubq convert`
+  reads `define` from a shared vite config, and no longer writes
+  wrong code for the forms that the trial found.
 
 ## 1.10
 
