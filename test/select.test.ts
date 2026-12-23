@@ -98,15 +98,21 @@ test('--changed runs the test files that loaded a changed file', () => {
   rmSync(p.dir, { recursive: true })
 })
 
-test('sameCode: two contents that differ only in comments and white space', () => {
-  assert(sameCode('const a = /x/g // old\nconst b = 1n', '// new\nconst a = /x/g\n\nconst b = 1n /* c */', 'a.ts'))
-  assert(!sameCode('const a = /x/g', 'const a = /x/', 'a.ts'))
-  assert(!sameCode('const a = `x`', 'const a = `x `', 'a.ts'))
-  assert(!sameCode('const a: number = 1', 'const a: string = 1', 'a.ts'))
-  // A compiler of JSX can read a comment. Text that is not source is not the same.
-  assert(!sameCode('const a = 1', 'const a = 1 // c', 'a.tsx'))
-  assert(!sameCode('{ a', '{ a ', 'a.ts'))
-})
+test(
+  'sameCode: two contents that differ only in comments and white space',
+  // With the built command, `require` of Deno does not load the
+  // source of the parser. The built runner loads its own parser.
+  { skip: !!process.versions.deno && 'the source of the parser does not load with require on Deno' },
+  () => {
+    assert(sameCode('const a = /x/g // old\nconst b = 1n', '// new\nconst a = /x/g\n\nconst b = 1n /* c */', 'a.ts'))
+    assert(!sameCode('const a = /x/g', 'const a = /x/', 'a.ts'))
+    assert(!sameCode('const a = `x`', 'const a = `x `', 'a.ts'))
+    assert(!sameCode('const a: number = 1', 'const a: string = 1', 'a.ts'))
+    // A compiler of JSX can read a comment. Text that is not source is not the same.
+    assert(!sameCode('const a = 1', 'const a = 1 // c', 'a.tsx'))
+    assert(!sameCode('{ a', '{ a ', 'a.ts'))
+  },
+)
 
 test('a path with --changed or --failed is a filter', () => {
   const p = project()

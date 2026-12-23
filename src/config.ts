@@ -540,7 +540,7 @@ export const withAlias = (source: string, all = config().alias): string =>
     ? source.replace(IMPORTS, (text: string, head: string, quote: string, specifier: string) => {
         const to = aliasOf(specifier, all)
         // A path of Windows has `\`, which starts an escape in a string.
-        return to === undefined ? text : `${head}${quote}${to.replaceAll('\\', '\\\\')}${quote}`
+        return to === undefined ? text : `${head}${quote}${to.replaceAll('\\', '/')}${quote}`
       })
     : source
 

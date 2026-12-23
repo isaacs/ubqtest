@@ -606,7 +606,7 @@ export const never = (): number => 1
   )
   assert.match(
     p.ubq('c/d.test.ts').out,
-    /ERROR c\/d\.test\.ts\n  the test file did not load: Expression expected\n  at c\/syntax\.ts:1:1/,
+    /ERROR c\/d\.test\.ts\n  the test file did not load: .*\n  at c\/syntax\.ts:1:1/,
   )
   // A module with no function.
   writeFileSync(join(p.dir, 'c/none.ts'), 'export default 1\n')

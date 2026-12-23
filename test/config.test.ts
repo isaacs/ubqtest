@@ -350,7 +350,7 @@ test('aliasOf gives the target of an import name, and withAlias writes it into s
   assert.equal(aliasOf('solid-js', undefined), undefined)
   const source =
     "import a from 'solid-js'\nexport * from \"x\"\nconst b = await import('$lib/b')\nrequire('solid-js')\n"
-  const path = join(dir, 'src/lib/b').replaceAll('\\', '\\\\')
+  const path = join(dir, 'src/lib/b').replaceAll('\\', '/')
   assert.equal(
     withAlias(source, all),
     `import a from 'solid-js-2'\nexport * from "x"\nconst b = await import('${path}')\nrequire('solid-js-2')\n`,
