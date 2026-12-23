@@ -5,6 +5,7 @@ import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assert, cleanup, env, test } from 'ubqtest'
+import { sameCode } from '../src/runner.ts'
 import { cli, project } from './setup.ts'
 
 test('a test ID selects one test, and a group ID selects its tests', () => {
@@ -72,8 +73,11 @@ test('--changed runs the test files that loaded a changed file', () => {
   assert.equal(none.code, 0)
   assert.match(none.err, /^ubq: no changes, no new tests, no failed tests$/m)
 
+  // A change only in comments and white space selects no test.
+  appendFileSync(join(p.dir, 'src/shape.ts'), '\n\n// a comment\n')
+  assert.match(p.ubq('--changed').err, /^ubq: no changes, no new tests, no failed tests$/m)
   // Only pass.ts loads src/shape.ts.
-  appendFileSync(join(p.dir, 'src/shape.ts'), '\n// a change\n')
+  appendFileSync(join(p.dir, 'src/shape.ts'), '\nexport const more = 1\n')
   assert.equal(
     p.ubq('--changed').out.replace(/ \(run \d+[^)]*\)/, ''),
     ['changed: src/shape.ts', 'skip pass.ts > not on this platform: needs a GPU', 'pass: 5 tests, 1 skipped', ''].join(
@@ -92,6 +96,16 @@ test('--changed runs the test files that loaded a changed file', () => {
   assert.equal(p.ubq('--changed').code, 0)
   assert.equal(p.ubq('--changed', '--failed').code, 4)
   rmSync(p.dir, { recursive: true })
+})
+
+test('sameCode: two contents that differ only in comments and white space', () => {
+  assert(sameCode('const a = /x/g // old\nconst b = 1n', '// new\nconst a = /x/g\n\nconst b = 1n /* c */', 'a.ts'))
+  assert(!sameCode('const a = /x/g', 'const a = /x/', 'a.ts'))
+  assert(!sameCode('const a = `x`', 'const a = `x `', 'a.ts'))
+  assert(!sameCode('const a: number = 1', 'const a: string = 1', 'a.ts'))
+  // A compiler of JSX can read a comment. Text that is not source is not the same.
+  assert(!sameCode('const a = 1', 'const a = 1 // c', 'a.tsx'))
+  assert(!sameCode('{ a', '{ a ', 'a.ts'))
 })
 
 test('a path with --changed or --failed is a filter', () => {
@@ -147,7 +161,7 @@ test('--watch runs --changed now, and again after a change', { timeout: 60_000 }
   assert.match(out, /^new: pass\.ts\n/)
   writeFileSync(join(p.dir, 'out.txt'), 'x')
   const runs = waits()
-  appendFileSync(join(p.dir, 'src/shape.ts'), '\n// a change\n')
+  appendFileSync(join(p.dir, 'src/shape.ts'), '\nexport const more = 1\n')
   await assert.eventually(() => out.includes('changed: src/shape.ts\n') && waits() > runs, true, { timeout: 30_000 })
 })
 

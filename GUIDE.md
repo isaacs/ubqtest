@@ -620,6 +620,9 @@ folders, `--exclude`, and `--run`, as `ubq --changed` does. An
 agent knows when its change is ready: it runs `ubq --changed` at
 that time, such as in a stop hook, and does not use `--watch`.
 
+A change only in comments and in white space selects no test (not
+with the `transform` key, and not in a JSX file).
+
 `ubq --changed` also runs each test again after a change to the
 dependencies or the `ubq` key in `package.json`, to
 `tsconfig.json`, or to the lock file. A JSON file that a test

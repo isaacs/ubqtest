@@ -296,7 +296,10 @@ file loaded, or if its coverage is not complete. A test that ran
 none of the changed code takes the same path through the same
 code, so its result is the same. `--changed` also runs each test
 that failed in its last run, because a test that stopped at a
-failure has no complete coverage.
+failure has no complete coverage. A file whose syntax tree is the
+same as before, with a change only in comments and white space,
+selects no test: its stored coverage gets the places of the new
+content.
 
 Some files change each test, and no test loads them as code: the
 dependencies and the configuration in `package.json`, `tsconfig.json`,

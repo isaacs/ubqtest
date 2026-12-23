@@ -42,7 +42,8 @@ New:
   option selects. `ubq --exclude <pattern>` leaves a file, a
   folder, or the files of a glob pattern out of a run. `ubq
   --watch` runs `ubq --changed` now, and again after each change
-  to a file, until Ctrl-C. The last
+  to a file, until Ctrl-C. A change only in comments selects no
+  test. The last
   line of a project with the `runs` key has the sum of the test
   counts of its entries.
 

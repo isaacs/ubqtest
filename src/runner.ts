@@ -360,6 +360,41 @@ const changesOf = (old: string, now: string): Change[] => {
   })
 }
 
+/** The keys of a node of the syntax tree that give its place. */
+const PLACE = new Set(['start', 'end', 'loc', 'range'])
+
+/** True if two syntax trees are the same but for the places of their nodes. */
+const sameTree = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
+  if (a instanceof RegExp) return String(a) === String(b)
+  const keys = Object.keys(a).filter(key => !PLACE.has(key))
+  return (
+    keys.length === Object.keys(b).filter(key => !PLACE.has(key)).length &&
+    keys.every(key => sameTree((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
+  )
+}
+
+/**
+ * True if two contents of a source file have the same code: they
+ * differ only in comments and in white space between the tokens.
+ * Not with the `transform` key and not for a JSX file: there a
+ * compiler can read a comment.
+ */
+export const sameCode = (old: string, now: string, file: string): boolean => {
+  if (config().transform || file.endsWith('sx')) return false
+  try {
+    // The parser loads only for a file that changed.
+    const { parse } = nodeModule.createRequire(import.meta.url)(
+      `./instrument${EXT}`,
+    ) as typeof import('./instrument.ts')
+    return sameTree(parse(old, file), parse(now, file))
+  } catch {
+    // Not source that the parser reads, such as JSON.
+    return false
+  }
+}
+
 /** True if a range with a count touches a change. */
 const ranChange = (ranges: number[], changes: Change[]): boolean => {
   for (const [from, to] of changes) {
@@ -481,7 +516,6 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
     for (const row of all) if (!set.has(row.tfile)) drop.run(entry, row.tfile, row.test, file)
     // Only a file that a person ran by its path loaded this file.
     if (!rows.length) continue
-    changed.add(file)
     const old = storedSource(hash)
     let text: string | undefined
     try {
@@ -490,6 +524,21 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
       // The file went away.
     }
     const changes = old === undefined || text === undefined ? undefined : changesOf(old, text)
+    // A change only in comments changes no result: the coverage
+    // of each test gets the places of the new content.
+    if (changes && !set.has(file) && sameCode(old!, text!, file)) {
+      for (const row of rows)
+        update.run(
+          JSON.stringify(moved(JSON.parse(row.ranges) as number[], changes)),
+          hashNow(file),
+          entry,
+          row.tfile,
+          row.test,
+          file,
+        )
+      continue
+    }
+    changed.add(file)
     for (const row of rows) {
       // Coverage that is not complete cannot show that a test did
       // not run the change.

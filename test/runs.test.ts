@@ -289,7 +289,7 @@ test('an include pattern can name the files of a different package', () => {
   assert(!report.stdout.includes('../b/'), report.stdout)
   // A change in the other package runs the tests that ran it.
   assert.match(ubq('--changed').stderr, /no changes/)
-  writeFileSync(join(b, 'own.ts'), "export const own = () => 'b' // new\nexport const other = () => 'c'\n")
+  writeFileSync(join(b, 'own.ts'), "export const own = () => 'b' + ''\nexport const other = () => 'c'\n")
   const changed = ubq('--changed')
   assert.equal(changed.status, 0, changed.stdout + changed.stderr)
   assert.match(changed.stdout, /^changed: \.\.\/b\/own\.ts\npass: 1 test/)
