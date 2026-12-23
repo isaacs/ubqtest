@@ -4766,10 +4766,11 @@ it('a', () => {
   assert.deepEqual(r?.code.slice(5, 6), ['  o.a.b.calls.length = 0'])
   // A spy with no implementation has none after the reset.
   assert(r?.code.join('\n').includes('  s.calls.length = 0\n  s.impl = undefined\n'))
-  assert(r?.code.includes('  made.mockReset()'))
+  // A spy with an implementation has that one after the reset.
+  assert(r?.code.join('\n').includes('  made.calls.length = 0\n  made.impl = () => 1\n'))
   assert(r?.code.includes('  o.a.b.mockReset()'))
   assert(r?.code.includes('  const same = o.a.b.mockClear()'))
-  assert.equal(r?.todos.length, 3)
+  assert.equal(r?.todos.length, 2)
 })
 
 test('vitest: an implementation on a later line becomes an assignment to impl', () => {
@@ -5798,8 +5799,9 @@ it('c', () => {
 })
 `)
   assert.deepEqual(r?.code.slice(2, 6), ['  const s = spy()', '  s()', '  s.calls.length = 0', '  s.impl = undefined'])
-  // A spy with an implementation, or a name that can change, stays.
-  assert.equal(r?.code.filter(line => line === '  s.mockReset()').length, 2)
+  assert.deepEqual(r?.code.slice(9, 12), ['  const s = spy(() => 1)', '  s.calls.length = 0', '  s.impl = () => 1'])
+  // A name that can change stays.
+  assert.equal(r?.code.filter(line => line === '  s.mockReset()').length, 1)
 })
 
 test('vitest: a matcher in a table of each makes the name of its place a pattern', () => {

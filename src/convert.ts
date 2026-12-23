@@ -458,6 +458,8 @@ const TODO = {
     'ubq gives a call of a spy no order number. To test the order of the calls of two spies, give each spy an implementation that adds a name to one list: spy(() => order.push("a")). Then assert on the list.',
   spyClear:
     'To forget the calls of a spy: s.calls.length = 0. A spy that a test makes has no calls from other tests: then delete this call. For each spy of the file: spy.clear().',
+  spyReset:
+    'To reset a spy, write 3 statements: s.calls.length = 0, s.impl = first, and s.next.length = 0. For "first", vitest 3 uses the function that the spy got when the code made it, vi.fn(first), and undefined for vi.fn(). jest always uses undefined. The convert command writes the statements for a spy that a const in a block around the call makes. For a spy that a test makes, delete this call: the spy is new in each test.',
   timers:
     'Use fakeClock: const clock = fakeClock(), then clock.tickSync(ms), or await clock.tick(ms), which also runs promise callbacks. The clock ends when its test ends.',
   each: 'Use a for loop around test(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object: %s of an object is [object Object].',
@@ -575,7 +577,7 @@ const clockArgs = (method: string, args: Node[]): boolean => {
 const VI: Record<string, string> = {
   clearAllMocks: TODO.spyClear,
   resetAllMocks:
-    'spy.clear() forgets the calls of each spy of the file. It does not change impl: set s.impl again for each spy that a test changed. To forget the functions of next: s.next.length = 0.',
+    'spy.clear() forgets the calls of each spy of the file. It does not change impl or next. vitest 3 also gives each spy the function that it got when the code made it, vi.fn(first), or undefined for vi.fn(). jest always gives undefined. The convert command writes s.impl = first for each spy that a const in a block around the call makes. For each other spy that a test changes, write s.impl = first, and s.next.length = 0 if a test adds to next.',
   useFakeTimers:
     'Use fakeClock: const clock = fakeClock(). It replaces the timers and Date until the test ends. Make it in the test that uses it, or in a beforeEach hook.',
   setSystemTime:
@@ -2630,28 +2632,71 @@ export const convertSource = (
     }
     return node.type === 'Identifier' && spies.has(nameOf(node)!)
   }
+  /** The names of a node: each identifier in it. */
+  const namesIn = (node: Node): string[] =>
+    node.type === 'Identifier' ? [nameOf(node)!] : children(node).flatMap(namesIn)
   /**
-   * True if the name is a spy with no implementation: the only
-   * declaration of the name in the file, or a `const` of a block
-   * around the code.
+   * The text of the implementation that `mockReset` gives to a spy
+   * with this name: `undefined` for a spy with no implementation,
+   * the only declaration of the name in the file, or a `const` of
+   * a block around the code. For a `const s = vi.fn(impl)` of a
+   * block around the code, vitest gives `impl`, and jest gives none.
+   * Undefined if the command cannot see the first implementation.
+   * The lines of the text have the indent `indent`.
    */
-  const plainSpy = (name: string | undefined, path: Node[]): boolean => {
-    if (name === undefined) return false
-    const near = path
-      .toReversed()
-      .flatMap(block => (Array.isArray(block.body) ? (block.body as Node[]) : []))
-      .filter(line => line.type === 'VariableDeclaration')
-      .find(line => (line.declarations as Node[]).some(one => nameOf(one.id as Node) === name))
-    const init = (near?.declarations as Node[] | undefined)?.find(one => nameOf(one.id as Node) === name)?.init as
+  const resetImpl = (name: string | undefined, path: Node[], indent: string): string | undefined => {
+    if (name === undefined) return undefined
+    const block = path.findLastIndex(
+      block =>
+        Array.isArray(block.body) &&
+        (block.body as Node[]).some(
+          line =>
+            line.type === 'VariableDeclaration' &&
+            (line.declarations as Node[]).some(one => nameOf(one.id as Node) === name),
+        ),
+    )
+    const near = (path[block]?.body as Node[] | undefined)?.find(
+      line =>
+        line.type === 'VariableDeclaration' &&
+        (line.declarations as Node[]).some(one => nameOf(one.id as Node) === name),
+    )
+    let init = (near?.declarations as Node[] | undefined)?.find(one => nameOf(one.id as Node) === name)?.init as
       | Node
       | undefined
-    return (
-      plainSpies().has(name) ||
-      (near?.kind === 'const' &&
-        init?.type === 'CallExpression' &&
-        makes(init) === 'spy' &&
-        !(init.arguments as Node[]).length)
-    )
+    const first = framework === 'vitest' || framework === 'jest'
+    // `vi.fn(impl).mockReturnValue(v)`, `vi.fn() as Mock`: the reset
+    // drops each implementation that a later call gave.
+    while (first && init?.type === 'TSAsExpression') init = init.expression as Node
+    if (first && init?.type === 'CallExpression') init = implChain(init)?.root ?? init
+    const given = init?.type === 'CallExpression' && makes(init) === 'spy' ? (init.arguments as Node[]) : undefined
+    if (near?.kind === 'const' && given) {
+      if (!given.length || framework === 'jest') return 'undefined'
+      // A name of the implementation must be the same variable at
+      // the reset: no function or block between them declares it.
+      // A name of the old tool has no meaning in the new text.
+      const [impl] = given
+      const inner = new Set(
+        path
+          .slice(block + 1)
+          .flatMap(n => [
+            ...((n.params as Node[] | undefined) ?? []).flatMap(namesIn),
+            ...(Array.isArray(n.body) ? (n.body as Node[]) : [])
+              .filter(line => /^(Variable|Function|Class)Declaration$/.test(line.type))
+              .flatMap(line =>
+                ((line.declarations as Node[] | undefined) ?? [line]).flatMap(one => namesIn(one.id as Node)),
+              ),
+          ]),
+      )
+      if (
+        framework === 'vitest' &&
+        given.length === 1 &&
+        impl!.type !== 'SpreadElement' &&
+        !namesIn(impl!).some(n => inner.has(n) || roles.has(n))
+      )
+        return text(impl!).replaceAll(`\n${indentAt(near.start)}`, `\n${indent}`)
+      return undefined
+    }
+    return plainSpies().has(name) ? 'undefined' : undefined
   }
   /**
    * The time limit of `vi.waitUntil(fn, limit)`: a number, or the
@@ -3914,6 +3959,53 @@ export const convertSource = (
         replace(node.start, node.end, 'spy.clear()')
         used.add('spy')
         changes++
+      } else if (
+        method === 'resetAllMocks' &&
+        !args.length &&
+        !declares('spy') &&
+        (framework === 'vitest' || framework === 'jest') &&
+        (path.at(-2)!.type === 'ExpressionStatement' || path.at(-2)!.body === node)
+      ) {
+        // The spies that a block around the call declares, and that
+        // exist when the call runs.
+        const seen = new Map<string, string>()
+        const arrow = path.at(-2)!.type !== 'ExpressionStatement'
+        const indent = indentAt(node.start) + (arrow ? '  ' : '')
+        path.forEach((block, i) => {
+          const later = path.slice(i + 1).some(n => FUNCTION.has(n.type) || n.type === 'FunctionDeclaration')
+          for (const line of Array.isArray(block.body) ? (block.body as Node[]) : [])
+            if (line.type === 'VariableDeclaration' && (later || line.start < node.start))
+              for (const one of line.declarations as Node[]) {
+                const impl = resetImpl(nameOf(one.id as Node), path, indent)
+                if (impl) seen.set(nameOf(one.id as Node)!, impl)
+              }
+        })
+        // Each other spy of the file keeps its implementation.
+        let others = -seen.size
+        const count = (n: Node): void => {
+          const made = makes(n)
+          const callee = n.type === 'CallExpression' ? (n.callee as Node) : undefined
+          if (made === 'spy') others++
+          else if (
+            made ||
+            (roleOf(callee?.object as Node | undefined) === 'vi' &&
+              /^(mock|doMock)$/.test(String(nameOf(callee!.property as Node))))
+          )
+            others = Infinity
+          children(n).forEach(count)
+        }
+        count(program)
+        if (others) todo(path, VI[method]!)
+        const lines = [
+          'spy.clear()',
+          ...[...seen].flatMap(([name, impl]) => [
+            `${name}.impl = ${impl}`,
+            ...(/Once\(/.test(source) ? [`${name}.next.length = 0`] : []),
+          ]),
+        ].join(`\n${indent}`)
+        replace(node.start, node.end, arrow ? `{\n${indent}${lines}\n${indentAt(node.start)}}` : lines)
+        used.add('spy')
+        changes++
       } else if (method === 'waitFor' && untilCheck(node, path)) {
         const { subject, value, pattern } = untilCheck(node, path)!
         replace(node.start, subject.start, 'assert.eventually(() => ')
@@ -4092,8 +4184,10 @@ export const convertSource = (
       if (path.at(-2)?.type === 'ExpressionStatement') {
         const spied = uncast(object)
         const clear = method === 'mockClear' && !args.length
-        // `s.mockReset()` of a spy with no implementation.
-        const reset = method === 'mockReset' && !args.length && plainSpy(nameOf(spied), path)
+        // `s.mockReset()` of a spy whose first implementation is
+        // known.
+        const reset =
+          method === 'mockReset' && !args.length ? resetImpl(nameOf(spied), path, indentAt(node.start)) : undefined
         if ((clear || reset) && named(spied)) {
           // From the start of the call: a cast has a `(` before it.
           if (spied !== object) replace(node.start, spied.start, '')
@@ -4102,7 +4196,7 @@ export const convertSource = (
             spied.end,
             node.end,
             '.calls.length = 0' +
-              (reset ? more('impl = undefined') + (/Once\(/.test(source) ? more('next.length = 0') : '') : ''),
+              (reset ? more(`impl = ${reset}`) + (/Once\(/.test(source) ? more('next.length = 0') : '') : ''),
           )
           changes++
           return [spied]
@@ -4136,7 +4230,7 @@ export const convertSource = (
         }
       }
       if (method !== 'mockRestore') {
-        todo(path, /^mock(Clear|Reset)$/.test(method) ? TODO.spyClear : TODO.spyImpl)
+        todo(path, method === 'mockClear' ? TODO.spyClear : method === 'mockReset' ? TODO.spyReset : TODO.spyImpl)
         return undefined
       }
       // `{ restore: () => spy.mockRestore() }`: a helper gives the

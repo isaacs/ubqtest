@@ -1232,7 +1232,7 @@ Things to check by hand:
   | `s.mockResolvedValueOnce(a).mockRejectedValueOnce(e)` | `s.next.push(async () => a, async () => { throw e })` |
   | `s.mockImplementationOnce(f)` | `s.next.push(f)` |
   | `const s = vi.fn().mockReturnValueOnce(a).mockReturnValue(b)` | `const s = spy()`, `s.next.push(() => a)`, `s.impl = () => b` |
-  | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0` (for `mockReset`, also `s.impl = undefined`), or a new spy in each test |
+  | `s.mockClear()`, `s.mockReset()` | `s.calls.length = 0` (for `mockReset`, also `s.impl = first`, the first implementation of the spy), or a new spy in each test |
   | `s.getMockImplementation()` | `s.impl` |
   | `vi.clearAllMocks()` | `spy.clear()` |
 
@@ -1365,13 +1365,42 @@ Things to check by hand:
   `ubq convert` changes `vi.clearAllMocks()` to `spy.clear()`,
   which forgets the calls of each spy of the file. It changes the
   statement `s.mockClear()` to
-  `s.calls.length = 0`. It changes `s.mockReset()` to that and
-  `s.impl = undefined`, and also `s.next.length = 0` if the file
-  has a `...Once` call, for a spy that the file makes with no
-  implementation: `const s = vi.fn()`, as the only declaration of
-  the name or in a block around the call. For the others, it writes
-  a TODO. `spy.clear()` does not change `impl` or `next`: after
-  `vi.resetAllMocks()`, set them for each spy that a test changed.
+  `s.calls.length = 0`.
+
+  `mockReset()` of vitest 3 also gives the spy its first
+  implementation: `impl` of `vi.fn(impl)`, or none for `vi.fn()`.
+  `mockReset()` of jest always gives none. `ubq convert` changes
+  `s.mockReset()` to `s.calls.length = 0` and `s.impl = impl` (or
+  `s.impl = undefined`), and also `s.next.length = 0` if the file
+  has a `...Once` call. It does this for a spy that a `const` in a
+  block around the call makes, and for a spy with no implementation
+  that is the only declaration of its name:
+
+  ```ts
+  const load = vi.fn(() => 1)
+  beforeEach(() => {
+    load.mockReset()
+  })
+  ```
+
+  ```ts
+  const load = spy(() => 1)
+  beforeEach(() => {
+    load.calls.length = 0
+    load.impl = () => 1
+  })
+  ```
+
+  For each other spy, it writes a TODO: a `let`, a key of an
+  object, a `spyOn` spy, and an implementation that uses a name of
+  the old tool or a name that the code between declares again.
+
+  `ubq convert` changes `vi.resetAllMocks()` to `spy.clear()`, and
+  an `s.impl` statement for each such spy that the call can see.
+  `spy.clear()` does not change `impl` or `next`. If the file makes
+  a spy in a different way, or has a `vi.mock` call, a TODO stays:
+  set `impl` and `next` for each other spy that a test changed. The
+  command cannot see a spy that a different file makes.
   A spy that a test makes is new in each test: delete the call. A
   spy at the top level of the file keeps its calls from test to
   test: make it in the test or in a `beforeEach` hook. To forget the
