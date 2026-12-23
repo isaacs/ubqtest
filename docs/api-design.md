@@ -154,9 +154,13 @@ value fails: in plain JavaScript, `null <= 5` is true.
 
 **`isDeepEqual`, `isMatch`, and `isMatchOnly` in place of many
 assertions.** They give true or false, and they are not assertions.
-With `assert` and `some`, they state "the list has an element of
-this shape": `assert(list.some(item => isMatch(item, { id: 7 })))`.
-No special assertion for an array is necessary. If such an
+With `assert` and `some`, they state a condition on a list, such
+as "no element has this shape":
+`assert(!list.some(item => isMatch(item, { id: 7 })))`. "The list
+has an element of this shape" is the most frequent such check, and
+a failure of the `some` form cannot say which element is the
+closest. So it has an assertion: `assert.containsMatch(list, {
+id: 7 })`. If such an
 `assert` fails, the report shows the result of each of these calls,
 8 at most.
 

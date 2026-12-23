@@ -250,6 +250,7 @@ assert.match(actual, pattern)      // a partial object. A RegExp tests a string.
 assert.matchOnly(actual, pattern)  // as match, and the value has no key that the pattern does not have, at each depth. For an exact comparison with a value that changes: { id: 1, time: any.number }
 assert.contains(actual, expected)  // text in text, or an element of an array, Set, or other iterable
 assert.notContains(actual, expected)
+assert.containsMatch(list, pattern) // an element of the iterable matches the pattern, by the rules of match. A failure shows the element with the fewest differences.
 assert.greaterThan(value, target)  // value > target. A failure shows the two values. The value can be row?.count: null and undefined fail.
 assert.lessThan(value, target)     // value < target
 assert.greaterThanOrEqual(value, target)   // value >= target
@@ -274,7 +275,7 @@ any.arrayWith({ id: 7 }, /^b/)     // an array that has an element for each patt
 any.objectWith({ id: 7 })          // in matchOnly: an object that can have other keys at this level. The objects below it can not.
 any.deepEqual(handler)             // a value that deepEqual passes for. A function or a RegExp in it is a value, not a test.
 isDeepEqual(a, b)                  // true or false, by the rules of deepEqual. Not an assertion. A failed assert(value) shows the values of its calls.
-isMatch(actual, pattern)           // true or false, by the rules of match. Not an assertion. assert(list.some(item => isMatch(item, { id: 7 })))
+isMatch(actual, pattern)           // true or false, by the rules of match. Not an assertion. assert(!list.some(item => isMatch(item, { id: 7 })))
 isMatchOnly(actual, pattern)       // true or false, by the rules of matchOnly
 passes(() => check(item))          // true if no assertion in the function failed. A failed one does not fail the test. Async function: a promise
 

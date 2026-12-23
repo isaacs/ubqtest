@@ -4517,6 +4517,8 @@ export const convertSource = (
     // isDeepEqual does not know a matcher of expect. A pattern does.
     if (method === 'toContainEqual' && args.some(hasMatcher)) {
       const kind = !promise && args.length === 1 ? patternArgs(node, args) : undefined
+      // An element with the shape of the pattern.
+      if (kind === 'match' && !not) return rewrite(node, 'assert.containsMatch($0, $1)', all)
       if (kind) return rewrite(node, `assert(${not ? '!' : ''}<$0>.some(ITEM => ${IS[kind]}(ITEM, $1)))`, all)
       todo(path, TODO.matcher)
       return undefined

@@ -97,6 +97,12 @@ New:
   writes it for `t.mockImport` of tap with no mocks, and names it
   for `vi.resetModules()`.
 
+- `assert.containsMatch(list, pattern)` passes if an element of
+  the iterable matches the pattern, by the rules of
+  `assert.match`. A failure shows the differences of the element
+  with the fewest differences. `ubq convert` writes it for
+  `toContainEqual` with a matcher.
+
 - `markSource(path)` says that a file or a folder is data that the
   test reads, with `readFileSync` or in a child process. A change
   to it then selects the test for `ubq --changed`, and `ubq check`

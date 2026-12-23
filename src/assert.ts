@@ -267,6 +267,21 @@ export interface Assert {
   notContains(actual: string | null | undefined, expected: string, message?: string): void
   notContains<T>(actual: Iterable<T> | null | undefined, expected: T, message?: string): void
   /**
+   * Passes if an element of the iterable `actual` matches `pattern`,
+   * by the rules of `assert.match`. Fails on null and undefined. A
+   * failure shows the differences of the element with the fewest
+   * differences.
+   *
+   * ```ts
+   * assert.containsMatch(users, { id: 7 })
+   * ```
+   */
+  containsMatch<T, const P extends Pattern<T> = Pattern<T>>(
+    actual: Iterable<T> | null | undefined,
+    pattern: P & Checked<P>,
+    message?: string,
+  ): void
+  /**
    * Passes if the spy has `times` calls. A failure shows the
    * arguments of each call.
    *
@@ -820,6 +835,36 @@ const methods = {
     const at = find(actual, expected)
     if (state && at !== -1) containsFailure(state, 'notContains', actual, expected, at, message)
   },
+  containsMatch(actual: unknown, pattern: unknown, message?: string): void {
+    const state = begin()
+    // ubq: not measured: the tests of a call after the end of its test use other assertions
+    if (!state) return
+    if (typeof actual === 'string' || typeof (actual as Iterable<unknown> | null)?.[Symbol.iterator] !== 'function')
+      fail(state, 'containsMatch', `expected an iterable, got ${show(actual)}`, message)
+    const diffs = [...(actual as Iterable<unknown>)].map(item => diffDeep(item, pattern, true))
+    const count = (diff: (typeof diffs)[number]): number => diff.diffs.length + diff.more
+    if (diffs.some(diff => !diff.diffs.length)) return
+    const values = { actual, expected: pattern }
+    const [first] = diffs
+    if (!first)
+      return fail(
+        state,
+        'containsMatch',
+        'expected an element that matches the pattern, and the iterable is empty',
+        message,
+      )
+    // The element with the fewest differences is the one that the
+    // test most likely looks for.
+    const closest = diffs.reduce((a, b) => (count(b) < count(a) ? b : a), first)
+    fail(
+      state,
+      'containsMatch',
+      `expected an element that matches the pattern. The element with the fewest differences is at index ${diffs.indexOf(closest)}:`,
+      message,
+      closest,
+      values,
+    )
+  },
   wasCalledTimes(spy: Spy, times: number, message?: string): void {
     const calls = callsOf('wasCalledTimes', spy)
     const state = begin()
@@ -1006,10 +1051,11 @@ export const isDeepEqual = (a: unknown, b: unknown): boolean => record('isDeepEq
 /**
  * True if `actual` has the shape of `pattern`, by the rules of
  * `assert.match`. It is not an assertion. Use it for a condition
- * that `assert.match` cannot state, such as "the list has an
- * element of this shape": `assert(list.some(item => isMatch(item,
+ * that `assert.match` cannot state, such as "no element of the
+ * list has this shape": `assert(!list.some(item => isMatch(item,
  * { id: 7 })))`. If that assertion fails, the report shows the
- * values of each call.
+ * values of each call. For "the list has an element of this
+ * shape", use `assert.containsMatch`.
  */
 export const isMatch = <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>): boolean =>
   record('isMatch', actual, pattern, !diffDeep(actual, pattern, true).diffs.length)

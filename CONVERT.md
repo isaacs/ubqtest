@@ -729,7 +729,8 @@ gets a TODO too.
 | `toEqual({ id: 1, time: expect.any(Number) })` | `assert.matchOnly(a, { id: 1, time: any.number })` |
 | `toEqual({ tags: expect.arrayContaining(['a']) })` | `assert.matchOnly(a, { tags: any.arrayWith('a') })` |
 | `toEqual({ id: 1, user: expect.objectContaining({ name: 'a' }) })` | `assert.matchOnly(a, { id: 1, user: any.objectWith({ name: 'a' }) })` |
-| `toContainEqual(expect.objectContaining({ id: 7 }))` | `assert(list.some((item: unknown) => isMatch(item, { id: 7 })))` |
+| `toContainEqual(expect.objectContaining({ id: 7 }))` | `assert.containsMatch(list, { id: 7 })` |
+| `not.toContainEqual(expect.objectContaining({ id: 7 }))` | `assert(!list.some((item: unknown) => isMatch(item, { id: 7 })))` |
 | `toHaveBeenCalledWith({ id: 1 }, expect.anything())` | `assert.wasCalledWith(s, [{ id: 1 }, any.defined])` |
 | `toHaveBeenLastCalledWith(...args)` | `assert.deepEqual(s.calls.at(-1)?.args, [...args])` |
 | `not.toHaveBeenCalledWith(...args)` | `assert(!s.calls.some(call => isDeepEqual(call.args, [...args])))` |

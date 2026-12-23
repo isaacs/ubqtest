@@ -21,7 +21,7 @@ the order of the alphabet.
   - [`afterEach`](#aftereach)
   - [`any`](#any)
   - [`assert`](#assert)
-    - [`assert()`](#assert-1), [`assert.close`](#assert-close), [`assert.contains`](#assert-contains), [`assert.deepEqual`](#assert-deepequal), [`assert.equal`](#assert-equal), [`assert.eventually`](#assert-eventually), [`assert.fail`](#assert-fail), [`assert.greaterThan`](#assert-greaterthan), [`assert.greaterThanOrEqual`](#assert-greaterthanorequal), [`assert.lessThan`](#assert-lessthan), [`assert.lessThanOrEqual`](#assert-lessthanorequal), [`assert.match`](#assert-match), [`assert.matchOnly`](#assert-matchonly), [`assert.notContains`](#assert-notcontains), [`assert.notEqual`](#assert-notequal), [`assert.rejects`](#assert-rejects), [`assert.snapshot`](#assert-snapshot), [`assert.throws`](#assert-throws), [`assert.type`](#assert-type), [`assert.wasCalledTimes`](#assert-wascalledtimes), [`assert.wasCalledWith`](#assert-wascalledwith), [Names that `assert` does not have](#names-that-assert-does-not-have)
+    - [`assert()`](#assert-1), [`assert.close`](#assert-close), [`assert.contains`](#assert-contains), [`assert.containsMatch`](#assert-containsmatch), [`assert.deepEqual`](#assert-deepequal), [`assert.equal`](#assert-equal), [`assert.eventually`](#assert-eventually), [`assert.fail`](#assert-fail), [`assert.greaterThan`](#assert-greaterthan), [`assert.greaterThanOrEqual`](#assert-greaterthanorequal), [`assert.lessThan`](#assert-lessthan), [`assert.lessThanOrEqual`](#assert-lessthanorequal), [`assert.match`](#assert-match), [`assert.matchOnly`](#assert-matchonly), [`assert.notContains`](#assert-notcontains), [`assert.notEqual`](#assert-notequal), [`assert.rejects`](#assert-rejects), [`assert.snapshot`](#assert-snapshot), [`assert.throws`](#assert-throws), [`assert.type`](#assert-type), [`assert.wasCalledTimes`](#assert-wascalledtimes), [`assert.wasCalledWith`](#assert-wascalledwith), [Names that `assert` does not have](#names-that-assert-does-not-have)
   - [`beforeAll`](#beforeall)
   - [`beforeEach`](#beforeeach)
   - [`cleanup`](#cleanup)
@@ -282,6 +282,21 @@ assert.contains(new Set(roles), 'admin')
 ```ts
 assert.contains(actual: string | null | undefined, expected: string, message?: string): void;
 assert.contains<T>(actual: Iterable<T> | null | undefined, expected: T, message?: string): void;
+```
+
+#### `assert.containsMatch`
+
+Passes if an element of the iterable `actual` matches `pattern`,
+by the rules of `assert.match`. Fails on null and undefined. A
+failure shows the differences of the element with the fewest
+differences.
+
+```ts
+assert.containsMatch(users, { id: 7 })
+```
+
+```ts
+assert.containsMatch<T, const P extends Pattern<T> = Pattern<T>>(actual: Iterable<T> | null | undefined, pattern: P & Checked<P>, message?: string): void;
 ```
 
 #### `assert.deepEqual`
@@ -692,10 +707,11 @@ const isDeepEqual: (a: unknown, b: unknown) => boolean;
 
 True if `actual` has the shape of `pattern`, by the rules of
 `assert.match`. It is not an assertion. Use it for a condition
-that `assert.match` cannot state, such as "the list has an
-element of this shape": `assert(list.some(item => isMatch(item,
+that `assert.match` cannot state, such as "no element of the
+list has this shape": `assert(!list.some(item => isMatch(item,
 { id: 7 })))`. If that assertion fails, the report shows the
-values of each call.
+values of each call. For "the list has an element of this
+shape", use `assert.containsMatch`.
 
 ```ts
 const isMatch: <T, const P extends Pattern<T> = Pattern<T>>(actual: T, pattern: P & Checked<P>) => boolean;

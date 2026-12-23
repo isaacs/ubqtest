@@ -3173,7 +3173,7 @@ describe('service', () => {
     [
       'jest',
       7,
-      `import { assert, describe, isMatch, test } from 'ubqtest';
+      `import { assert, describe, test } from 'ubqtest';
 // TODO(ubq): The imports of an ES module run before this line, also the
 // imports below it. If a module reads this value while it loads, load that
 // module after this line: const { name } = await import(path). If no
@@ -3206,7 +3206,7 @@ describe('service', () => {
   test('rejects', async () => {
     await assert.rejects(svc.load(), /not found/);
     await assert.rejects(svc.load(), Response);
-    assert(list.some((item: unknown) => isMatch(item, /warn/)));
+    assert.containsMatch(list, /warn/);
     if (!svc) assert.fail('no service');
   });
 
@@ -3908,7 +3908,7 @@ it('a', () => {
     '  assert.matchOnly(x, { list: any.arrayWith((item: unknown) => isMatchOnly(item, { id: 7 })) })',
     '  assert.match(list, any.arrayWith({ id: 7 }))',
     '  assert.match(list, any.array)',
-    '  assert(list.some((item: unknown) => isMatch(item, { id: 7 })))',
+    '  assert.containsMatch(list, { id: 7 })',
     '  assert(!list.some((item: unknown) => isMatch(item, { id: any.string })))',
     '  assert(list.some((item: unknown) => isMatchOnly(item, { id: any.string })))',
     "  assert.wasCalledWith(s, [any.arrayWith('a'), any.function])",
