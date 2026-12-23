@@ -320,10 +320,11 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   `const found = envelopes.find(e => passes(() =>
   checkEnvelope(e)))`. A failed assertion in `fn` gives `false`,
   with no record. Another error, such as a `TypeError`, goes
-  through to the test. Assertions in `fn` do not count as
-  assertions of the test, so check the result with a real
-  assertion: `if (!found) checkEnvelope(envelopes[0])` gives the
-  report. Use the result of each call: `ubq doctor` names a call
+  through to the test. A call that gives `true` is one assertion
+  of the test, if `fn` ran an assertion. A call that gives
+  `false` is none, so a test whose calls all give `false` must
+  fail in its own way: `if (!found) checkEnvelope(envelopes[0])`
+  gives the report. Use the result of each call: `ubq doctor` names a call
   whose result has no use, and `ubq review` lists an assertion
   that moved into `passes` as a weaker test. There is no
   `fails(fn)`: use `!passes(fn)`.

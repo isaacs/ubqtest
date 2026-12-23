@@ -41,6 +41,13 @@
   for two tests with one name. A type import of `@playwright/test`
   comes from `playwright-core`. See CONVERT.md.
 
+- A call of `passes(fn)` that gives true is one assertion of the
+  test, if `fn` ran an assertion. A test whose only check is a
+  search with `passes` no longer fails with "the test ran no
+  assertions". `ubq convert` gives a TODO that names a spy and
+  `assert.wasCalledTimes` for `expect.assertions(n)` with a count
+  of more than one.
+
 ## 1.11
 
 - With `"transform": "swc"`, a decorator of JavaScript compiles to

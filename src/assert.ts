@@ -1015,8 +1015,9 @@ export const isMatchOnly = <T, const P extends Pattern<T> = Pattern<T>>(actual: 
 
 /**
  * Runs `fn`, and returns true if no assertion in it failed. A failed
- * assertion in `fn` does not fail the test, and an assertion in
- * `fn` does not count as an assertion of the test. Use it to try
+ * assertion in `fn` does not fail the test. A call that returns
+ * true is one assertion of the test, if `fn` ran an assertion. A
+ * call that returns false is none. Use it to try
  * checks, such as "the first item that fits these assertions":
  * `items.find(item => passes(() => check(item)))`. An assertion
  * that code in `fn` catches also gives false. Each other error goes
@@ -1032,7 +1033,10 @@ export const passes = ((fn: () => unknown): boolean | Promise<boolean> => {
   const settle = (threw: boolean, error?: unknown): boolean => {
     if (threw && !(error instanceof AssertionFailure)) throw error
     // A caught assertion also counts.
-    return !threw && !trial?.failure
+    const passed = !threw && !trial?.failure
+    // The caller made a check, and it passed: one assertion.
+    if (passed && parent && trial?.asserts && !parent.ended) parent.asserts++
+    return passed
   }
   let result: unknown
   try {

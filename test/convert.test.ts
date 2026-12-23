@@ -1214,7 +1214,7 @@ describe.runIf(a)('c', () => {})
     '  f()',
     '  assert.snapshot(x)',
     ...todo(
-      'Delete this call. A test with no assertion fails in ubq. If an assertion is in a callback, make the test wait for the callback: await a promise, then assert on the values that the callback got.',
+      'Delete this call. A test with no assertion fails in ubq, but ubq does not count the assertions of a test. This test expected more than one. If one of them is in a callback, the test can pass when the callback never runs. Make the test wait for the callback: await a promise, then assert on the values that the callback got. Or count the calls: make the callback a spy, and use assert.wasCalledTimes(s, n).',
       '  ',
     ),
     '  expect.assertions(2)',

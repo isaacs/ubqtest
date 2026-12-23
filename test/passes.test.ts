@@ -76,7 +76,7 @@ test('top', () => assert.deepEqual(top, [false, true]))
   assert.equal(r.code, 0, r.out)
 })
 
-test('other errors go through, and assertions in passes do not count', () => {
+test('other errors go through, and only a call that gives true is an assertion', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true, force: true }))
   writeFileSync(
@@ -90,8 +90,19 @@ test('a rejection that is not an assertion goes through', async () => {
   await passes(async () => { throw new RangeError('out of range') })
   assert(true)
 })
-test('only assertions in passes', () => {
+test('a call that gives true', () => {
   if (!passes(() => assert.equal(1, 1))) throw new Error('no')
+})
+test('a call that gives false', () => {
+  passes(() => assert.equal(1, 2))
+})
+test('a call with no assertion in it', () => {
+  passes(() => 1)
+})
+test('a call in a call', () => {
+  passes(() => {
+    if (!passes(() => assert.equal(1, 1))) throw new Error('no')
+  })
 })
 `,
   )
@@ -99,5 +110,9 @@ test('only assertions in passes', () => {
   const of = (name: string): string => blocks.find(b => b.startsWith(`FAIL p.test.ts > ${name}\n`)) ?? ''
   assert.contains(of('a TypeError goes through'), 'TypeError: Cannot read properties of null')
   assert.contains(of('a rejection that is not an assertion goes through'), 'RangeError: out of range')
-  assert.contains(of('only assertions in passes'), 'no assertion')
+  assert.equal(of('a call that gives true'), '')
+  assert.contains(of('a call that gives false'), 'no assertion')
+  assert.contains(of('a call with no assertion in it'), 'no assertion')
+  assert.equal(of('a call in a call'), '')
+  assert.contains(p.ubq('sql', "select asserts from test where id like '%gives true'").out, '"asserts":1')
 })

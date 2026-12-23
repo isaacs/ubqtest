@@ -1025,7 +1025,10 @@ Things to check by hand:
 - **`expect.assertions(n)`, `expect.hasAssertions()`.** Delete
   them. A test with no assertion fails. If an assertion is in a
   callback, make the test wait for the callback: wrap it in a
-  promise, await it, then assert on the values.
+  promise, await it, then assert on the values. ubq does not
+  count the assertions of a test. For a count of more than one,
+  the TODO also names a spy for the callback, with
+  `assert.wasCalledTimes(s, n)`.
 - **`toMatch(name)`.** `toMatch` takes text or a RegExp, and the
   two have different forms in ubq. For a name, the command reads
   the value of a `const` of the file with that name: a RegExp

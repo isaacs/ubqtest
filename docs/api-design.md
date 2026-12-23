@@ -394,7 +394,7 @@ reason. None has an opt-out.
 
 | Rule | Reason |
 | --- | --- |
-| A test with zero assertions fails. A call of a function of `node:assert` counts, an assertion in a hook does not, and a test that calls `skip()` needs none. | A test with no check passes for each behavior of the code. |
+| A test with zero assertions fails. A call of a function of `node:assert` counts, and so does a call of `passes(fn)` that gives true. An assertion in a hook does not, and a test that calls `skip()` needs none. | A test with no check passes for each behavior of the code. |
 | `assert.rejects` or `assert.eventually` with no `await` fails the test. | The check did not end before the test ended. |
 | An assertion or an error that comes after its test ended fails that test. A fixture call after the test ended throws. | The test did not await its work. |
 | A test that changes `process.env` or the working directory and does not put the change back fails. ubq puts the old values back. | The next test must not depend on this test. |

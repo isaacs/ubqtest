@@ -764,8 +764,9 @@ const onTestFailed: (fn: () => void | Promise<void>) => void;
 ### `passes`
 
 Runs `fn`, and returns true if no assertion in it failed. A failed
-assertion in `fn` does not fail the test, and an assertion in
-`fn` does not count as an assertion of the test. Use it to try
+assertion in `fn` does not fail the test. A call that returns
+true is one assertion of the test, if `fn` ran an assertion. A
+call that returns false is none. Use it to try
 checks, such as "the first item that fits these assertions":
 `items.find(item => passes(() => check(item)))`. An assertion
 that code in `fn` catches also gives false. Each other error goes

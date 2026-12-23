@@ -357,6 +357,8 @@ const TODO = {
     'ubq has no expect. In a pattern, a partial object does the work of objectContaining, a RegExp does the work of stringContaining and stringMatching, and the object any of ubqtest does the work of the other matchers: any.number, any.instanceOf(URL), any.defined, any.arrayWith(a, b). A pattern is the second argument of assert.match, and of assert.matchOnly, which permits no key that the pattern does not have. assert.deepEqual compares a function as a value: change it to assert.matchOnly. An array in a pattern must have the length of the value: for some elements, any.arrayWith. For a call of a spy with arguments of a shape: assert.wasCalledWith(s, [pattern]), by the rules of assert.matchOnly. In a pattern of assert.matchOnly, any.objectWith({ ... }) is an object that can have other keys.',
   assertions:
     'Delete this call. A test with no assertion fails in ubq. If an assertion is in a callback, make the test wait for the callback: await a promise, then assert on the values that the callback got.',
+  assertionsCount:
+    'Delete this call. A test with no assertion fails in ubq, but ubq does not count the assertions of a test. This test expected more than one. If one of them is in a callback, the test can pass when the callback never runs. Make the test wait for the callback: await a promise, then assert on the values that the callback got. Or count the calls: make the callback a spy, and use assert.wasCalledTimes(s, n).',
   throwsText:
     'vitest and jest accept a string or an Error here. assert.throws needs an Error class, a RegExp, or a partial object. If this value is a string, make a RegExp from it. If it is an Error, use { message: error.message }.',
   workers:
@@ -3864,7 +3866,15 @@ export const convertSource = (
         if (free) matchers++
         return []
       }
-      todo(path, method === 'assertions' || method === 'hasAssertions' ? TODO.assertions : TODO.matcher)
+      const count = method === 'assertions' && first?.type === 'Literal' ? Number(first.value) : 1
+      todo(
+        path,
+        method === 'assertions' || method === 'hasAssertions'
+          ? count > 1
+            ? TODO.assertionsCount
+            : TODO.assertions
+          : TODO.matcher,
+      )
       return undefined
     }
     if (owner === 'vi' || owner === 'mock') {
