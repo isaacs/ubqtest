@@ -450,6 +450,7 @@ const merge = (real: unknown, mock: object): unknown =>
  */
 const check = (real: Record<string, unknown>, mock: object, name: string): void => {
   const whole = Object(real.default) as object
+  // ubq: not measured: only Bun shows no export, in a child of the test
   if (!Object.keys(real).length) return
   const wrong = Object.keys(mock).filter(
     key => key !== 'default' && key !== '__esModule' && !(key in real) && !(key in whole),
