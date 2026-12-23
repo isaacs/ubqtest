@@ -10,6 +10,10 @@ import { cli, project, remove } from './setup.ts'
 const bun = spawnSync('bun', ['--version']).status === 0
 // The first render of React in a new process is slow on a machine with much work.
 const SLOW = 60_000
+// A process that loaded jsdom writes more than 1000 files to the
+// compile cache of a new project when it ends. The writes are slow
+// on Windows, and the tests do not need the cache.
+process.env.NODE_DISABLE_COMPILE_CACHE = '1'
 const modules = fileURLToPath(new URL('../node_modules/', import.meta.url))
 
 // Components of React, with Testing Library. Node does not run JSX:

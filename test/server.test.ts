@@ -75,6 +75,10 @@ test('a run with the server gives the same text, with test processes of the serv
   await sleep(200)
   mkdirSync(join(p.dir, 'src/more'))
   await sleep(200)
+  // A new file is empty before its first write. The empty file
+  // does not count.
+  writeFileSync(join(p.dir, 'src/more/two.ts'), '')
+  await sleep(200)
   writeFileSync(join(p.dir, 'src/more/two.ts'), 'export const two = 2\n')
   for (let i = 0; i < 100 && status().prepared < 4; i++) await sleep(20)
   assert.equal(status().prepared, 4)

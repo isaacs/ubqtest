@@ -302,17 +302,21 @@ test('the runner on deno gives the same output as on node', { skip: has('deno'),
   // depends on which runs ended first.
   const compare = (cmd: string[], ...args: string[]) =>
     run(cmd, ...args).then(lines => lines.filter(l => !l.startsWith('note:')))
+  const same = async (...files: string[]): Promise<void> =>
+    assert.deepEqual(await compare(deno, ...files), await compare(['node'], ...files), files.join(' '))
+  // The first test of mock.ts loads the parser, and has the time
+  // limit of 5 seconds. On a slow machine, it does not end in that
+  // time with the other runs at the same time. These runs do not
+  // wait for a time limit, so they are one at a time.
+  await same('mock.ts', 'pass.ts')
+  // One file runs in the process of the runner.
+  await same('mock.ts')
   await Promise.all(
     // On Windows, Node gives no stack for a loop that does not return.
-    ['fail.ts', 'mock.ts', 'output.ts', 'hang.ts', ...(process.platform === 'win32' ? [] : ['busy.ts'])].flatMap(
-      file => [
-        (async () =>
-          assert.deepEqual(await compare(deno, file, 'pass.ts'), await compare(['node'], file, 'pass.ts'), file))(),
-        // One file runs in the process of the runner.
-        file !== 'busy.ts' &&
-          (async () => assert.deepEqual(await compare(deno, file), await compare(['node'], file), `${file} alone`))(),
-      ],
-    ),
+    ['fail.ts', 'output.ts', 'hang.ts', ...(process.platform === 'win32' ? [] : ['busy.ts'])].flatMap(file => [
+      same(file, 'pass.ts'),
+      file !== 'busy.ts' && same(file),
+    ]),
   )
   // The hang rerun on Deno names the line that started a timer.
   assert((await run(deno, 'hang.ts')).includes('  Timeout opened at hang.ts:18:32'))

@@ -309,6 +309,9 @@ export const prepareCounters = (path: string): boolean => {
   try {
     const file = rel(path)
     const source = readFileSync(path, 'utf8')
+    // A program that writes a file makes it empty first. A watcher
+    // event can come before the content does.
+    if (!source) return false
     const compiler = transformer()
     const had = existsSync(cachePath(file, source, undefined, '', compiler?.stamp(path)))
     return !!cached(file, source, true, undefined, path, undefined, compiler) && !had

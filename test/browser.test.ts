@@ -124,13 +124,16 @@ test('wrong option', async () => {
   assert.equal(r.code, 1)
 })
 
-// Many runs of `ubq`, each with a browser: slow on a machine with much work.
-test('the runner starts the server of the configuration, and stops it', { ...skip, timeout: 120_000 }, () => {
+/**
+ * A project with a server (`app/server.js`) and a test of a page of
+ * that server. Each test has its own port: `offset` makes it.
+ */
+const served = (offset: number) => {
   const p = project()
   cleanup(() => remove(p.dir))
   // Below 32768: the system gives ports from 32768 up to a server
   // that asks for any port.
-  const port = 20000 + (process.pid % 12000)
+  const port = 20000 + ((process.pid + offset) % 12000)
   mkdirSync(join(p.dir, 'app'))
   writeFileSync(
     join(p.dir, 'app/server.js'),
@@ -153,7 +156,6 @@ test('served', { timeout: 30_000 }, async () => {
 })
 `,
   )
-  p.configure({ browser: { url: `http://localhost:${port}`, command: 'node app/server.js' } })
   /** Waits until nothing answers at the URL. True if that came in 5 seconds. */
   const stopped = (): boolean =>
     spawnSync('node', [
@@ -162,6 +164,14 @@ test('served', { timeout: 30_000 }, async () => {
 const check = () => fetch('http://localhost:${port}').then(() => (Date.now() > end ? process.exit(1) : setTimeout(check, 50)), () => process.exit(0))
 check()`,
     ]).status === 0
+  return { p, port, stopped }
+}
+
+// Many runs of `ubq`, each with a browser: slow on a machine with
+// much work. Two tests, so that each one has its own time limit.
+test('the runner starts the server of the configuration, and stops it', { ...skip, timeout: 120_000 }, () => {
+  const { p, port, stopped } = served(0)
+  p.configure({ browser: { url: `http://localhost:${port}`, command: 'node app/server.js' } })
   const one = p.ubq('served.test.ts')
   assert.equal(one.last, 'pass: 1 test', one.out + one.err)
   assert.equal(stopped(), true)
@@ -187,7 +197,10 @@ check()`,
   assert.deepEqual([two.last, two.err], ['pass: 6 tests, 1 skipped', ''], two.out)
   assert.equal(existsSync(join(p.dir, 'server.pid')), true)
   assert.equal(stopped(), true)
+})
 
+test('a list of server commands, and a server that answers before the run', { ...skip, timeout: 120_000 }, () => {
+  const { p, port, stopped } = served(2)
   // A list of commands, and a test with no page that reads the address.
   writeFileSync(
     join(p.dir, 'app/second.js'),
