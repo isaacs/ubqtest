@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assert, cleanup, mockImport, test } from 'ubqtest'
+import { assert, cleanup, env, mockImport, test } from 'ubqtest'
 
 const load = () => import('../src/config.ts')
 const { checkConfig, entryConfig, typecheckMode } = await mockImport(load, [[load, {}]])
@@ -34,6 +34,8 @@ test('each key takes its correct forms', () => {
     transform: ['typescript', 'swc'],
     decoratorVersion: ['2022-03', '2023-11'],
     env: [{ MODE: 'dev' }],
+    conditions: [['browser'], ['workerd', 'worker']],
+    restoreEnv: [['NODE_ENV']],
     typecheck: [true, false, 'warn'],
     skipTypecheck: [true],
     coverage: ['full'],
@@ -51,6 +53,7 @@ test('each key takes its correct forms', () => {
           include: ['t/**'],
           exclude: ['t/x/**'],
           env: { RUNTIME: 'bun' },
+          conditions: ['browser'],
           timeout: 10000,
           retries: 2,
         },
@@ -103,6 +106,8 @@ test('a value that is not correct is an error that names the key', () => {
     transform: ['babel'],
     decoratorVersion: ['2021-12', 2023],
     env: [null, [], { MODE: 1 }],
+    conditions: ['browser', [], [1]],
+    restoreEnv: ['NODE_ENV', []],
     typecheck: ['error', 1],
     skipTypecheck: ['no'],
     coverage: ['some'],
@@ -128,6 +133,8 @@ test('a value that is not correct is an error that names the key', () => {
       [{ name: 'a b' }],
       [{ name: 'a' }, { name: 'a' }],
       [{ name: 'a', include: [] }],
+      [{ name: 'a', conditions: 'browser' }],
+      '',
       [{ name: 'a', exclude: [1] }],
       [{ name: 'a', env: { A: 1 } }],
       [{ name: 'a', timeout: 0 }],
@@ -230,6 +237,72 @@ test('eachEntry runs a function with each entry set, and then the entry of befor
     eachEntry(() => runName()),
     [''],
   )
+})
+
+test('a variable of the environment replaces a key, conditions go to NODE_OPTIONS, and a module gives the runs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ubq-config-'))
+  cleanup(() => rmSync(dir, { recursive: true }))
+  const write = (ubq: unknown): void =>
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', ubq }))
+  const { config, setRun } = await mockImport(load, [[() => import('../src/project.ts'), { projectRoot: () => dir }]])
+  /** The configuration of the file, read again. */
+  const read = (name = '') => {
+    setRun(name)
+    cleanup(() => setRun(''))
+    return config()
+  }
+  write({
+    typecheck: 'warn',
+    coverage: 'full',
+    timeout: 100,
+    conditions: ['browser'],
+    env: { NODE_OPTIONS: '--no-warnings' },
+  })
+  env({
+    UBQ_RUN: undefined,
+    UBQ_TYPECHECK: 'false',
+    UBQ_COVERAGE: 'null',
+    UBQ_TIMEOUT: '',
+    UBQ_HANG_RERUN: 'false',
+    UBQ_JUNIT: 'results.xml',
+    UBQ_DECORATOR_VERSION: '2022-03',
+  })
+  assert.deepEqual(read(), {
+    typecheck: false,
+    timeout: 100,
+    hangRerun: false,
+    junit: 'results.xml',
+    decoratorVersion: '2022-03',
+    conditions: ['browser'],
+    env: { NODE_OPTIONS: '--no-warnings --conditions=browser' },
+  })
+  env({ UBQ_TIMEOUT: 'long' })
+  assert.throws(
+    () => read(),
+    /^UBQ_TIMEOUT must be a number of milliseconds, such as 5000, or null for no value, not "long"$/,
+  )
+  env({ UBQ_TIMEOUT: undefined, UBQ_TYPECHECK: undefined, UBQ_HANG_RERUN: undefined, UBQ_JUNIT: undefined })
+  env({ UBQ_DECORATOR_VERSION: undefined })
+  // The path of a module: its default export is the list.
+  writeFileSync(
+    join(dir, 'runs.ts'),
+    "const names: string[] = ['x', 'y']\nexport default names.map(name => ({ name, conditions: [name] }))\n",
+  )
+  write({ conditions: ['browser'], runs: './runs.ts' })
+  assert.deepEqual(read().runs, [
+    { name: 'x', conditions: ['x'] },
+    { name: 'y', conditions: ['y'] },
+  ])
+  // The conditions of an entry replace the top-level ones.
+  assert.deepEqual(read('y').env, { NODE_OPTIONS: '--conditions=y' })
+  writeFileSync(join(dir, 'bad.ts'), 'export default [{}]\n')
+  write({ runs: './bad.ts' })
+  assert.throws(
+    () => read(),
+    /^the default export of \.\/bad\.ts, which "ubq\.runs" in package\.json names, must be a list of objects, each with a unique "name"/,
+  )
+  write({ runs: './gone.ts' })
+  assert.throws(() => read(), /^"ubq\.runs" in package\.json names the module \.\/gone\.ts, which did not load: /)
 })
 
 test('coverageRoots: the root, and the package of each include pattern with ../', async () => {

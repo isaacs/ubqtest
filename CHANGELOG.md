@@ -59,6 +59,12 @@ New:
   ID of the test it has a backslash: `x.test.ts > a \> b`. It was
   an error before.
 
+- Configuration: `UBQ_<KEY>` in the environment replaces a key
+  for one run, such as `UBQ_TYPECHECK=false` in one job of CI.
+  The `conditions` key gives export conditions to each test
+  process, on each runtime. The value of `runs` can be the path
+  of a module whose default export is the list.
+
 - `ubq review` and `ubq check` read through `as` casts and `!`,
   count a call of an assertion helper as an assertion, give one
   note with a count for new `undefined` keys, show at most 200

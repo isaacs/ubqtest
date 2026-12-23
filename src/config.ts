@@ -38,6 +38,8 @@ export interface Config {
   decoratorVersion?: '2022-03' | '2023-11'
   /** Values of the environment for each test process, as `test.env` of vitest gives them. */
   env?: Record<string, string>
+  /** Export conditions for the imports of each test process, such as "browser". */
+  conditions?: string[]
   /** Environment variables that a test can leave changed: the old value comes back after each test, with no failure. */
   restoreEnv?: string[]
   /** False: a run does not check the types. "warn": a type error does not fail the run. */
@@ -56,7 +58,10 @@ export interface Config {
   posttest?: string
   /** A command that runs while the tests run. Its first line on stdout is `UBQ_SERVICE_OUTPUT` of each test process. */
   service?: string
-  /** Runs of the tests, each with its own files, environment, and time limit. The other keys are the default of each. */
+  /**
+   * Runs of the tests, each with its own files, environment, and time limit. The other keys are the default of each.
+   * In `package.json`, the value can be the path of a module whose default export is the list.
+   */
   runs?: Run[]
 }
 
@@ -77,6 +82,7 @@ export interface Run {
   include?: string[]
   exclude?: string[]
   env?: Record<string, string>
+  conditions?: string[]
   timeout?: number
   retries?: number
   browser?: BrowserConfig
@@ -148,6 +154,7 @@ const runs = (v: unknown): boolean =>
       include,
       exclude,
       env,
+      conditions,
       timeout,
       retries: again,
       browser: page,
@@ -159,12 +166,16 @@ const runs = (v: unknown): boolean =>
       (include === undefined || globs(include)) &&
       (exclude === undefined || globs(exclude)) &&
       (env === undefined || textValues(env)) &&
+      (conditions === undefined || globs(conditions)) &&
       (timeout === undefined || (typeof timeout === 'number' && timeout > 0)) &&
       (again === undefined || retries(again)) &&
       (page === undefined || browser(page, true)) &&
       !Object.keys(more).length
     )
   })
+
+const RUNS_FORM =
+  'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", "conditions", "timeout", "retries", and "browser" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]'
 
 const dom = (v: unknown): boolean => {
   if (typeof v !== 'object' || !v || Array.isArray(v)) return false
@@ -212,6 +223,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   transform: [v => v === 'typescript' || v === 'swc', '"typescript" or "swc"'],
   decoratorVersion: [v => v === '2022-03' || v === '2023-11', '"2022-03" or "2023-11"'],
   env: [textValues, 'an object of names and text values, such as { "MODE": "dev" }'],
+  conditions: [globs, 'a list of export conditions, such as ["browser"]'],
   restoreEnv: [globs, 'a list of names of environment variables, such as ["NODE_ENV"]'],
   typecheck: [v => typeof v === 'boolean' || v === 'warn', 'true, false, or "warn"'],
   skipTypecheck: [v => typeof v === 'boolean', 'true or false'],
@@ -228,10 +240,86 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
     'a command that writes one line to stdout when it is ready, such as "node test/server.ts"',
   ],
   runs: [
-    runs,
-    'a list of objects, each with a unique "name" (letters, digits, "_", "-", "."), and "include", "exclude", "env", "timeout", "retries", and "browser" in the form of the top-level keys, such as [{ "name": "bun", "env": { "RUNTIME": "bun" } }]',
+    v => (typeof v === 'string' && !!v) || runs(v),
+    `${RUNS_FORM}, or the path of a module whose default export is such a list, such as "./ubq-runs.ts"`,
   ],
 }
+
+/**
+ * The keys that a variable of the environment can replace for one
+ * run, such as in one job of CI: each key whose value is not a list
+ * or an object. `parallel` has `UBQ_PARALLEL`, which the slots read.
+ */
+const ENV_KEYS = [
+  'timeout',
+  'retries',
+  'hangRerun',
+  'bunInspectorCoverage',
+  'baseline',
+  'transform',
+  'decoratorVersion',
+  'typecheck',
+  'skipTypecheck',
+  'coverage',
+  'junit',
+  'pretest',
+  'posttest',
+  'service',
+] as const
+
+/** The variable of a key: `UBQ_HANG_RERUN` for `hangRerun`. */
+const envName = (key: string): string => `UBQ_${key.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase()}`
+
+/** The variables of the environment that replace a key of the configuration. */
+export const CONFIG_ENV = ENV_KEYS.map(envName)
+
+/**
+ * `all` with the keys that the environment gives: the value of
+ * `UBQ_<KEY>` as JSON, or as text if it is not JSON or not a
+ * correct value as JSON. `null` removes the key. An empty variable
+ * changes nothing.
+ */
+const withEnv = (all: Config, env: Record<string, string | undefined> = process.env): Config => {
+  const out: Record<string, unknown> = { ...all }
+  for (const key of ENV_KEYS) {
+    const text = env[envName(key)]
+    if (!text) continue
+    if (text === 'null') {
+      delete out[key]
+      continue
+    }
+    const [check, form] = KEYS[key]
+    let json: unknown = text
+    try {
+      json = JSON.parse(text)
+    } catch {
+      // Text with no quotes, such as a path.
+    }
+    const value = [json, text].find(check)
+    if (value === undefined)
+      throw new UsageError(`${envName(key)} must be ${form}, or null for no value, not ${JSON.stringify(text)}`)
+    out[key] = value
+  }
+  return out as Config
+}
+
+/**
+ * `all` with the `conditions` key in `NODE_OPTIONS` of its `env`
+ * key. A test process of Node reads them there, and `conditionsEnv`
+ * gives them to Bun and Deno.
+ */
+const withConditions = (all: Config): Config =>
+  all.conditions
+    ? {
+        ...all,
+        env: {
+          ...all.env,
+          NODE_OPTIONS: [all.env?.NODE_OPTIONS, ...all.conditions.map(name => `--conditions=${name}`)]
+            .filter(Boolean)
+            .join(' '),
+        },
+      }
+    : all
 
 /**
  * The name of the entry of the `runs` key that this process runs,
@@ -291,7 +379,7 @@ export const config = (): Config => {
     // No package.json, or one that is not JSON: no configuration.
     return (cached = {})
   }
-  return (cached = entryConfig(checkConfig(pkg.ubq ?? {}), runName()))
+  return (cached = withConditions(entryConfig(withEnv(checkConfig(pkg.ubq ?? {})), runName())))
 }
 
 /** The `typecheck` key, or its value from the old `skipTypecheck` key. */
@@ -369,7 +457,25 @@ export const checkConfig = (raw: unknown): Config => {
       )
     if (!known[0](value)) throw new UsageError(`"ubq.${key}" in package.json must be ${known[1]}`)
   }
-  const all = raw as Config
+  let all = raw as Config
+  // The path of a module that computes the list.
+  if (typeof all.runs === 'string') {
+    const path = all.runs as string
+    let list: unknown
+    try {
+      const { createRequire } = process.getBuiltinModule('node:module')
+      list = (createRequire(import.meta.url)(resolve(projectRoot(), path)) as { default?: unknown }).default
+    } catch (error) {
+      throw new UsageError(
+        `"ubq.runs" in package.json names the module ${path}, which did not load: ${(error as Error).message}`,
+      )
+    }
+    if (!runs(list))
+      throw new UsageError(
+        `the default export of ${path}, which "ubq.runs" in package.json names, must be ${RUNS_FORM}`,
+      )
+    all = { ...all, runs: list as Run[] }
+  }
   for (const entry of all.runs ?? [])
     if (entry.browser?.command && !entry.browser.url && !all.browser?.url)
       throw new UsageError(

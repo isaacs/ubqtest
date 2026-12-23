@@ -6,7 +6,7 @@ import { DatabaseSync } from './sqlite.ts'
 import { mergeRanges } from './coverage.ts'
 import { DID_NOT_EXIT, type Failure, type RunStart, type Sink, type TestId, type UbqEvent } from './events.ts'
 import { projectRoot, stateDir } from './project.ts'
-import { checkConfig, config, entryConfig, runName } from './config.ts'
+import { checkConfig, config, CONFIG_ENV, entryConfig, runName } from './config.ts'
 
 // `node:crypto` loads at the first hash: each test process loads this
 // file, and the load of the module takes time.
@@ -42,6 +42,7 @@ export const RUN_ENV = [
   'UBQ_COVERAGE_CHECK',
   'UBQ_BROWSER',
   'UBQ_PARALLEL',
+  ...CONFIG_ENV,
 ]
 
 /** The option that ubq adds to `NODE_OPTIONS` for a test process. */

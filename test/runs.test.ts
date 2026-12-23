@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assert, cleanup, test } from 'ubqtest'
+import { assert, cleanup, env, test } from 'ubqtest'
 import { cli, project } from './setup.ts'
 
 /** A project with two entries, and a test file that each one runs. */
@@ -42,6 +42,43 @@ test('each entry runs, with its own env and files', () => {
   assert.match(r.out, /^run one:\npass: 3 tests/)
   assert.match(r.out, /\nrun two:\npass: 2 tests/)
   assert.match(r.out, /\nruns: 2 passed\. Total: 5 tests\n$/)
+})
+
+test('a module gives the runs, and each entry has its export conditions', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'node_modules/pkg'))
+  writeFileSync(
+    join(p.dir, 'node_modules/pkg/package.json'),
+    JSON.stringify({ name: 'pkg', type: 'module', exports: { browser: './b.js', default: './d.js' } }),
+  )
+  writeFileSync(join(p.dir, 'node_modules/pkg/b.js'), "export default 'browser'\n")
+  writeFileSync(join(p.dir, 'node_modules/pkg/d.js'), "export default 'default'\n")
+  writeFileSync(
+    join(p.dir, 'ubq-runs.ts'),
+    "const names: string[] = ['default', 'browser']\nexport default names.map(name => ({ name, env: { WANT: name }, ...(name === 'browser' && { conditions: [name] }) }))\n",
+  )
+  writeFileSync(
+    join(p.dir, 'a.test.ts'),
+    "import { assert, test } from 'ubqtest'\nimport which from 'pkg'\ntest('the export of the condition', () => assert.equal(which, process.env.WANT))\n",
+  )
+  p.configure({ runs: './ubq-runs.ts' })
+  const r = p.ubq()
+  assert.equal(r.code, 0, r.out + r.err)
+  assert.match(r.out, /^run default:\npass: 1 test.*\nrun browser:\npass: 1 test.*\nruns: 2 passed\. Total: 2 tests\n$/)
+  // A change of the list runs each test again.
+  assert.match(p.ubq('--changed').err, /no changes, no new tests, no failed tests/)
+  writeFileSync(
+    join(p.dir, 'ubq-runs.ts'),
+    "export default [{ name: 'default', env: { WANT: 'default', MORE: '1' } }]\n",
+  )
+  assert.match(p.ubq('--changed').out, /^run default:\nchanged: package\.json\npass: 1 test/)
+  // A variable of the environment replaces a key for one run.
+  env({ UBQ_TIMEOUT: '0' })
+  assert.match(
+    p.ubq().err,
+    /^ubq: UBQ_TIMEOUT must be a number of milliseconds, such as 5000, or null for no value, not "0"\n/,
+  )
 })
 
 test('--run runs one entry; a name that is not an entry is an error', () => {

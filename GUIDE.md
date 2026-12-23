@@ -1111,7 +1111,8 @@ What the store is, and what to expect from it:
 
 A run record has the variables of the environment that can change a
 result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,
-`UBQ_COVERAGE_CHECK`, `UBQ_BROWSER`, and `UBQ_PARALLEL`, and the
+`UBQ_COVERAGE_CHECK`, `UBQ_BROWSER`, `UBQ_PARALLEL`, and each
+variable that replaces a key of the configuration, and the
 version of ubq. If they differ from the run before, `ubq failures`
 and `ubq show` print a line that names them: `environment: TZ=UTC. In run 7: TZ not set`.
 
@@ -1833,12 +1834,21 @@ Most projects need none. The keys of the `ubq` key of
 | `define` | Global values that the source reads, as the `define` of vite gives them: `"define": { "__DEBUG__": true }`. |
 | `env` | Values of the environment for each test process: `"env": { "MODE": "dev" }`. See below. |
 | `restoreEnv` | Names of environment variables that a test can leave changed, such as one that the code under test sets: `"restoreEnv": ["NODE_ENV"]`. The old value comes back after each test, with no failure. |
+| `conditions` | Export conditions for the imports of each test process: `"conditions": ["browser"]`. See below. |
 | `typecheck` | `"warn"`: a type error does not fail the run. `false`: no type check. See `ubq guide types`. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
 | `decoratorVersion` | With `"transform": "swc"`, the version of the decorators proposal: `"2023-11"` (the default, as `tsc`) or `"2022-03"`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
 | `runs` | Runs of the tests, each with its own files, `env`, `timeout`, and `browser`. See below. |
+
+A variable of the environment replaces a key for one run, such
+as in one job of CI: `UBQ_<KEY>`, for each key whose value is not
+a list or an object. `UBQ_TYPECHECK=false` turns off the type
+check, `UBQ_TIMEOUT=30000` sets the time limit, and
+`UBQ_HANG_RERUN=false` is the `hangRerun` key. The value is JSON,
+or text if it is not JSON. `null` removes the key:
+`UBQ_COVERAGE=null`. An empty value changes nothing.
 
 `env`: a value of the key is before a value of the shell.
 `NODE_OPTIONS` is different: ubq adds the value of the key to the
@@ -1870,6 +1880,18 @@ entry of each result, and `ubq diff` compares a run with the run
 before it of the same entry. For a list that depends on the runtime or
 its version, a test file skips itself: `test(name, { skip: cond &&
 'the reason' }, fn)`.
+
+The value of `runs` can be the path of a module, for a list that
+code computes: `"runs": "./ubq-runs.ts"`. The default export of the
+module is the list. The module loads in each process of a run,
+with `require`: it must not use `await` at the top level, and it
+must give the same list each time.
+
+```ts
+// ubq-runs.ts
+const skipped: string[] = [/* each with the reason, in a comment */]
+export default ['node', 'bun'].map(name => ({ name, env: { RUNTIME: name }, exclude: skipped }))
+```
 
 `"coverage": "full"`: the code is what `ubq uncovered` lists. The
 output shows fewer than 5 ranges, or else names the command. A run
@@ -1957,12 +1979,12 @@ runtime finds:
 - A package of the workspace, with its name.
 - A relative path.
 
-For a custom export condition, such as a `source` condition that
-points to the TypeScript of the packages of a workspace, put the
-option in `NODE_OPTIONS` of the `env` key:
-`"env": { "NODE_OPTIONS": "--conditions=source" }`. On Bun and
-Deno, ubq gives each condition of that value to the test process
-in the form of that runtime.
+For an export condition, such as `browser`, or a `source`
+condition that points to the TypeScript of the packages of a
+workspace, use the `conditions` key: `"conditions": ["source"]`.
+Each test process gets them in the form of its runtime, and so
+does each process that a test starts. An entry of `runs` can have
+its own list, which replaces the top-level one.
 
 A test file that imports the name of an alias does not load. The
 failure has a hint that names the config with the alias. To
