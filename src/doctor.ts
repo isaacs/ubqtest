@@ -9,7 +9,7 @@ import { type Config, config, isBuild } from './config.ts'
 import { gitIgnored } from './git.ts'
 import { names } from './load-hook.ts'
 import { projectRoot } from './project.ts'
-import { select, UsageError, workspaces } from './runner.ts'
+import { otherProjects, select, UsageError, workspaces } from './runner.ts'
 import type { Node } from './instrument.ts'
 import { transformer } from './transform.ts'
 import { listed, OWN_CONFIG, plainJson, type Tsconfig, tsOptions } from './tsconfig.ts'
@@ -186,6 +186,16 @@ export const doctor = (out: (text: string) => void): number => {
     // ubq: not measured: select() throws only usage errors
     if (!(error instanceof UsageError)) throw error
     fix(error.message)
+  }
+
+  // The root of a monorepo has its own note above.
+  const nested = projects.length ? new Map<string, number>() : otherProjects()
+  if (nested.size) {
+    const dirs = [...nested.keys()]
+    const count = [...nested.values()].reduce((a, b) => a + b, 0)
+    out(
+      counted`note ${count} file|files with the name of a test file is|are in ${dirs.length} folder|folders with a package.json of its|their own (${dirs.slice(0, 3).join(', ')}${dirs.length > 3 ? ', ...' : ''}). Such a folder is a different project, and ubq in this folder does not run its tests. To run them: ubq in that folder, or ubq with the files as arguments.`,
+    )
   }
 
   const sources = tests.map(file => readFileSync(join(root, file), 'utf8'))

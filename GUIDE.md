@@ -1742,7 +1742,8 @@ check off for one run, such as in a CI job on a system where many
 tests skip.
 
 A folder with its own `package.json` is a different project: run
-`ubq` in that folder. At the root of a monorepo with no tests of
+`ubq` in that folder, or give its test files as arguments. `ubq
+doctor` has a note with the count of such files. At the root of a monorepo with no tests of
 its own, `ubq` runs each workspace: the folders of `workspaces` in
 `package.json`, or of `packages` in `pnpm-workspace.yaml`. The
 workspaces run at the same time, and their test files share the

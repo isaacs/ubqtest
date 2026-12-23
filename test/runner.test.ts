@@ -133,6 +133,19 @@ test('no test files: "include" names files of a different project', () => {
     r.stderr,
     'ubq: no test files. The files of "include" are in a different project (a folder with its own package.json): fixtures/esbuild, fixtures/vite. Run ubq in that folder, or name its test files.\n',
   )
+  // With no "include" key, the files have the name of a test file,
+  // and doctor has a note, also if the project has test files.
+  writeFileSync(join(dir, 'package.json'), '{}')
+  assert.equal(
+    spawnSync('node', [cli], { cwd: dir, encoding: 'utf8' }).stderr,
+    'ubq: no test files. The files with the name of a test file are in a different project (a folder with its own package.json): fixtures/esbuild, fixtures/vite. Run ubq in that folder, or name its test files.\n',
+  )
+  writeFileSync(join(dir, 'own.test.ts'), "import { assert, test } from 'ubqtest'\ntest('a', () => assert(true))\n")
+  assert.contains(
+    spawnSync('node', [cli, 'doctor'], { cwd: dir, encoding: 'utf8' }).stdout,
+    'note 3 files with the name of a test file are in 2 folders with a package.json of their own (fixtures/esbuild, fixtures/vite). Such a folder is a different project, and ubq in this folder does not run its tests. To run them: ubq in that folder, or ubq with the files as arguments.\n',
+  )
+  rmSync(join(dir, 'own.test.ts'))
   // A folder argument with no test files: "include" does not apply.
   mkdirSync(join(dir, 'empty'))
   assert.match(

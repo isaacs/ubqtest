@@ -122,21 +122,25 @@ const testFiles = (): string[] => {
 
 /**
  * The folders with their own `package.json` that have files of the
- * `include` key. ubq does not take test files from them.
+ * `include` key, or files with the name of a test file if the key
+ * is absent. ubq does not take test files from them. Each folder
+ * has the count of its files.
  */
-const otherProjects = (): string[] => {
+export const otherProjects = (): Map<string, number> => {
   const root = projectRoot()
-  const { include } = config()
-  if (!include) return []
-  const dirs = new Set<string>()
+  const { include = [TEST_FILES] } = config()
+  const dirs = new Map<string, number>()
   for (const file of globSync(include, { cwd: root, exclude: path => /(^|[\\/])(node_modules$|\.)/.test(path) })) {
     // The folder nearest to the root is the one that ubq skips.
     let outer: string | undefined
     for (let dir = dirname(file); dir !== '.'; dir = dirname(dir))
       if (existsSync(join(root, dir, 'package.json'))) outer = dir
-    if (outer) dirs.add(outer.split('\\').join('/'))
+    if (outer) {
+      const dir = outer.split('\\').join('/')
+      dirs.set(dir, (dirs.get(dir) ?? 0) + 1)
+    }
   }
-  return [...dirs].sort()
+  return new Map([...dirs].sort())
 }
 
 /** The test files of the project, as a Set. */
@@ -1195,10 +1199,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     }
   }
   if (!files.length) {
-    const others = rest.length ? [] : otherProjects()
+    const others = rest.length ? [] : [...otherProjects().keys()]
     process.stderr.write(
       others.length
-        ? `ubq: no test files. The files of "include" are in a different project (a folder with its own package.json): ${others.join(', ')}. Run ubq in that folder, or name its test files.\n`
+        ? `ubq: no test files. ${config().include ? 'The files of "include"' : 'The files with the name of a test file'} are in a different project (a folder with its own package.json): ${others.join(', ')}. Run ubq in that folder, or name its test files.\n`
         : 'ubq: no test files. A test file has a name that ends in .test.ts (or .test.js, .test.mts, ...), or is an argument: ubq <file>\n',
     )
     return 2
