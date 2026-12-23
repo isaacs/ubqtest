@@ -544,6 +544,10 @@ export const withAlias = (source: string, all = config().alias): string =>
       })
     : source
 
+/** What to do about the variable that turned off the coverage check before ubq 2. */
+export const OLD_COVERAGE_CHECK =
+  'ubq does not read UBQ_COVERAGE_CHECK. In place of UBQ_COVERAGE_CHECK=0, set UBQ_COVERAGE=null: it removes the "coverage" key for one run. Remove each other UBQ_COVERAGE_CHECK.'
+
 /** The function of the `compile` key: the code of a file from its source, or undefined for no change. */
 export type Compile = (source: string, file: string) => string | undefined
 

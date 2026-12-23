@@ -1125,7 +1125,7 @@ What the store is, and what to expect from it:
 
 A run record has the variables of the environment that can change a
 result: `NODE_OPTIONS`, `NODE_ENV`, `TZ`, `LANG`, `LC_ALL`,
-`UBQ_COVERAGE_CHECK`, `UBQ_BROWSER`, `UBQ_PARALLEL`, and each
+`UBQ_BROWSER`, `UBQ_PARALLEL`, and each
 variable that replaces a key of the configuration, and the
 version of ubq. If they differ from the run before, `ubq failures`
 and `ubq show` print a line that names them: `environment: TZ=UTC. In run 7: TZ not set`.
@@ -1911,9 +1911,9 @@ export default ['node', 'bun'].map(name => ({ name, env: { RUNTIME: name }, excl
 
 `"coverage": "full"`: the code is what `ubq uncovered` lists. The
 output shows fewer than 5 ranges, or else names the command. A run
-of some tests does not check. `UBQ_COVERAGE_CHECK=0` turns the
-check off for one run, such as in a CI job on a system where many
-tests skip.
+of some tests does not check. `UBQ_COVERAGE=null` in the
+environment turns the check off for one run, such as in a CI job
+on a system where many tests skip.
 
 A folder with its own `package.json` is a different project: run
 `ubq` in that folder, or give its test files as arguments. `ubq

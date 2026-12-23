@@ -1,11 +1,11 @@
 // `ubq doctor`: checks the setup of the project, and states the fix
 // for each problem.
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 // Not a named import: Bun does not have the function that removes types.
 import * as nodeModule from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { aliasOf, config, isBuild } from './config.ts'
+import { aliasOf, config, isBuild, OLD_COVERAGE_CHECK } from './config.ts'
 import { gitIgnored } from './git.ts'
 import { names } from './load-hook.ts'
 import { projectRoot } from './project.ts'
@@ -287,6 +287,23 @@ export const doctor = (out: (text: string) => void): number => {
     fix(
       counted`${both.length} test file|files imports|import ubqtest and a different test tool: ${both.slice(0, 5).join(', ')}${both.length > 5 ? `, and ${both.length - 5} more` : ''}. A call of the old tool in a test of ubq, such as vi.resetAllMocks() or expect(x).toBe(y), has no effect, or fails with a message of that tool. Do each TODO(ubq) of the file, change each call that remains, and remove the import.`,
     )
+
+  // The variable of ubq 1 for the coverage check, in a script or in
+  // a workflow of the project.
+  let workflows: string[] = []
+  try {
+    workflows = readdirSync(join(root, '.github/workflows')).map(name => `.github/workflows/${name}`)
+  } catch {
+    // The project has no workflows.
+  }
+  const oldCheck = ['package.json', ...workflows].filter(file => {
+    try {
+      return readFileSync(join(root, file), 'utf8').includes('UBQ_COVERAGE_CHECK')
+    } catch {
+      return false
+    }
+  })
+  if (oldCheck.length) fix(`${some(oldCheck)}: ${OLD_COVERAGE_CHECK}`)
 
   let workersPool = false
   try {

@@ -339,17 +339,23 @@ test('"coverage": "full" fails a run of all tests with code that no test ran', (
       'fail: 0 failed, 2 passed, 5 uncovered ranges',
     ],
   ])
-  // An environment variable turns the check off for one run.
-  env({ UBQ_COVERAGE_CHECK: '0' })
+  // An environment variable removes the key for one run.
+  env({ UBQ_COVERAGE: 'null' })
   assert.deepEqual(lines(), [0, ['pass: 2 tests']])
-  env({ UBQ_COVERAGE_CHECK: '1' })
+  // The variable of ubq 1 does nothing, and the run has a note.
+  env({ UBQ_COVERAGE: undefined, UBQ_COVERAGE_CHECK: '0' })
   assert.equal(lines()[0], 1)
-  // An empty value is the same as no value.
-  env({ UBQ_COVERAGE_CHECK: '' })
-  assert.equal(lines()[0], 1)
-  env({ UBQ_COVERAGE_CHECK: 'off' })
-  assert.equal(p.ubq().err, 'ubq: UBQ_COVERAGE_CHECK must be 0 or 1, not "off"\n')
+  assert.match(
+    p.ubq().err,
+    /^note: ubq does not read UBQ_COVERAGE_CHECK\. In place of UBQ_COVERAGE_CHECK=0, set UBQ_COVERAGE=null: /m,
+  )
+  // ubq doctor names a script or a workflow that has it.
   env({ UBQ_COVERAGE_CHECK: undefined })
+  assert(!p.ubq('doctor').out.includes('UBQ_COVERAGE_CHECK'))
+  mkdirSync(join(p.dir, '.github/workflows'), { recursive: true })
+  writeFileSync(join(p.dir, '.github/workflows/ci.yml'), 'env:\n  UBQ_COVERAGE_CHECK: 0\n')
+  assert.match(p.ubq('doctor').out, /^FIX {2}\.github\/workflows\/ci\.yml: ubq does not read UBQ_COVERAGE_CHECK\./m)
+  rmSync(join(p.dir, '.github'), { recursive: true })
   // A range with a "not measured" comment is not a failure.
   writeFileSync(
     join(p.dir, 'lib/add.ts'),

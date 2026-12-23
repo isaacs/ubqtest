@@ -39,7 +39,6 @@ export const RUN_ENV = [
   'TZ',
   'LANG',
   'LC_ALL',
-  'UBQ_COVERAGE_CHECK',
   'UBQ_BROWSER',
   'UBQ_PARALLEL',
   ...CONFIG_ENV,

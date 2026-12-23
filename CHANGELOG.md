@@ -3,7 +3,7 @@
 ## 2.0
 
 Breaking: a project that passes on 1.11 can fail on 2.0 in these
-four cases.
+five cases.
 
 - `calls[n].args` of a typed spy has the types of the parameters.
   It was `unknown[]`. An `assert.deepEqual` or `assert.equal` on
@@ -29,6 +29,12 @@ four cases.
   name is a type error. Move the declaration to a `.d.ts` file. A
   type error in a source file that no test file imports is not
   reported: `tsc --noEmit` reports it.
+
+- ubq does not read `UBQ_COVERAGE_CHECK`. In place of
+  `UBQ_COVERAGE_CHECK=0`, set `UBQ_COVERAGE=null`: each key of
+  the configuration with a plain value has such a variable. A run
+  with the old variable prints a note, and `ubq doctor` has a FIX
+  for a script or a workflow that has it.
 
 New:
 

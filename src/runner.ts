@@ -19,7 +19,17 @@ import { dirname, join, matchesGlob, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { conditionsEnv, config, domOf, nodeOptions, runName, takeRun, typecheckMode, UsageError } from './config.ts'
+import {
+  conditionsEnv,
+  config,
+  domOf,
+  nodeOptions,
+  OLD_COVERAGE_CHECK,
+  runName,
+  takeRun,
+  typecheckMode,
+  UsageError,
+} from './config.ts'
 import { domProblem, setDom } from './dom.ts'
 import { placeFromCache, prepareAll, transformer } from './counter-collector.ts'
 import { coveredFiles, lastRun, runCounts, type RunRow, uncoveredRanges } from './query.ts'
@@ -1051,8 +1061,7 @@ const runWorkspaces = async (folders: string[], args: string[]): Promise<number>
  * last one.
  */
 const runEntries = async (names: string[], args: string[]): Promise<number> => {
-  const check = process.env.UBQ_COVERAGE_CHECK
-  const fullCheck = config().coverage === 'full' && check !== '0' && !args.length
+  const fullCheck = config().coverage === 'full' && !args.length
   const codes: (number | null)[] = []
   /** The last run of the store before the first entry. Undefined with no store. */
   let before: number | undefined
@@ -1132,6 +1141,10 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
     if (option) throw new UsageError(`--watch takes files, folders, --exclude, and --run, and not: ${option}`)
     return (await import('./watch.ts')).watch(rest)
   }
+  // Not in the process of an entry of `runs`: the run of all
+  // entries has the note.
+  if (process.env.UBQ_COVERAGE_CHECK !== undefined && !process.env.UBQ_RUN)
+    process.stderr.write(`note: ${OLD_COVERAGE_CHECK}\n`)
   args = takeRun(args)
   // A wrong configuration is an error of the command, before any
   // test process starts.
@@ -1213,24 +1226,12 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   const rest = selection.filter(a => !a.startsWith('--'))
   for (const flag of flags)
     if (flag !== '--failed' && flag !== '--changed') throw new UsageError(`unknown option: ${flag}`)
-  // UBQ_COVERAGE_CHECK=0 turns off "coverage": "full" for one run,
-  // such as on a system where many tests skip. 1 or empty keeps the
-  // config.
-  const check = process.env.UBQ_COVERAGE_CHECK
-  if (check && check !== '0' && check !== '1')
-    throw new UsageError(`UBQ_COVERAGE_CHECK must be 0 or 1, not ${JSON.stringify(check)}`)
   const atOnce = fileLimit()
   // A run of a selection does not run all code. The one-file path
   // has the same check (UBQ_FULL). With the `runs` key, the check is
   // after the last entry.
   const fullCheck =
-    config().coverage === 'full' &&
-    check !== '0' &&
-    !rest.length &&
-    !flags.length &&
-    !excluded.length &&
-    !shard &&
-    !config().runs
+    config().coverage === 'full' && !rest.length && !flags.length && !excluded.length && !shard && !config().runs
   // The root of a monorepo with no tests of its own: each workspace
   // is a project, and gets its own run of the command.
   if (!rest.length) {
