@@ -718,6 +718,7 @@ gets a TODO too.
 | ``expect(fn).toThrow(`no ${name}`)`` | ``assert.throws(fn, { message: (v: unknown) => String(v).includes(`no ${name}`) })`` |
 | `await expect(p).rejects.toThrow(x)` | `await assert.rejects(p, x)` |
 | `await expect(p).rejects.toBeInstanceOf(C)`, `rejects.toMatchObject(o)` | `await assert.rejects(p, C)`, `await assert.rejects(p, o)` |
+| `await expect(p).rejects.toBe(x)`, `rejects.toEqual(x)` | `assert.equal(await assert.rejects(p), x)`, `assert.deepEqual(await assert.rejects(p), x)` |
 | `await expect(p).resolves.toEqual(b)` | `assert.deepEqual(await p, b)` |
 | `toHaveBeenCalled()`, `toHaveBeenCalledTimes(n)`, `toHaveBeenCalledOnce()` | `assert(s.calls.length > 0)`, `assert.wasCalledTimes(s, n)`, `assert.wasCalledTimes(s, 1)` |
 | `not.toHaveBeenCalled()` | `assert.wasCalledTimes(s, 0)` |
@@ -806,11 +807,17 @@ Things to check by hand:
   object for an object (`{}` fits each object), or a RegExp,
   which tests `String(value)`, and assert on the value that the
   assertion returns.
+- **`rejects` with a value** (`rejects.toBe(x)`,
+  `rejects.toEqual(x)`, `rejects.toStrictEqual(x)`).
+  `assert.rejects(p)` with no second argument passes for each
+  rejection, and gives the value that the promise rejects with.
+  The command writes `assert.equal(await assert.rejects(p), x)`,
+  or `assert.deepEqual`. With a matcher of `expect` in `x`, it
+  writes `assert.match` or `assert.matchOnly` with the pattern.
 - **`rejects` with a matcher that is not in the table**
-  (`rejects.toBe(error)`, `rejects.toEqual(...)`). The command
-  writes a TODO. `assert.rejects` gives the value that the promise
-  rejects with: `const error = await assert.rejects(p, Error)`,
-  then `assert.equal(error, expected)`.
+  (`rejects.not.toBe(x)`, `rejects.toContain(...)`). The command
+  writes a TODO. Get the value, `const error = await
+  assert.rejects(p)`, then assert on it.
 - **`vi.spyOn(module, 'name')`, where `module` is `import * as
   module`.** The exports of a module cannot change, so `spyOn`
   cannot replace one. The command makes the mock: the namespace

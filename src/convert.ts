@@ -477,7 +477,7 @@ const TODO = {
   only: 'ubq has no .only. Run one test with: ubq <file>:<line>.',
   resolves: 'A test needs an assertion. Await the promise and assert on its value.',
   rejects:
-    'assert.rejects gives the value that the promise rejects with: const error = await assert.rejects(promise, Error). Then assert on it: assert.equal(error, expected). The second argument is an error class, a RegExp for the message, or a partial object.',
+    'assert.rejects gives the value that the promise rejects with: const error = await assert.rejects(promise). Then assert on it: assert.equal(error, expected). With a second argument, the value must also match it: an error class, a RegExp for the message, or a partial object.',
   require:
     "An ES module has no require. Use an import statement, await import('name'), or createRequire(import.meta.url) of node:module.",
   enum: 'Node runs TypeScript with the types removed, and it cannot run an enum. Make it an object: const Name = { A: 0, B: 1 } as const.',
@@ -4671,6 +4671,18 @@ export const convertSource = (
         awaited(node, path)
         return rewrite(node, 'assert.rejects($0, $1)', all)
       }
+      // A reason that is a value: `assert.rejects(p)` gives it.
+      const equal =
+        not || args.length !== 1
+          ? undefined
+          : method === 'toBe'
+            ? 'equal'
+            : method !== 'toEqual' && method !== 'toStrictEqual'
+              ? undefined
+              : args.some(hasMatcher)
+                ? patternArgs(node, args)
+                : 'deepEqual'
+      if (equal) return rewrite(node, awaitValue(`assert.${equal}($0, $1)`).replace('$0', 'assert.rejects($0)'), all)
       todo(path, TODO.rejects)
       return undefined
     }

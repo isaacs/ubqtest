@@ -762,6 +762,44 @@ describe('group', () => {
   assert.equal(p.ubq('old.ts').last, 'pass: 3 tests')
 })
 
+test('vitest: rejects with a value compares the value that assert.rejects(p) gives', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', async () => {
+  await expect(p).rejects.toBe(error)
+  await expect(load()).rejects.toEqual({ code: 1 })
+  expect(p).rejects.toStrictEqual('text')
+  await expect(p).rejects.toEqual(expect.objectContaining({ code: 1 }))
+  await expect(p).rejects.toEqual({ code: expect.any(Number) })
+  await expect(p).rejects.toMatchObject({ code: 1 })
+  await expect(p).rejects.toThrow()
+  return expect(p).rejects.toBe(1)
+})
+it('b', () => expect(p).rejects.toBe(error))
+it('c', async () => {
+  await expect(p).rejects.not.toBe(error)
+  await expect(p).rejects.toEqual(expect.anything(), 2)
+  await expect(p).rejects.toEqual(new Set([expect.any(Number)]))
+})
+`)
+  assert.deepEqual(r?.code.slice(2, 13), [
+    "test('a', async () => {",
+    '  assert.equal(await assert.rejects(p), error)',
+    '  assert.deepEqual(await assert.rejects(load()), { code: 1 })',
+    "  assert.deepEqual(await assert.rejects(p), 'text')",
+    // With a matcher of expect, the value is a pattern.
+    '  assert.match(await assert.rejects(p), { code: 1 })',
+    '  assert.matchOnly(await assert.rejects(p), { code: any.number })',
+    // These forms have an expected error.
+    '  await assert.rejects(p, { code: 1 })',
+    '  await assert.rejects(p, Error)',
+    '  return assert.equal(await assert.rejects(p), 1)',
+    '})',
+    "test('b', async () => assert.equal(await assert.rejects(p), error))",
+  ])
+  // `not`, two arguments, and a matcher with no pattern stay.
+  assert.equal(r?.code.filter(line => line.startsWith('  await expect(p).rejects.')).length, 3)
+})
+
 test('vitest: rejects, checks of many calls of one spy, optional chains, and stringContaining', () => {
   const r = convert(`import { expect, it, vi } from 'vitest'
 it('a', async () => {
@@ -794,7 +832,7 @@ expect(fn).toHaveBeenCalledWith('a')
   assert(r)
   const rejects = todoComment(
     '  ',
-    'assert.rejects gives the value that the promise rejects with: const error = await assert.rejects(promise, Error). Then assert on it: assert.equal(error, expected). The second argument is an error class, a RegExp for the message, or a partial object.',
+    'assert.rejects gives the value that the promise rejects with: const error = await assert.rejects(promise). Then assert on it: assert.equal(error, expected). With a second argument, the value must also match it: an error class, a RegExp for the message, or a partial object.',
   )
     .trimEnd()
     .split('\n')
@@ -813,8 +851,7 @@ expect(fn).toHaveBeenCalledWith('a')
     '  assert.wasCalledWith(a ?? b, [1])',
     // One check: the last call.
     "  assert.wasCalledWith(other, ['a'])",
-    ...rejects,
-    '  await expect(p).rejects.toBe(error)',
+    '  assert.equal(await assert.rejects(p), error)',
     '  await assert.rejects(p, TypeError)',
     '  await assert.rejects(p, { message: /x/ })',
     ...rejects,
