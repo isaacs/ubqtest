@@ -1122,3 +1122,32 @@ test('a file of @effect/vitest does not change', () => {
     undefined,
   )
 })
+
+test('a type import of library types of @playwright/test comes from playwright-core', () => {
+  assert.deepEqual(
+    convert(
+      [
+        "import type { Locator, Page } from '@playwright/test'",
+        'export const title = (page: Page, at: Locator): Promise<string> => page.title()',
+      ],
+      'helper.ts',
+    ),
+    [
+      "import type { Locator, Page } from 'playwright-core'",
+      'export const title = (page: Page, at: Locator): Promise<string> => page.title()',
+    ],
+  )
+  // `TestInfo` is a type of the test tool: the import stays, with a TODO.
+  const kept = convert(
+    [
+      "import type { Page, TestInfo } from '@playwright/test'",
+      'export const name = (page: Page, info: TestInfo) => info.title',
+    ],
+    'helper.ts',
+  )
+  assert.deepEqual(code(kept), [
+    "import type { Page, TestInfo } from '@playwright/test'",
+    'export const name = (page: Page, info: TestInfo) => info.title',
+  ])
+  assert.notEqual(kept?.length, 2)
+})

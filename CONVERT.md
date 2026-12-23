@@ -1528,6 +1528,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `await expect.poll(fn).toBe(value)` | `await assert.eventually(fn, value)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
 | `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'` |
+| `import type { Page } from '@playwright/test'` | `import type { Page } from 'playwright-core'`, if each name is a type of the library. A type of the test tool, such as `TestInfo`, keeps the import, with a TODO |
 
 Things to check by hand:
 

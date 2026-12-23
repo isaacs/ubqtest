@@ -38,7 +38,8 @@
   getter spy that returns a value, `vi.mock` above an import, and
   more. It keeps the import of a local function with the name of
   a test function, gives a TODO for an assertion in `waitFor`, and
-  for two tests with one name. See CONVERT.md.
+  for two tests with one name. A type import of `@playwright/test`
+  comes from `playwright-core`. See CONVERT.md.
 
 ## 1.11
 

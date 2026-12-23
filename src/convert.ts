@@ -131,6 +131,15 @@ const FRAMEWORKS: Record<string, string> = {
 }
 /** The packages of the Playwright library, which a test can use with any test tool. */
 const PLAYWRIGHT_LIBRARY = new Set(['playwright', 'playwright-core'])
+/**
+ * Types that `@playwright/test` gives from the library. A type of
+ * the test tool, such as `TestInfo`, is not in the library.
+ */
+const LIBRARY_TYPES = new Set(
+  'Page Locator FrameLocator Frame BrowserContext Browser BrowserType Request Response Route WebSocket APIRequestContext APIResponse ElementHandle JSHandle ConsoleMessage Dialog Download Worker Cookie ViewportSize Keyboard Mouse BrowserContextOptions LaunchOptions'.split(
+    ' ',
+  ),
+)
 
 /**
  * `expect(locator).name(expected)` of Playwright, which waits for
@@ -947,6 +956,10 @@ export const convertSource = (
       // is in the file.
       if (
         node.importKind === 'type' &&
+        !(
+          module === '@playwright/test' &&
+          (node.specifiers as Node[]).every(one => LIBRARY_TYPES.has(String((one.imported as { name?: string }).name)))
+        ) &&
         (node.specifiers as Node[]).some(
           one => source.split(new RegExp(`\\b${(one.local as { name: string }).name}\\b`)).length > 2,
         )
@@ -6037,7 +6050,7 @@ export const convertSource = (
     }
   removed.forEach((node, i) => {
     const join = before(node)
-    const lines = [i === 0 && line ? line + more : '', left.get(node) ?? ''].filter(Boolean)
+    const lines = [i === 0 ? (line + more).replace(/^\n/, '') : '', left.get(node) ?? ''].filter(Boolean)
     if (lines.length) replace(node.start, node.end, lines.join('\n') + (semi ? '' : join))
     else replace(node.start, source[node.end] === '\n' ? node.end + 1 : node.end, '')
   })
