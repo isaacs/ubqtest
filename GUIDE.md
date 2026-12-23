@@ -305,7 +305,9 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
 
 - `await clock.next()` moves the clock to the next timer, runs each
   timer that is due at that time, and returns their count: 0 if no
-  timer waits. A `setTimeout(fn, 0)` is due after 1 ms, as in
+  timer waits. A timer that starts in the call, such as a
+  `setImmediate` in a timer callback, runs in a later call. A
+  `setTimeout(fn, 0)` is due after 1 ms, as in
   Node. With `fakeClock({ runZeroSync: true })` it is due at
   the current time, as in vitest, jest, and sinon.
 - `expected` of `throws` and `rejects` is a `RegExp` for the

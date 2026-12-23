@@ -190,6 +190,14 @@ const formsOf = (
 }
 
 /**
+ * The file of each type error of the files (absolute paths), as a
+ * path from the project root. Undefined if the project has no type
+ * checker.
+ */
+export const typeErrors = async (files: string[]): Promise<(string | undefined)[] | undefined> =>
+  (await typeCheck(false, files.map(rel))?.errors)?.map(e => e.at?.file)
+
+/**
  * Adds a cast at each form of the files (absolute paths of
  * TypeScript files) that has a type error. Returns the count of
  * casts, of their TODO comments, and of the type errors that are

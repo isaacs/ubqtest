@@ -75,6 +75,28 @@ test('runPending moves the clock to the last timer that waits', async () => {
   assert.throws(() => clock.runPendingSync(), /the fake clock was restored/)
 })
 
+test('a timer that starts in a call of next runs in a later call', async () => {
+  const clock = fakeClock({ now: 0, runZeroSync: true })
+  const log: string[] = []
+  const start = (name: string) => () => {
+    log.push(name)
+    setImmediate(() => log.push(`${name} immediate`))
+    setTimeout(() => log.push(`${name} zero`), 0)
+  }
+  setTimeout(start('a'), 10)
+  setTimeout(start('b'), 20)
+  assert.deepEqual([clock.nextSync(), log.splice(0), clock.now], [1, ['a'], 10])
+  assert.deepEqual([clock.nextSync(), log.splice(0), clock.now], [1, ['a immediate'], 10])
+  assert.deepEqual([clock.nextSync(), log.splice(0), clock.now], [1, ['a zero'], 11])
+  assert.deepEqual([await clock.next(), log.splice(0), clock.now], [1, ['b'], 20])
+  assert.deepEqual([await clock.next(), log.splice(0), clock.now], [1, ['b immediate'], 20])
+  // tick runs each timer that is due, also one that starts in the call.
+  setTimeout(start('c'), 10)
+  clock.tickSync(10)
+  assert.deepEqual(log, ['b zero', 'c', 'c immediate'])
+  clock.restore()
+})
+
 test('next runs each timer that is due at the time of the next one, and returns their count', async () => {
   const clock = fakeClock({ now: 0 })
   const log: string[] = []

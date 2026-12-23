@@ -1160,7 +1160,13 @@ describe('forms', () => {
   const key = () => (JSON.parse(readFileSync(join(p.dir, 'package.json'), 'utf8')) as { ubq?: unknown }).ubq
   // The count is of the files of the command: 5, then 6.
   many(5)
-  p.ubq('convert', 'clean.test.ts')
+  const five = p.ubq('convert', 'clean.test.ts')
+  // The errors were there before the conversion, and one more:
+  // the fixture project does not have the vitest package.
+  assert.match(
+    five.out,
+    /^note: the type check finds 5 errors in the converted files and in what they import\. Before the conversion, it found 6\.$/m,
+  )
   assert.equal(key(), undefined)
   many(6)
   // The dry run writes nothing.
@@ -2133,15 +2139,7 @@ test('a helper that gives a restore function: the hook, the variable, and the as
     'export type Calls = unknown[]',
     'export function mockLog() {',
     "  const spy = spyOn(console, 'log')",
-    '  // TODO(ubq): A spyOn spy goes back when its test ends. Remove this call,',
-    '  // if the code after it does not need the real method: a second spyOn on',
-    '  // a key replaces the first. To put the method back before the test ends:',
-    '  // s.restore(), with the spy that spyOn gave, const s = spyOn(object,',
-    '  // key). A spy of spy() has no restore. The callers of the helper get',
-    '  // this function as "restore". In the test files, remove each call and',
-    '  // each assignment of it, and each hook that only calls it. Then remove',
-    '  // this function.',
-    '  return { restore: () => { spy.mockRestore() }, spy }',
+    '  return { restore: () => { spy.restore() }, spy }',
     '}',
     'export const mockWarn = () => ({ n: 1 })',
     'export const mockError = () => ({ n: 2 })',

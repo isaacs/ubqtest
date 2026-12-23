@@ -31,8 +31,10 @@ export interface FakeClock {
   /**
    * Moves the clock to the time of the next timer, and runs each
    * timer that is due at that time. Promise callbacks run after each
-   * timer. Returns the count of timers that ran: 0 if no timer
-   * waits, and then the clock does not move.
+   * timer. A timer that starts in the call, such as a `setImmediate`
+   * in a timer callback, runs in a later call. Returns the count of
+   * timers that ran: 0 if no timer waits, and then the clock does
+   * not move.
    */
   next(): Promise<number>
   /** As `next`, with no wait: no promise callback runs before the call returns. */
@@ -303,10 +305,14 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   /** Lets promise callbacks run. This uses the real event loop. */
   const settle = (): Promise<void> => new Promise(resolve => realSetImmediate(resolve))
 
-  /** The timer that is due first at or before `limit`. */
-  const next = (limit: number): Timer | undefined => {
+  /**
+   * The timer that is due first at or before `limit`. With `last`,
+   * only a timer that is not newer than the timer with that id.
+   */
+  const next = (limit: number, last = Infinity): Timer | undefined => {
     let first: Timer | undefined
-    for (const timer of timers.values()) if (timer.at <= limit && (!first || timer.at < first.at)) first = timer
+    for (const timer of timers.values())
+      if (timer.id <= last && timer.at <= limit && (!first || timer.at < first.at)) first = timer
     return first
   }
   const run = (timer: Timer): void => {
@@ -322,9 +328,9 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
   }
 
   /** Moves the clock to `target`. Returns the count of timers that ran. */
-  const moveTo = async (target: number): Promise<number> => {
+  const moveTo = async (target: number, last?: number): Promise<number> => {
     let count = 0
-    for (let timer = next(target); timer; timer = next(target)) {
+    for (let timer = next(target, last); timer; timer = next(target, last)) {
       run(timer)
       count++
       await settle()
@@ -333,9 +339,9 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
     return count
   }
   /** As `moveTo`, with no wait. */
-  const moveToSync = (target: number): number => {
+  const moveToSync = (target: number, last?: number): number => {
     let count = 0
-    for (let timer = next(target); timer; timer = next(target)) {
+    for (let timer = next(target, last); timer; timer = next(target, last)) {
       run(timer)
       count++
     }
@@ -382,12 +388,12 @@ export const fakeClock = (options: FakeClockOptions = {}): FakeClock => {
       after(0)
       await settle()
       const timer = next(Infinity)
-      return timer ? moveTo(Math.max(now, timer.at)) : 0
+      return timer ? moveTo(Math.max(now, timer.at), ids) : 0
     },
     nextSync() {
       after(0)
       const timer = next(Infinity)
-      return timer ? moveToSync(Math.max(now, timer.at)) : 0
+      return timer ? moveToSync(Math.max(now, timer.at), ids) : 0
     },
     set(time) {
       if (restored) throw new Error('the fake clock was restored. Make a new one with fakeClock().')

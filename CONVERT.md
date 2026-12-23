@@ -329,7 +329,10 @@ the scripts of `package.json` give to vitest (`vitest run
   run prints the type errors on stderr, and does not fail for
   them. It does not change a `typecheck` key that is there. Make
   the tests pass, then correct the types and remove the key. Tell
-  the user if the key stays.
+  the user if the key stays. If errors are left, the command
+  prints their count, and the count that the type checker found
+  in the same files before the conversion. Errors that were there
+  before are not from the conversion.
 - The old tool gave the type `any` in places where ubq gives a
   type. The arguments of a call of a spy with no type are
   `unknown[]`, a spy has the type of its function, and `stub` takes a value of the full
@@ -1376,9 +1379,9 @@ Things to check by hand:
   `vi.setSystemTime`, `advanceTimersToNextTimer` with a count of
   steps (call `clock.next()` one time for each step), and
   `advanceTimersToNextTimer` of Bun, which runs one timer. `clock.next()` runs each timer that is due at the time of
-  the next one, as vitest and jest do, and returns their count.
-  One difference: a `setImmediate` that one of these timers starts
-  runs in the same step. In vitest, it runs in the next step.
+  the next one, as vitest and jest do, and returns their count. A
+  `setImmediate` that one of these timers starts runs in the next
+  step, as in vitest.
 
   `vi.useRealTimers()` becomes `clock.restore()` at each place
   where the name `clock` is a clock. With no clock there, the

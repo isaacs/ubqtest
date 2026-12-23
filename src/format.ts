@@ -234,6 +234,20 @@ export const diffDeep = (
     if (Array.isArray(a) && Array.isArray(e)) {
       if (a.length !== e.length) add(`${path}.length`, String(a.length), String(e.length))
       const n = Math.min(a.length, e.length)
+      // One list is the other with more elements at one place that
+      // is not the end: only those elements are a difference.
+      if (!partial && a.length !== e.length) {
+        let start = 0
+        while (start < n && equalDeep(a[start], e[start])) start++
+        let end = 0
+        while (end < n - start && equalDeep(a.at(-1 - end), e.at(-1 - end))) end++
+        if (end && start + end === n) {
+          const note = `the other elements are equal. This one is only in the ${a.length > n ? 'actual' : 'expected'} list.`
+          for (let i = start; i < a.length - end; i++) add(`${path}[${i}]`, show(a[i]), MISSING, note)
+          for (let i = start; i < e.length - end; i++) add(`${path}[${i}]`, MISSING, show(e[i]), note)
+          return
+        }
+      }
       for (let i = 0; i < n; i++) walk(a[i], e[i], `${path}[${i}]`)
       for (let i = n; i < a.length; i++) add(`${path}[${i}]`, show(a[i]), MISSING)
       for (let i = n; i < e.length; i++) add(`${path}[${i}]`, MISSING, show(e[i]))

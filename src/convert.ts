@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
-import { addCasts, CAST_TODO } from './convert-casts.ts'
+import { addCasts, CAST_TODO, typeErrors } from './convert-casts.ts'
 import {
   importedFiles,
   patternImports,
@@ -4250,6 +4250,12 @@ export const convertSource = (
       // function to its callers, and they can call it in a test.
       const fn = path.findLastIndex(n => FUNCTION.has(n.type))
       const key = fn > 0 && path[fn - 1]!.type === 'Property' ? text(path[fn - 1]!.key as Node) : undefined
+      // The function works as it is with `restore()` of a `spyOn` spy.
+      if (key && methodSpy(nameOf(object), path)) {
+        replace((callee.property as Node).start, (callee.property as Node).end, 'restore')
+        changes++
+        return []
+      }
       if (key) {
         todo(
           path,
@@ -6920,6 +6926,9 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       state = now
     }
   }
+  // The type errors before the command writes a file.
+  const typedBefore = dry ? [] : files.filter(path => /\.[cm]?tsx?$/.test(path))
+  const errorsBefore = typedBefore.length ? await typeErrors(typedBefore) : undefined
   for (const path of files.sort()) {
     const file = rel(path)
     let result: Converted | undefined
@@ -7207,6 +7216,15 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     out(
       counted`note: the type check found errors at ${casts} place|places where the old tool gave the type any. Each has a type cast now. The count of TODO comments above does not have the ${comments} comment|comments of these casts: // ${CAST_TODO}`,
     )
+  if (errorsBefore && left) {
+    // Not the errors in a file that the command did not convert:
+    // the check after the conversion does not read that file.
+    const kept = new Set(typedBefore.filter(path => !converted.includes(path)).map(rel))
+    const before = errorsBefore.filter(file => !kept.has(file!)).length
+    out(
+      counted`note: the type check finds ${left} error|errors in the converted files and in what they import. Before the conversion, it found ${before}.`,
+    )
+  }
   // Many old type errors: the project can run its tests now, and
   // correct the types later.
   if (left > TYPE_ERRORS && config().typecheck === undefined && config().skipTypecheck === undefined) {

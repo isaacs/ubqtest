@@ -1188,8 +1188,10 @@ The same as `restore()`, for `using clock = fakeClock()`.
 
 Moves the clock to the time of the next timer, and runs each
 timer that is due at that time. Promise callbacks run after each
-timer. Returns the count of timers that ran: 0 if no timer
-waits, and then the clock does not move.
+timer. A timer that starts in the call, such as a `setImmediate`
+in a timer callback, runs in a later call. Returns the count of
+timers that ran: 0 if no timer waits, and then the clock does
+not move.
 
 ```ts
 next(): Promise<number>;

@@ -3,7 +3,7 @@
 ## 2.0
 
 Breaking: a project that passes on 1.11 can fail on 2.0 in these
-five cases.
+six cases.
 
 - `calls[n].args` of a typed spy has the types of the parameters.
   It was `unknown[]`. An `assert.deepEqual` or `assert.equal` on
@@ -35,6 +35,13 @@ five cases.
   the configuration with a plain value has such a variable. A run
   with the old variable prints a note, and `ubq doctor` has a FIX
   for a script or a workflow that has it.
+
+- `clock.next()` and `clock.nextSync()` of a fake clock do not run
+  a timer that starts in the call. Before, a `setImmediate` in a
+  timer callback, and with `runZeroSync` a `setTimeout(fn, 0)`
+  there, ran in the same call. That is how vitest does it, so a
+  converted `advanceTimersToNextTimer` needs no change. Call
+  `next()` one more time, or use `tick(0)`.
 
 New:
 
@@ -158,6 +165,15 @@ New:
   asks for a new run. A call in a test or in a helper is for that
   test. A call at the top level is for each test of the file. See
   "After a change" in GUIDE.md.
+
+- A failure of `assert.deepEqual` for two lists, where one is the
+  other with more elements at the start or in the middle, shows
+  only those elements. Before, one more element at the start gave a
+  difference for each index.
+
+- `ubq convert` prints the count of type errors that are left,
+  and the count before the conversion. It writes `s.restore()`
+  for a helper that gives `{ restore: () => spy.mockRestore() }`.
 
 Fixed:
 

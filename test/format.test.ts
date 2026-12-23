@@ -116,6 +116,42 @@ test('diffDeep gives the path to each difference', () => {
   assert.deepEqual(diffs({ name: 'abc' }, { name: /^a/ }, true), [])
 })
 
+test('a list that is the other list with more elements at one place shows only those elements', () => {
+  const only = (list: string): string => `the other elements are equal. This one is only in the ${list} list.`
+  // At the start: each index has a different element.
+  assert.deepEqual(diffDeep(['x', 'a', 'b', 'c'], ['a', 'b', 'c']).diffs, [
+    { path: '.length', actual: '4', expected: '3' },
+    { path: '[0]', actual: "'x'", expected: '(missing)', note: only('actual') },
+  ])
+  // In the middle. Elements at the end have no note.
+  assert.deepEqual(diffDeep({ list: [{ a: 1 }, { c: 3 }] }, { list: [{ a: 1 }, { b: 2 }, { c: 3 }] }).diffs, [
+    { path: '.list.length', actual: '2', expected: '3' },
+    { path: '.list[1]', actual: '(missing)', expected: '{ b: 2 }', note: only('expected') },
+  ])
+  assert.deepEqual(
+    diffDeep([1], [1, 2, 3]).diffs.map(d => [d.path, d.note]),
+    [
+      ['.length', undefined],
+      ['[1]', undefined],
+      ['[2]', undefined],
+    ],
+  )
+  // A second difference: each index, as for lists of one length.
+  assert.deepEqual(
+    diffDeep([1, 9, 3], [1, 2, 3, 4]).diffs.map(d => [d.path, d.note]),
+    [
+      ['.length', undefined],
+      ['[1]', undefined],
+      ['[3]', undefined],
+    ],
+  )
+  // A pattern has no such rule: an element can be a function.
+  assert.deepEqual(
+    diffDeep(['x', 'a'], ['a'], true).diffs.map(d => d.path),
+    ['.length', '[0]', '[1]'],
+  )
+})
+
 test('an object with no prototype equals a plain object', () => {
   const bare = (content: object): object => Object.assign(Object.create(null), content)
   assert(equalDeep(bare({ a: '1' }), { a: '1' }))
