@@ -5552,7 +5552,13 @@ export const convertSource = (
           !factories.some(f => f.statement === n) &&
           !same.includes(n),
       )
-      if (between.some(n => late.some(name => new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`).test(text(n))))) return
+      // A name in a type is no value: `vi.fn<(options: Options) => void>()`.
+      const value = (n: Node, name: string): boolean =>
+        nameOf(n) === name ||
+        (/^TS(As|Satisfies|NonNull)Expression$/.test(n.type)
+          ? value(n.expression as Node, name)
+          : !n.type.startsWith('TS') && children(n).some(child => value(child, name)))
+      if (between.some(n => late.some(name => value(n, name)))) return
     }
     // A statement that reads a mock object when it runs, before the
     // line that makes the object.

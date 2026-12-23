@@ -1044,3 +1044,28 @@ test('not.toHaveLength, and the TODO texts for the context of a test', () => {
     ],
   )
 })
+
+test('a type of the module under test above a vi.mock call does not stop the change', () => {
+  const source = (use: string): string[] => [
+    "import { expect, it, vi } from 'vitest'",
+    "import { run, type Options } from '../src/a'",
+    `const release = ${use}`,
+    "vi.mock('../src/b', () => ({ b: () => release }))",
+    "it('x', () => {",
+    '  expect(run()).toBe(2)',
+    '})',
+  ]
+  assert.deepEqual(convert(source('vi.fn<(options: Options) => string>(() => text as Options)')), [
+    "import { assert, mockImport, spy, test } from 'ubqtest'",
+    "import type { Options } from '../src/a'",
+    'const release = spy<(options: Options) => string>(() => text as Options)',
+    'const bMock = { b: () => release }',
+    '',
+    "const { run } = await mockImport(() => import('../src/a'), [[() => import('../src/b'), bMock]])",
+    "test('x', () => {",
+    '  assert.equal(run(), 2)',
+    '})',
+  ])
+  // A value of the module under test: the line of mockImport is below.
+  assert.contains(convert(source('run() as Options')), "vi.mock('../src/b', () => ({ b: () => release }))")
+})
