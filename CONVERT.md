@@ -919,7 +919,9 @@ Things to check by hand:
   `assert.matchOnly(a, { id: any.string, run: any.deepEqual(run) })`.
   The command does not do this for `toMatchObject`, where an
   object at a key is partial: if a value in its pattern is a
-  function, write `any.deepEqual(fn)` by hand. With
+  function, or a name that the file gives to a function or to a
+  spy, the call gets a TODO. Write `any.deepEqual(fn)` at that key
+  by hand. With
   `objectContaining` and no object around it, the command writes
   `assert.match` or `isMatch`, which permit other keys. For
   `objectContaining` in an exact comparison, and in the arguments
@@ -1241,9 +1243,12 @@ Things to check by hand:
   again, as in vitest. The old spy keeps the value of the
   argument. So for an argument with a call, `new`, `await`, or an
   assignment in it, the command writes a form that runs that code
-  one time: `mockReturnValue(make())` becomes `(value => () =>
-  value)(make())`. A new error and `Promise.resolve(v)` stay in
-  the function. A `Once` call as a statement adds a
+  one time: `s.mockReturnValue(make())` becomes `const value =
+  make()` above the statement, and `s.impl = () => value`. Where
+  a `const` above the statement would run the code at a different
+  time (in a function, or after an other call of the statement),
+  it becomes `(value => () => value)(make())`. A new error and
+  `Promise.resolve(v)` stay in the function. A `Once` call as a statement adds a
   function to `next` of the spy: `s.mockReturnValueOnce(v)`
   becomes `s.next.push(() => v)`. Each call of the spy takes the
   first function of `next`, if there is one, and not `impl`. For
@@ -1356,9 +1361,12 @@ Things to check by hand:
   `clock.restore()` drops each timer that waits, as
   `vi.useRealTimers()` does.
   A `vi.useRealTimers()` call at a place where no clock runs
-  (such as the first statement of a test) keeps a TODO: delete
-  the call, if no hook and no setup file makes a clock for that
-  test.
+  keeps a TODO: delete the call, if no hook and no setup file
+  makes a clock for that test. The command deletes such a call
+  that is the first statement of a test, if each
+  `vi.useFakeTimers()` of the file becomes the clock of a test or
+  of a hook, and no config of the old tool and no other file of
+  the project makes a fake clock.
 
   | vitest | ubq |
   | --- | --- |
@@ -1769,11 +1777,13 @@ closes the page when the test ends.
 ## Helper files
 
 A helper file has no test in it, and `ubq convert` does not change
-its code. One exception: a helper that a converted file imports,
-also through an other helper, runs in the test process as the
-tests do. If it is an ES module (it has an `import`), Node gives
-it no `__dirname` and no `__filename`: the command writes
-`import.meta.dirname` and `import.meta.filename`.
+its code. A file that a converted file imports, also through an
+other file, runs in the test process as the tests do. If it is an
+ES module (it has an `import`), Node gives it no `__dirname` and
+no `__filename`. The command prints a note that names each such
+file. In a helper of the tests, write `import.meta.dirname` and
+`import.meta.filename`. Do not change source of the project that
+also builds as CommonJS: set the `transform` key.
 
 A named import from a CommonJS package can fail in Node, where a
 compiler of the old tool made it work: `import Plugin, { make }

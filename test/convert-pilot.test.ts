@@ -265,21 +265,51 @@ test('mockReturnValue of code that makes a value: the code runs one time', () =>
       "  s.mockRejectedValue(new TypeError('x'))",
       '  s.mockResolvedValue(Promise.resolve(1))',
       '  s.mockReturnValue(() => make())',
+      // The argument stays in the statement, where a const above it
+      // would run the argument at a different time.
+      "  vi.spyOn(make(), 'get').mockReturnValue(make())",
+      '  const value4 = 1',
+      '  s.mockReturnValue(make())',
       '})',
+      'const later = () => vi.fn().mockReturnValue(make())',
     ]),
     [
       "import { spy, spyOn, test } from 'ubqtest'",
       "test('a', () => {",
-      "  spyOn(o, 'get', (value => () => value)({ ...o.get(), x: 1 }))",
-      "  spyOn(o, 'load', (value => async () => value)(new Response('a')))",
-      "  spyOn(o, 'fail', (error => async () => { throw error })(make()))",
-      '  const s = spy((value => (..._args: any[]) => value)(spy()))',
-      '  s.impl = (value => () => value)(n++)',
-      '  s.next.push((value => () => value)(make()))',
+      '  const value = { ...o.get(), x: 1 }',
+      "  spyOn(o, 'get', () => value)",
+      "  const value2 = new Response('a')",
+      "  spyOn(o, 'load', async () => value2)",
+      '  const error = make()',
+      "  spyOn(o, 'fail', async () => { throw error })",
+      '  const value3 = spy()',
+      '  const s = spy((..._args: any[]) => value3)',
+      '  const value5 = n++',
+      '  s.impl = () => value5',
+      '  const value6 = make()',
+      '  s.next.push(() => value6)',
       "  s.impl = async () => { throw new TypeError('x') }",
       '  s.impl = async () => Promise.resolve(1)',
       '  s.impl = () => () => make()',
+      "  spyOn(make(), 'get', (value => () => value)(make()))",
+      '  const value4 = 1',
+      '  const value7 = make()',
+      '  s.impl = () => value7',
       '})',
+      'const later = () => spy((value => (..._args: any[]) => value)(make()))',
+    ],
+  )
+})
+
+test('mockReturnValue of code that makes a value, in a file with semicolons', () => {
+  assert.deepEqual(
+    convert(["import { it, vi } from 'vitest';", "it('a', () => {", '  s.mockReturnValue(make());', '});']),
+    [
+      "import { test } from 'ubqtest';",
+      "test('a', () => {",
+      '  const value = make();',
+      '  s.impl = () => value;',
+      '});',
     ],
   )
 })

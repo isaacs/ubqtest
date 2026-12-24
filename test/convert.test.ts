@@ -6428,7 +6428,7 @@ it('a', () => {
   ])
 })
 
-test('a helper that a converted test imports gets import.meta.dirname in place of __dirname', () => {
+test('a note names each file with __dirname that a converted test imports', () => {
   const p = project()
   cleanup(() => rmSync(p.dir, { recursive: true }))
   mkdirSync(join(p.dir, 'old'))
@@ -6442,32 +6442,28 @@ test('a helper that a converted test imports gets import.meta.dirname in place o
   )
   writeFileSync(join(p.dir, 'old/deep.ts'), "import { join } from 'node:path'\nexport const deep = join(__dirname)\n")
   // A file that no test imports, a file with no import, a file
-  // with its own name, and a file that does not parse: no change.
+  // with its own name, and a file that does not parse: not in the
+  // note.
   const same = {
+    'old/helper.ts': readFileSync(join(p.dir, 'old/helper.ts'), 'utf8'),
+    'old/deep.ts': readFileSync(join(p.dir, 'old/deep.ts'), 'utf8'),
     'old/alone.ts': "import { join } from 'node:path'\nexport const dir = join(__dirname)\n",
     'old/plain.ts': 'export const dir = __dirname\n',
     'old/own.ts': "import { join } from 'node:path'\nconst __dirname = 'x'\nexport const dir = join(__dirname)\n",
     'old/broken.ts': "import { join } from 'node:path'\nexport const dir = join(__dirname\n",
     'old/none.ts': "import { join } from 'node:path'\nexport const dir = join('x')\n",
+    'old/keys.ts': "import { join } from 'node:path'\nexport const k = join({ __dirname: 1 }.__dirname)\n",
   }
+  writeFileSync(join(p.dir, 'old/short.ts'), "import { join } from 'node:path'\nexport const s = { __dirname, join }\n")
   for (const [file, text] of Object.entries(same)) writeFileSync(join(p.dir, file), text)
   writeFileSync(
     join(p.dir, 'old/b.test.ts'),
-    "import { expect, it } from 'vitest'\nimport './plain.js'\nimport './own.js'\nimport './broken.js'\nimport './none.js'\nit('a', () => {\n  expect(1).toBe(1)\n})\n",
+    "import { expect, it } from 'vitest'\nimport './plain.js'\nimport './own.js'\nimport './broken.js'\nimport './none.js'\nimport './keys.js'\nimport './short.js'\nit('a', () => {\n  expect(1).toBe(1)\n})\n",
   )
-  const dry = p.ubq('convert', '--dry', 'old')
-  assert.contains(dry.out.split('\n'), 'to convert old/helper.ts (a helper): import.meta.dirname in place of __dirname')
-  assert.contains(readFileSync(join(p.dir, 'old/helper.ts'), 'utf8'), '__dirname, ')
-  const r = p.ubq('convert', 'old')
-  assert.contains(r.out.split('\n'), 'converted old/deep.ts (a helper): import.meta.dirname in place of __dirname')
-  assert.deepEqual(readFileSync(join(p.dir, 'old/helper.ts'), 'utf8').split('\n').slice(2, 4), [
-    "export const dir = join(import.meta.dirname, 'x')",
-    'export const names = { __dirname: import.meta.dirname, file: import.meta.filename, key: { __dirname: 1 }.__dirname }',
-  ])
-  assert.equal(
-    readFileSync(join(p.dir, 'old/deep.ts'), 'utf8').split('\n')[1],
-    'export const deep = join(import.meta.dirname)',
-  )
+  const note =
+    'note: 3 files that a converted test imports read __dirname or __filename, and Node gives an ES module no such names: old/deep.ts, old/helper.ts, old/short.ts. The command did not change them. In a helper of the tests, write import.meta.dirname and import.meta.filename. In source of the project that also builds as CommonJS, keep the names, and set the "transform" key: ubq guide requirements.'
+  assert.contains(p.ubq('convert', '--dry', 'old').out.split('\n'), note)
+  assert.contains(p.ubq('convert', 'old').out.split('\n'), note)
   for (const [file, text] of Object.entries(same)) assert.equal(readFileSync(join(p.dir, file), 'utf8'), text, file)
 })
 
@@ -6938,4 +6934,103 @@ test('a note names the snapshot files of the old tool that stay', () => {
   assert.match(p.ubq('convert', ...more).out, /^note: 6 snapshot files .*h\.test\.ts\.snap, and 1 more\. Run/m)
   // A second conversion has no file of the old tool.
   assert(!/snapshot file/.test(p.ubq('convert', 'c.test.ts').out))
+})
+
+test('toMatchObject with a function value gets a TODO', () => {
+  const r = convert(`import { expect, it, vi } from 'vitest'
+const run = vi.fn()
+function stop() {}
+const go = async () => 1
+it('a', () => {
+  expect(a).toMatchObject({ id: 1, run })
+  expect(a).toMatchObject({ deep: [{ stop }] })
+  expect(a).toMatchObject({ go, on: () => 1 })
+  expect(a).toMatchObject({ id, other: a.run })
+})
+`)
+  assert.equal(r?.todos.length, 3)
+  assert(r?.todos.every(t => t.text.startsWith('A function in the pattern of assert.match is a check')))
+  // The call with no function value has no TODO above it.
+  const code = r?.code ?? []
+  assert.notContains(code[code.indexOf('  assert.match(a, { id, other: a.run })') - 1]!, 'any.deepEqual(fn)')
+  assert.contains(code[code.indexOf('  assert.match(a, { id: 1, run })') - 1]!, 'any.deepEqual(fn)')
+})
+
+test('vi.useRealTimers() at the start of a test goes, if nothing else makes a clock', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  spawnSync('git', ['init', '-q'], { cwd: p.dir })
+  mkdirSync(join(p.dir, 'old'))
+  const source = `import { expect, it, vi } from 'vitest'
+it('a', () => {
+  vi.useFakeTimers()
+  vi.advanceTimersByTime(1)
+  expect(1).toBe(1)
+})
+it('b', () => {
+  vi.useRealTimers()
+  expect(1).toBe(1)
+})
+it('c', () => {
+  expect(1).toBe(1)
+  vi.useRealTimers()
+  expect(1).toBe(1)
+})
+`
+  // A file that git lists and that is not there.
+  writeFileSync(join(p.dir, 'old/gone.ts'), '')
+  spawnSync('git', ['add', 'old/gone.ts'], { cwd: p.dir })
+  rmSync(join(p.dir, 'old/gone.ts'))
+  const other =
+    "import { expect, it, vi } from 'vitest'\nit.skip('d', () => {\n  vi.useRealTimers()\n  expect(1).toBe(1)\n})\n"
+  const converted = (): string => {
+    writeFileSync(join(p.dir, 'old/a.test.ts'), source)
+    writeFileSync(join(p.dir, 'old/c.test.ts'), other)
+    p.ubq('convert', 'old')
+    return readFileSync(join(p.dir, 'old/a.test.ts'), 'utf8')
+  }
+  const first = converted()
+  // The call of test b is not there. The call of test c is not the
+  // first statement: it keeps its TODO.
+  assert.contains(first, "test('b', () => {\n  assert.equal(1, 1)\n})")
+  assert.equal(first.split('vi.useRealTimers()').length, 2)
+  assert.notContains(readFileSync(join(p.dir, 'old/c.test.ts'), 'utf8'), 'useRealTimers')
+  // A helper that makes a clock, a config with fake timers, and a
+  // clock that is not the clock of a test: the call stays.
+  writeFileSync(join(p.dir, 'old/helper.ts'), 'export const start = () => vi.useFakeTimers()\n')
+  assert.equal(converted().split('vi.useRealTimers()').length, 3)
+  rmSync(join(p.dir, 'old/helper.ts'))
+  writeFileSync(join(p.dir, 'jest.config.js'), 'module.exports = { fakeTimers: { enableGlobally: true } }\n')
+  assert.equal(converted().split('vi.useRealTimers()').length, 3)
+  rmSync(join(p.dir, 'jest.config.js'))
+  assert.equal(converted().split('vi.useRealTimers()').length, 2)
+  writeFileSync(
+    join(p.dir, 'old/b.test.ts'),
+    source.replace('vi.useFakeTimers()\n', "vi.useFakeTimers({ toFake: ['Date'] })\n"),
+  )
+  p.ubq('convert', 'old/b.test.ts')
+  assert.equal(readFileSync(join(p.dir, 'old/b.test.ts'), 'utf8').split('vi.useRealTimers()').length, 3)
+})
+
+test('a check that keeps its expect keeps its matchers', () => {
+  const r = convert(`import { expect, it } from 'vitest'
+it('a', async () => {
+  expect(h).not.toMatchObject({ trace: expect.any(String), list: expect.arrayContaining([1]) })
+  await expect(p).rejects.toHaveLength(expect.any(Number))
+  expect(h).toMatchObject({ trace: expect.any(String) })
+})
+`)
+  assert.deepEqual(
+    r?.code.filter(line => !line.trim().startsWith('//')),
+    [
+      "import { any, assert, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      "test('a', async () => {",
+      '  expect(h).not.toMatchObject({ trace: expect.any(String), list: expect.arrayContaining([1]) })',
+      '  await expect(p).rejects.toHaveLength(expect.any(Number))',
+      '  assert.match(h, { trace: any.string })',
+      '})',
+    ],
+  )
+  assert.equal(r?.todos.length, 2)
 })

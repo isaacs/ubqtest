@@ -98,6 +98,11 @@ export interface Helpers {
   given?: Map<string, number> | undefined
   /** Imported names whose function has no parameter for the test object now, and the index that it had. */
   gone?: Map<string, number> | undefined
+  /**
+   * False if no config of the old tool and no file of the project
+   * that is not a test file makes a fake clock: see clockElsewhere.
+   */
+  otherClock?: (() => boolean) | undefined
 }
 
 type Parse = (source: string, file: string) => Node
@@ -399,6 +404,8 @@ const TODO = {
     'ubq has no spy on a getter or a setter. For a getter that gives one value: stub(object, key, value). It puts the old property back when the test ends. For other work: Object.defineProperty(object, key, { get: spy(() => value), configurable: true }), and put the old property back with cleanup(fn).',
   getter:
     'mockImport reads a getter of the mock object one time, when it loads the module. Use a plain key, and change its value in the test: stub(mock, key, value).',
+  functionValue:
+    'A function in the pattern of assert.match is a check: assert.match calls it with the value. toMatchObject compared the value with the function. Write any.deepEqual(fn) at that key.',
   fixture:
     "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(), the request is page.request, and baseURL is an export of 'ubqtest/browser'. For a fixture of the project, call a function in the test.",
   pageHook:
@@ -690,38 +697,92 @@ const GLOBALS = [
  * cannot read the file.
  */
 /**
- * The source of a helper file that is an ES module, with
- * `import.meta.dirname` in place of `__dirname`, and the same for
- * `__filename`: Node gives an ES module no such names. Undefined if
- * nothing changes.
+ * True if a file that is an ES module reads `__dirname` or
+ * `__filename`: Node gives an ES module no such names.
  */
-export const moduleNames = (source: string, file: string, parse: Parse, children: Children): string | undefined => {
+export const moduleNames = (source: string, file: string, parse: Parse, children: Children): boolean => {
   const program = parse(source, file)
-  if (commonjs(file) || !(program.body as Node[]).some(n => n.type === 'ImportDeclaration')) return undefined
-  const edits: [number, number, string][] = []
-  const walk = (node: Node, parent?: Node): void => {
+  if (commonjs(file) || !(program.body as Node[]).some(n => n.type === 'ImportDeclaration')) return false
+  const reads = (node: Node, parent?: Node): boolean => {
     const name = node.type === 'Identifier' ? (node.name as string) : ''
-    const meta = name === '__dirname' ? 'import.meta.dirname' : name === '__filename' ? 'import.meta.filename' : ''
-    if (meta && !new RegExp(`\\b(const|let|var|function)\\s+${name}\\b`).test(source)) {
-      // { __dirname } has the name as its key and as its value.
-      if (parent?.type === 'Property' && parent.shorthand) {
-        if (parent.key === node) edits.push([node.start, node.end, `${name}: ${meta}`])
-      } else if (
-        !(
-          (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
-          (parent?.type === 'Property' && parent.key === node && !parent.computed)
-        )
-      )
-        edits.push([node.start, node.end, meta])
-    }
-    for (const child of children(node)) walk(child, node)
+    return (
+      ((name === '__dirname' || name === '__filename') &&
+        !new RegExp(`\\b(const|let|var|function)\\s+${name}\\b`).test(source) &&
+        // { __dirname } has the name as its key and as its value.
+        (parent?.type === 'Property' && parent.shorthand
+          ? parent.key === node
+          : !(
+              (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+              (parent?.type === 'Property' && parent.key === node && !parent.computed)
+            ))) ||
+      children(node).some(child => reads(child, node))
+    )
   }
-  walk(program)
-  if (!edits.length) return undefined
-  let code = source
-  for (const [start, end, text] of edits.sort((a, b) => b[0] - a[0]))
-    code = code.slice(0, start) + text + code.slice(end)
-  return code
+  return reads(program)
+}
+
+/**
+ * `(value => () => value)(make())` is what the command writes for
+ * `mockReturnValue(make())`: the argument runs one time. This gives
+ * `code` with a `const` above the statement in place of each such
+ * call: `const value = make()`, then `() => value`. The call stays
+ * where the `const` would run the argument at a different time: in
+ * a function or a condition of the statement, or after a call of
+ * the statement.
+ */
+const valueConsts = (code: string, file: string, parse: Parse, children: Children): string => {
+  for (;;) {
+    if (!/\b(value|error) => /.test(code)) return code
+    let edit: { statement: Node; call: Node; inner: Node; name: string } | undefined
+    const walk = (node: Node, path: Node[]): void => {
+      if (edit) return
+      const callee = node.type === 'CallExpression' ? (node.callee as Node) : undefined
+      const arrow = callee
+      const param = arrow?.type === 'ArrowFunctionExpression' ? (arrow.params as Node[]) : []
+      const name = param.length === 1 && param[0]!.type === 'Identifier' ? String(param[0]!.name) : ''
+      const at = path.findLastIndex(n => n.type === 'Program' || n.type === 'BlockStatement')
+      const statement = path[at + 1] ?? node
+      if (
+        (name === 'value' || name === 'error') &&
+        (arrow!.body as Node).type === 'ArrowFunctionExpression' &&
+        (node.arguments as Node[]).length === 1 &&
+        /^(ExpressionStatement|VariableDeclaration)$/.test(statement.type) &&
+        !/\S/.test(code.slice(code.lastIndexOf('\n', statement.start) + 1, statement.start)) &&
+        !path
+          .slice(at + 1)
+          .some(n => /Function|ConditionalExpression|LogicalExpression|AssignmentPattern/.test(n.type)) &&
+        !runsBefore(statement, node.start)
+      ) {
+        edit = { statement, call: node, inner: arrow!.body as Node, name }
+        return
+      }
+      for (const child of children(node)) walk(child, [...path, node])
+    }
+    /** True if a call of `node` ends before `end`. */
+    const runsBefore = (node: Node, end: number): boolean =>
+      node.start < end &&
+      ((node.end <= end && /^(Call|New|Await|TaggedTemplate|Update|Assignment)Expression$/.test(node.type)) ||
+        children(node).some(child => runsBefore(child, end)))
+    walk(parse(code, file), [])
+    if (!edit) return code
+    const { statement, call, inner, name } = edit
+    // The other calls of this form have the name only as a
+    // parameter, and a TODO comment can have the word.
+    const rest = (code.slice(0, call.start) + code.slice(call.end))
+      .replace(/\((value|error) => (async )?\([^)]*\) => (\{ throw )?\1( \})?\)\(/g, '(')
+      .replace(/\/\/.*$/gm, '')
+    let own = name
+    for (let n = 2; new RegExp(`(?<![\\w$.])${own}(?![\\w$])`).test(rest); n++) own = name + n
+    const argument = (call.arguments as Node[])[0]!
+    const indent = code.slice(code.lastIndexOf('\n', statement.start) + 1, statement.start)
+    const end = code[statement.end - 1] === ';' ? ';' : ''
+    code =
+      code.slice(0, statement.start) +
+      `const ${own} = ${code.slice(argument.start, argument.end)}${end}\n${indent}` +
+      code.slice(statement.start, call.start) +
+      code.slice(inner.start, inner.end).replace(new RegExp(`\\b${name}\\b(?= \\}$|$)`), own) +
+      code.slice(call.end)
+  }
 }
 
 export const convertSource = (
@@ -1869,6 +1930,32 @@ export const convertSource = (
       (name === 'useRealTimers' ? !clock : /^unstubAll(Globals|Envs)$/.test(name))
     )
   }
+  /**
+   * `vi.useRealTimers()` as the first statement of a test, for a
+   * clock that an earlier test left. In ubq no clock runs there: the
+   * clock of a test ends with the test, each `vi.useFakeTimers()`
+   * of the file becomes the clock of a test or of a hook, and no
+   * other file of the project makes one.
+   */
+  const noClockBefore = (node: Node, path: Node[]): boolean => {
+    const [outer, fn, block, statement] = path.slice(-5)
+    if (
+      nameOf((node.callee as Node).property as Node) !== 'useRealTimers' ||
+      outer?.type !== 'CallExpression' ||
+      !fn ||
+      !FUNCTION.has(fn.type) ||
+      block?.type !== 'BlockStatement' ||
+      (block.body as unknown as Node[])[0] !== statement
+    )
+      return false
+    let base = outer.callee as Node
+    while (base.type === 'MemberExpression') base = base.object as Node
+    return (
+      roleOf(base) === 'test' &&
+      (source.match(/\buseFakeTimers\s*\(/g) ?? []).length === clockCalls.size &&
+      helpers.otherClock?.() === false
+    )
+  }
   /** A function that does nothing but put spies and the timers back. */
   const restoresOnly = (fn: Node | undefined, clock: boolean): boolean => {
     if (!fn || !FUNCTION.has(fn.type)) return false
@@ -2302,6 +2389,28 @@ export const convertSource = (
     if (parts) return parts.every(Boolean) ? (parts.flat() as Node[]) : undefined
     return literal || hasMatcher(node) ? undefined : [node]
   }
+  /** The names that the file gives to a function or to a spy. */
+  let functionNames: Set<string> | undefined
+  /**
+   * True if a value in the pattern of `toMatchObject` is a function:
+   * a function, or a name that the file gives to a function or to a
+   * spy. `assert.match` calls such a function with the value.
+   */
+  const functionValue = (node: Node): boolean => {
+    functionNames ??= new Set(
+      [
+        ...source.matchAll(
+          /\bfunction\s+([\w$]+)|\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b|\([^()]*\)\s*=>|[\w$]+\s*=>|(?:vi|jest)\.fn\()/g,
+        ),
+      ].map(m => (m[1] ?? m[2])!),
+    )
+    if (node.type === 'ObjectExpression')
+      return (node.properties as Node[]).some(p => p.type === 'Property' && functionValue(p.value as Node))
+    if (node.type === 'ArrayExpression') return (node.elements as (Node | null)[]).some(e => !!e && functionValue(e))
+    return FUNCTION.has(node.type) || (node.type === 'Identifier' && functionNames.has(String(node.name)))
+  }
+  /** The `expect(...)` checks that stay as they are, with a TODO. */
+  const keptExpects = new WeakSet<Node>()
   /** Puts each part in `any.deepEqual(...)`: see valueParts. */
   const deepEquals = new WeakSet<Node>()
   const wrapValues = (parts: Node[]): void => {
@@ -3711,6 +3820,9 @@ export const convertSource = (
       return args
     }
     if (owner === 'expect') {
+      // The old check still runs, and a value of `any` is no matcher
+      // for it.
+      if (path.some(n => keptExpects.has(n))) return undefined
       // expect.any(Number), expect.stringContaining('text')
       const first = args[0]
       // A matcher outside an expect() call is a value for a pattern
@@ -4068,7 +4180,11 @@ export const convertSource = (
         if (!removeStatement(path)) todo(path, TODO.restore)
         else if (!(inHook(path) || lastInFunction(path))) todo(path, TODO.restored)
         return []
-      } else if (realTimers(node, hasClock(path)) && (inHook(path) || lastInFunction(path)) && removeStatement(path)) {
+      } else if (
+        realTimers(node, hasClock(path)) &&
+        (inHook(path) || lastInFunction(path) || noClockBefore(node, path)) &&
+        removeStatement(path)
+      ) {
         // ubq does this when each test ends.
         return []
       } else if (clockCalls.has(node)) {
@@ -4407,6 +4523,7 @@ export const convertSource = (
     }
     const all = [subject, ...args]
     const fail = (): undefined => {
+      keptExpects.add(node)
       todo(
         path,
         throws && not && !promise
@@ -4684,6 +4801,7 @@ export const convertSource = (
                 ? patternArgs(node, args)
                 : 'deepEqual'
       if (equal) return rewrite(node, awaitValue(`assert.${equal}($0, $1)`).replace('$0', 'assert.rejects($0)'), all)
+      keptExpects.add(node)
       todo(path, TODO.rejects)
       return undefined
     }
@@ -4766,6 +4884,7 @@ export const convertSource = (
       rule = `assert(!(${m[1]}))`
     }
     if (promise) rule = awaitValue(rule)
+    if (method === 'toMatchObject' && !not && args[0] && functionValue(args[0])) todo(path, TODO.functionValue)
     if (/^toThrow(Error)?$/.test(method)) {
       expectedError(args[0], path)
     }
@@ -6407,6 +6526,7 @@ export const convertSource = (
     at = edit.end
   }
   code += source.slice(at)
+  code = valueConsts(code, file, parse, children)
   // The setup file of the vitest config applied the migrations of
   // D1 for each test file. In ubq, the test file does that.
   // Not in a CommonJS file: it has no `await` at its top level.
@@ -6862,6 +6982,33 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   const helperArgs = new Map<string, Helpers>()
   /** The imports of each module that reachesMock read. */
   const importLists = new Map<string, string[]>()
+  let otherClock: boolean | undefined
+  /**
+   * True if a config of jest or vitest, or a file of the project
+   * that does not have the name of a test file, can make a fake
+   * clock for a test: the text has `fakeTimers`, `timers: 'fake'`,
+   * or `useFakeTimers`. True also if git cannot list the files.
+   */
+  const clockElsewhere = (): boolean => {
+    if (otherClock !== undefined) return otherClock
+    const git = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    return (otherClock =
+      git.status !== 0 ||
+      git.stdout.split('\n').some(file => {
+        const config = /(^|\/)(package\.json|(vitest|vite|jest)\.[\w.]+)$/.test(file)
+        if (!config && (!/\.[cm]?[jt]sx?$/.test(file) || /\.(test|spec)\.[^./]+$/.test(file))) return false
+        let text: string
+        try {
+          text = readFileSync(join(root, file), 'utf8')
+        } catch {
+          return false
+        }
+        return (config ? /fakeTimers|\btimers["']?\s*:\s*["'](fake|modern|legacy)/ : /\buseFakeTimers\b/).test(text)
+      }))
+  }
   const convertFile = (path: string): Converted | undefined => {
     let found = shown.get(dirname(path))
     if (!found) shown.set(dirname(path), (found = from ? [from] : globalsTool(dirname(path), root)))
@@ -6874,7 +7021,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       drop.get(path),
       found.length === 1 ? found[0] : undefined,
       patterned.get(path),
-      helperArgs.get(path),
+      { ...helperArgs.get(path), otherClock: clockElsewhere },
       (specifier, mocks) => reachesMock(path, specifier, mocks, importLists),
       // Not a module with its own function of that name.
       (specifier, names) =>
@@ -7011,19 +7158,14 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       out(`  ${file}:${t.line}  [${hints.indexOf(t.text) + 1}] ${/^.*?[.:](?=\s|$)/.exec(t.text)?.[0] ?? t.text}`)
     }
   }
-  // A helper of a converted file runs as the tests do: as an ES
-  // module, it has no `__dirname`.
+  // A file that a converted file imports runs as the tests do: as
+  // an ES module, it has no `__dirname`. The file can be source of
+  // the project, so the command does not change it.
   const helpers = importedFiles(sources, parse, converted)
-  for (const file of unknown.filter(file => helpers.has(resolve(root, file)))) {
+  const dirnames = unknown.filter(file => {
     const path = resolve(root, file)
-    const code = moduleNames(sources.get(path)!, path, parse, children)
-    if (code === undefined) continue
-    unknown.splice(unknown.indexOf(file), 1)
-    changed++
-    written.push(file)
-    if (!dry) writeFileSync(path, code)
-    out(`${dry ? 'to convert' : 'converted'} ${file} (a helper): import.meta.dirname in place of __dirname`)
-  }
+    return helpers.has(path) && moduleNames(sources.get(path)!, path, parse, children)
+  })
   if (hints.length) out('hints:')
   hints.forEach((text, i) => out(`  [${i + 1}] ${text}`))
   const parts = [
@@ -7061,6 +7203,10 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     } catch {
       // ubq: not measured: the command read each of these files
     }
+  if (dirnames.length)
+    out(
+      counted`note: ${dirnames.length} file|files that a converted test imports reads|read __dirname or __filename, and Node gives an ES module no such names: ${dirnames.join(', ')}. The command did not change them. In a helper of the tests, write import.meta.dirname and import.meta.filename. In source of the project that also builds as CommonJS, keep the names, and set the "transform" key: ubq guide requirements.`,
+    )
   if (guessed.length)
     out(
       counted`note: ${guessed.length} file|files imports|import no test tool, and ${tools.size ? `the project has ${[...tools].sort().join(' and ')}` : 'the project has no config file and no dependency of jest, vitest, or mocha'}. The tool of each one is a guess from its text: ${guessed.slice(0, 5).join(', ')}${guessed.length > 5 ? ', ...' : ''}. To give the tool: ubq convert --from <jest, vitest, or mocha> <files>`,

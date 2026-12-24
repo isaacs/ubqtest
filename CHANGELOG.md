@@ -221,6 +221,14 @@ New:
   that a different test tool also loads reads it before it
   imports `ubqtest`.
 
+- `ubq convert`: for `mockReturnValue(make())`, a `const` above
+  the statement has the value. A `vi.useRealTimers()` call that is
+  the first statement of a test goes, if nothing else of the
+  project makes a fake clock. `toMatchObject` with a function in
+  its pattern gets a TODO. A check that keeps its `expect` and a
+  TODO keeps its matchers too. A file with `__dirname` that a
+  converted test imports is not changed: a note names it.
+
 Fixed:
 
 - The code that a child process runs after its test ended is
