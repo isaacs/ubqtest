@@ -238,6 +238,13 @@ New:
   `typecheck`, and `trace` and the server `timeout` of a
   Playwright config.
 
+- `ubq convert` makes a loop for more forms of `it.each`: a rest
+  parameter, a default, a time limit, a template name, a table
+  from an expression, a tagged table, a table that reads a name
+  of the loop, and `it.for` and `describe.for` of vitest. A name
+  with `%j` or `%o` has the JSON text of the value. A TODO for
+  `it.each` says its cause.
+
 Fixed:
 
 - The code that a child process runs after its test ended is

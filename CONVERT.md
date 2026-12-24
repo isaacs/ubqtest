@@ -999,38 +999,70 @@ Things to check by hand:
   name or a path of names (`res.names`).
 - **`it.each(table)`.** A `for` loop around `test()`.
   `describe.each(table)` is a `for` loop around `describe()`. `ubq
-  convert` makes the loop when the table is an array of arrays, of
-  objects, or of values with no array in them. The table can have a
-  cast (`[...] as const`), or be a name that the file declares as such
-  an array, one time or in a block around the call: the table then
-  keeps its own types. A value that the name uses (`%s`, `%d`, `%i`,
-  `%j`, `$key`) is in the name if it is a literal in each row. If not,
-  the index of the row is in the name in its place: `'%s is %s'`
-  becomes `` `${i} is ${expected}` ``. `%#` and `$#` become the index.
-  The index is also in the place of a value that the test gives no
-  name to: a second `%s` with one parameter. A `$key` that the
-  parameter `({ a })` does not have goes into it: `({ a, key })`. If
-  two rows give one name, the command adds the index: `row x (0)`. The
-  types of the parameters go on the table: `as [number, string][]`. A
-  parameter with no type that the test does not read is `unknown`
-  there. The type argument of `it.each<[Row, number]>` goes on the
-  table in the same way, if the parameters have no types. A row can
-  have a matcher (`expect.any(URL)`): the name of its place is then a
-  pattern, if the test uses the name in the expected value of
-  `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, or a
-  check of the arguments of a spy, and in no other place of an
-  `expect()` call. With no types, a table of plain values gets `as
-  const`, and a table of rows with other values gets `satisfies
-  [unknown, unknown][]`: each name of the loop then has the type of
-  its place in the row. A table that the file does not show
-  (`it.each(ROWS.filter(f))`, an import) becomes a loop if the test
-  takes names of a row, `({ a, b })` with no type, and the name of the
-  test reads one of them and no other value: `'case $a'`. Two rows
-  with one name then fail in the run: put a different value in the
-  name. For each other form, the command writes a TODO. Then each test
-  name must be different: put the value in the name. `%s` of an object
-  is `[object Object]`, and `%j` of `NaN` and of `null` are both
-  `null`: use `JSON.stringify(value)`, or the index.
+  convert` makes the loop for these forms:
+  - **The table.** An array in the call, with or with no cast, or a
+    name that the file declares as such an array. If each row is an
+    array, the values of a row are the arguments: `for (const [a, b]
+    of table)`. If not, the row is the argument: `for (const row of
+    table)`. A table of the form ``it.each`a | b` `` with a row of
+    `${value}` for each test becomes an array of objects.
+  - **A table that the file does not show** (an import,
+    `ROWS.filter(f)`). A function with two parameters, or with a rest
+    parameter, gets rows that are arrays. A function that takes `({
+    a, b })` gets rows that are objects. With one plain parameter,
+    the command reads the kind of a row from the table:
+    `Object.keys(x)`, `Object.entries(x)`, and `map` or `flatMap`
+    with a function that gives an array, an object, or text. If it
+    cannot, the TODO gives the two loops to select from.
+  - **The parameters.** A rest parameter (`(...args)`, `(a,
+    ...rest)`), a default (`(a, b = 1)`), and a pattern (`({ a })`)
+    go into the loop as they are.
+  - **`it.for` and `describe.for` of vitest.** The row is the
+    argument, also if it is an array: `for (const [a, b] of table)`
+    for `([a, b]) =>`. The second parameter `{ signal }` or `{ skip
+    }` stays as the parameter of the test function. Other keys of
+    the test context of vitest have a TODO.
+  - **The time limit.** `(name, fn, ms)` and `(name, { timeout: ms },
+    fn)` become `test(name, { timeout: ms }, fn)`.
+  - **The name.** A value that the name uses (`%s`, `%d`, `%i`,
+    `$key`) is in the name if it is a literal in each row. `%j`, `%o`,
+    and `%p` become `JSON.stringify(value)` if each row has literals,
+    arrays, and objects there. If not, the index of the row is in the
+    name in its place: `'%s is %s'` becomes `` `${i} is ${expected}`
+    ``. `%#` and `$#` become the index. The index is also in the
+    place of a value that the test gives no name to: a second `%s`
+    with one parameter. A `$key` that the parameter `({ a })` does
+    not have goes into it: `({ a, key })`, or `({ a, key: key_ })` if
+    the test reads an other `key`. If two rows give one name, the
+    command adds the index: `row x (0)`. A name that is a template
+    with plain names in it (`` `$a of ${MAX}` ``) keeps them. For a
+    table that the file does not show, each value is in the name:
+    two rows with one name then fail in the run, so put a different
+    value in the name.
+  - **The types.** The types of the parameters go on the table: `as
+    [number, string][]`. A parameter with no type that the test does
+    not read is `unknown` there. If the test reads one, each
+    parameter with a type becomes a `const` of the test: `const n =
+    n_ as number`. The type argument of `it.each<[Row, number]>`
+    goes on the table in the same way, if the parameters have no
+    types. With no types, a table of plain values gets `as const`,
+    and a table of rows with other values gets `satisfies [unknown,
+    unknown][]`: each name of the loop then has the type of its
+    place in the row.
+  - **A table that reads a name of the loop**
+    (`it.each([[mock]])('%s', mock => ...)`) goes above the loop:
+    `const cases = [[mock]]`, then `for (const [mock] of cases)`.
+  - **A matcher in a row** (`expect.any(URL)`): the name of its place
+    is a pattern, if the test uses the name in the expected value of
+    `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, or
+    a check of the arguments of a spy, and in no other place of an
+    `expect()` call.
+
+  For each other form, the command writes a TODO, and the TODO says
+  the cause after the word "Here:". Then each test name must be
+  different: put the value in the name. `%s` of an object is `[object
+  Object]`, and `%j` of `NaN` and of `null` are both `null`: use
+  `JSON.stringify(value)`, or the index.
 - **A test function that a helper gives.** In a file that imports
   no test function, a parameter with the name `test` is the test
   function: `helper((run, test) => { test.each(rows)(...) })`.

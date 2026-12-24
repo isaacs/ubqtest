@@ -146,6 +146,17 @@ const LIBRARY_TYPES = new Set(
   ),
 )
 
+/** The cause of a TODO for `it.each`, after the text of the TODO. */
+const EACH = {
+  options:
+    'Here: the call has an option that the command has no rule for. test() takes { timeout: ms } as its second argument.',
+  title: 'Here: the command cannot read the name of the test.',
+  context:
+    'Here: the function takes the test context of vitest. A test function of ubq gets { signal, skip } as its only parameter.',
+  types: 'Here: some parameters have a type and some have none. Put the type of a row on the table: [...] as [A, B][].',
+  rows: 'Here: the command cannot see if each row of the table is an array. If each row is an array: for (const [$name] of table). If not: for (const $name of table).',
+}
+
 /** The values of the Playwright library that `@playwright/test` also gives. */
 const LIBRARY_VALUES = new Set(['chromium', 'firefox', 'webkit', 'devices', 'errors', 'request', 'selectors'])
 
@@ -1594,13 +1605,6 @@ export const convertSource = (
     return close > open ? [open, close + 1] : undefined
   }
 
-  /**
-   * `it.each(table)(name, fn)` as `for (const row of table)
-   * test(name, fn)`, if the change is certain. For a value of the
-   * name that is not a literal, the index of the row is in the name
-   * in its place. If two rows give one name, the index goes into the
-   * name too.
-   */
   // it.runIf(condition)(name, fn) and it.skipIf(condition)(name, fn)
   // become the skip option. The reason is the text of the condition.
   const skipOption = (node: Node, path: Node[], base: string, method: string): boolean => {
@@ -1639,14 +1643,153 @@ export const convertSource = (
     )
     return true
   }
-  const eachLoop = (node: Node, path: Node[], base: string): boolean => {
+  /** The names of the tables that the command put above their loops. */
+  const caseNames = new Set<string>()
+  /** The value of a literal, as the name of a test shows it. */
+  const shown = (value: Node | undefined): string | undefined => {
+    if (value?.type === 'Literal' && !value.regex && !value.bigint) return String(value.value)
+    if (value?.type === 'UnaryExpression' && value.operator === '-' && (value.argument as Node).type === 'Literal')
+      return `-${String((value.argument as Node).value)}`
+    if (nameOf(value) === 'undefined') return 'undefined'
+    return undefined
+  }
+  /**
+   * The expression for `$key` in the name of a test of a table,
+   * where `param` gets a row. A key that the test does not read
+   * goes into `added`, for the pattern of the row.
+   */
+  const rowKey = (
+    param: Node & { typeAnnotation?: Node },
+    fn: Node,
+    added: Set<string>,
+    key: string,
+    rest: string,
+  ): string | undefined => {
+    if (nameOf(param)) return `${nameOf(param)}.${key}${rest}`
+    if (param.type !== 'ObjectPattern') return undefined
+    const props = param.properties as Node[]
+    // ({ key }) and ({ key: name })
+    const has = props.find(p => p.type === 'Property' && !p.computed && nameOf(p.key as Node) === key)
+    if (has) return nameOf(has.value as Node) && nameOf(has.value as Node) + rest
+    if (param.typeAnnotation || !props.length || !props.every(p => p.type === 'Property')) return undefined
+    // The name of the test reads a key that the test does not. A
+    // reserved word, such as `case`, cannot be a variable, and the
+    // name must not hide a value that the test reads.
+    const name = [key, `${key}_`].find(one => !reservedWord(one) && !mentions(fn, one) && !declares(one))
+    if (!name) return undefined
+    added.add(name === key ? key : `${key}: ${name}`)
+    return name + rest
+  }
+  /**
+   * it.each`a | b` with a row of `${value}` for each test, as a loop
+   * over a table of objects.
+   */
+  const eachTemplate = (node: Node, path: Node[], base: string): boolean => {
     const outer = path.at(-2)
     const statement = path.at(-3)
+    const quasis = ((node.quasi as Node).quasis as Node[]).map(q => (q.value as { raw: string }).raw)
+    const values = (node.quasi as Node).expressions as Node[]
+    const [title, fn, ...more] = (outer?.arguments ?? []) as Node[]
+    const heads = quasis[0]!.split('|').map(head => head.trim())
+    const param = (fn?.params as (Node & { typeAnnotation?: Node })[] | undefined)?.[0]
+    if (
+      outer?.type !== 'CallExpression' ||
+      outer.callee !== node ||
+      statement?.type !== 'ExpressionStatement' ||
+      statement.expression !== outer ||
+      title?.type !== 'Literal' ||
+      typeof title.value !== 'string' ||
+      !fn ||
+      !FUNCTION.has(fn.type) ||
+      more.length ||
+      (fn.params as Node[]).length !== 1 ||
+      !/^(Identifier|ObjectPattern)$/.test(param!.type) ||
+      !heads.every(head => /^[A-Za-z_$][\w$]*$/.test(head)) ||
+      !values.length ||
+      values.length % heads.length ||
+      quasis.slice(1).some(between => !/^\s*\|?\s*$/.test(between))
+    )
+      return false
+    const added = new Set<string>()
+    const used: string[] = []
+    let at = 0
+    let template = ''
+    let index = false
+    const escaped = (s: string): string => s.replace(/[`\\]|\$\{/g, c => '\\' + c)
+    for (const m of title.value.matchAll(/%[sdifjpoOc%#]|\$#|\$([A-Za-z_$][\w$]*)((?:\.\w+)*)/g)) {
+      template += escaped(title.value.slice(at, m.index))
+      at = m.index + m[0].length
+      if (m[0] === '%%') template += '%'
+      else if (m[0] === '%#' || m[0] === '$#') {
+        index = true
+        template += '${\uE002}'
+      } else {
+        const name = m[1] && heads.includes(m[1]) ? rowKey(param!, fn, added, m[1], m[2]!) : undefined
+        if (!name) return false
+        if (!m[2]) used.push(m[1]!)
+        else index = true
+        template += '${' + name + '}'
+      }
+    }
+    template += escaped(title.value.slice(at))
+    // The index is in the name if two rows can give one name.
+    const rows = Array.from({ length: values.length / heads.length }, (_, r) =>
+      values.slice(r * heads.length, (r + 1) * heads.length),
+    )
+    const names = rows.map(row => used.map(key => shown(row[heads.indexOf(key)]) ?? '\0').join('\n'))
+    if (!index && (names.some(name => name.includes('\0')) || new Set(names).size < names.length)) {
+      index = true
+      template += ' (${\uE002})'
+    }
+    // The type of the parameter goes on the table.
+    const type = param!.typeAnnotation
+    const cast = type ? ` as ${text(type.typeAnnotation as Node)}[]` : ''
+    const binding = source
+      .slice(param!.start, type ? type.start : param!.end)
+      .replace(/,?\s*\}$/, end => (added.size ? `, ${[...added].join(', ')} }` : end))
+    const bound = binding.match(/[A-Za-z_$][\w$]*/g)!
+    const read = values.map(text).join(' ')
+    const free = (name: string): boolean =>
+      !new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(read)
+    const i = ['i', 'index', 'n', 'row'].find(name => !mentions(fn, name) && free(name) && !bound.includes(name))
+    if (!bound.every(free) || (index && !i)) return false
+    const indent = indentAt(statement.start)
+    replace(
+      node.start,
+      values[0]!.start,
+      `for (const ${index ? `[${i}, ${binding}]` : binding} of ${cast && index ? '(' : ''}[\n${indent}  { ${heads[0]}: `,
+    )
+    values.slice(1).forEach((value, k) => {
+      const head = heads[(k + 1) % heads.length]
+      replace(values[k]!.end, value.start, (k + 1) % heads.length ? `, ${head}: ` : ` },\n${indent}  { ${head}: `)
+    })
+    replace(
+      values.at(-1)!.end,
+      title.end,
+      ` },\n${indent}]${cast}${index ? `${cast ? ')' : ''}.entries()` : ''}) ${base}(\`${template.replaceAll('\uE002', String(i))}\``,
+    )
+    const span = paramSpan(fn)!
+    replace(span[0], span[1], '()')
+    return true
+  }
+  /**
+   * `it.each(table)(name, fn)` and `it.for(table)(name, fn)` as
+   * `for (const row of table) test(name, fn)`, if the change is
+   * certain. For a value of the name that is not a literal, the
+   * index of the row is in the name in its place. If two rows give
+   * one name, the index goes into the name too. Returns true, or
+   * the cause to put in the TODO.
+   */
+  const eachLoop = (node: Node, path: Node[], base: string, method: string): true | string => {
+    type Param = Node & { typeAnnotation?: Node; optional?: boolean }
+    const outer = path.at(-2)
+    const statement = path.at(-3)
+    const block = path.at(-4)
     const given = (node.arguments as Node[])[0]
     const uncast = (n: Node | undefined): Node | undefined =>
       n && /^TS(As|Satisfies)Expression$/.test(n.type) ? uncast(n.expression as Node) : n
-    // The table of a name is the array of its declaration: the one
-    // of the nearest block around the call, or the only one.
+    // The value of a name is the one of its declaration: the one of
+    // the nearest block around the call, or the only one.
     const declared = (name: string): Node | undefined => {
       const found: Node[] = []
       const find = (n: Node): void => {
@@ -1661,270 +1804,447 @@ export const convertSource = (
         .find(one => found.includes(one))
       return uncast((near ?? (found.length === 1 ? found[0] : undefined))?.init as Node | undefined)
     }
-    const table = given?.type === 'Identifier' ? declared(nameOf(given)!) : uncast(given)
-    // The table has its types: a cast, or the declaration of the name.
-    const own = table !== given
     if (
       outer?.type !== 'CallExpression' ||
       outer.callee !== node ||
       statement?.type !== 'ExpressionStatement' ||
       statement.expression !== outer ||
-      (node.arguments as Node[]).length !== 1
+      (node.arguments as Node[]).length !== 1 ||
+      !given ||
+      given.type === 'SpreadElement'
     )
-      return false
-    // A table that the file does not show, such as `ROWS.filter(f)`:
-    // its rows are objects if the test takes `({ a, b })`. The name
-    // of the test must read one of those names, and no other value.
-    if (table?.type !== 'ArrayExpression') {
-      const [title, fn, ...more] = outer.arguments as Node[]
-      const param = (fn?.params as (Node & { typeAnnotation?: Node })[] | undefined)?.[0]
-      if (
-        !given ||
-        given.type === 'SpreadElement' ||
-        more.length ||
-        title?.type !== 'Literal' ||
-        typeof title.value !== 'string' ||
-        !FUNCTION.has(fn!.type) ||
-        (fn!.params as Node[]).length !== 1 ||
-        param!.type !== 'ObjectPattern' ||
-        param!.typeAnnotation
+      return ''
+    // (name, fn), (name, fn, ms), and (name, { timeout: ms }, fn)
+    const [title, second, third, ...more] = outer.arguments as Node[]
+    const fnFirst = !!second && FUNCTION.has(second.type)
+    const fn = fnFirst ? second : third
+    const options = fnFirst ? undefined : second
+    const limit = fnFirst ? third : undefined
+    if (!title || !fn || !FUNCTION.has(fn.type) || more.length) return ''
+    const timeoutOnly =
+      options?.type === 'ObjectExpression' &&
+      (options.properties as Node[]).length === 1 &&
+      (options.properties as Node[]).every(
+        p => p.type === 'Property' && !p.computed && nameOf(p.key as Node) === 'timeout',
       )
-        return false
-      const keys = (param!.properties as Node[]).map(p =>
-        p.type === 'Property' && p.shorthand && (p.value as Node).type === 'Identifier'
-          ? nameOf(p.key as Node)
-          : undefined,
-      )
-      const specs = [...title.value.matchAll(/%[sdifjpoOc#]|\$#|\$([A-Za-z_$][\w$]*)(\.\w)?/g)]
-      if (
-        keys.includes(undefined) ||
-        !specs.length ||
-        specs.some(m => !m[1] || m[2] || !keys.includes(m[1])) ||
-        keys.some(key => mentions(given, key!))
-      )
-        return false
-      const template = title.value
-        .replace(/[`\\]|\$\{/g, c => '\\' + c)
-        .replace(/\$([A-Za-z_$][\w$]*)/g, '${$1}')
-        .replaceAll('%%', '%')
-      replace(node.start, given.start, `for (const ${text(param!)} of `)
-      replace(given.end, title.end, `) ${base}(\`${template}\``)
-      const span = paramSpan(fn!)!
-      replace(span[0], span[1], '()')
-      return true
-    }
-    const [title, fn, ...more] = outer.arguments as Node[]
-    const rows = table.elements as (Node | null)[]
-    if (!title || !fn || more.length || !FUNCTION.has(fn.type) || !rows.length) return false
+    if (
+      (options && !timeoutOnly) ||
+      (limit && !/^[\w\s+*.-]+$/.test(text(limit))) ||
+      ((options || limit) && base !== 'test')
+    )
+      return EACH.options
+    // The name: text, or a template with plain names in it.
+    const holes = title.type === 'TemplateLiteral' ? (title.expressions as Node[]) : []
+    const quasis = title.type === 'TemplateLiteral' ? (title.quasis as Node[]) : []
     const words =
       title.type === 'Literal' && typeof title.value === 'string'
         ? title.value
-        : title.type === 'TemplateLiteral' && !(title.expressions as Node[]).length
-          ? ((title.quasis as Node[])[0]!.value as { cooked: string }).cooked
+        : quasis.length && quasis.every(q => typeof (q.value as { cooked?: string }).cooked === 'string')
+          ? quasis
+              .map((q, k) => (q.value as { cooked: string }).cooked + (k < holes.length ? `\uE000${k}\uE001` : ''))
+              .join('')
           : undefined
-    const params = fn.params as (Node & { typeAnnotation?: Node; name?: string })[]
-    if (words === undefined || !params.length || rows.some(row => !row || row.type === 'SpreadElement')) return false
-    // The value of a literal, as the name shows it.
-    const shown = (value: Node | undefined): string | undefined => {
-      if (value?.type === 'Literal' && !value.regex && !value.bigint) return String(value.value)
-      if (value?.type === 'UnaryExpression' && value.operator === '-' && (value.argument as Node).type === 'Literal')
-        return `-${String((value.argument as Node).value)}`
-      if (nameOf(value) === 'undefined') return 'undefined'
-      return undefined
-    }
-    const mode = rows.every(row => row!.type === 'ArrayExpression')
-      ? 'array'
-      : rows.every(row => row!.type === 'ObjectExpression')
-        ? 'object'
-        : rows.every(row => row!.type !== 'ArrayExpression')
-          ? 'value'
-          : undefined
-    if (!mode || (mode !== 'array' && params.length > 1)) return false
-    const [param] = params as [(typeof params)[0]]
-    // The text of the name, and a function that gives the name of a row.
-    /** The text of the name: one piece for each function of `parts`. */
+    if (words === undefined || holes.some(hole => !/^[\w$.]+$/.test(text(hole)))) return EACH.title
+    const params = fn.params as Param[]
+    // it.for gives the row with no spread, then the test context.
+    const context = method === 'for' ? params[1] : undefined
+    const rowParams = method === 'for' ? params.slice(0, 1) : params
+    const contextOk =
+      !context ||
+      (base === 'test' &&
+        context.type === 'ObjectPattern' &&
+        !context.typeAnnotation &&
+        (context.properties as Node[]).every(
+          p => p.type === 'Property' && p.shorthand && /^(signal|skip)$/.test(String(nameOf(p.key as Node))),
+        ))
+    if (method === 'for' && (params.length > 2 || !contextOk)) return EACH.context
+    if (!rowParams.length) return ''
+    const [param] = rowParams as [Param]
+    const table = given.type === 'Identifier' ? declared(nameOf(given)!) : uncast(given)
+    // The table has its types: a cast, or the declaration of the name.
+    const own = table !== given
+    const rows = table?.type === 'ArrayExpression' ? (table.elements as (Node | null)[]) : undefined
+    const escaped = (s: string): string => s.replace(/[`\\]|\$\{/g, c => '\\' + c)
+    /** The place of the index of the row in a piece of the name. */
+    const I = '${\uE002}'
+    /** The text of the name. In the first form: one piece for each function of `parts`. */
     const pieces: string[] = []
-    const parts: ((row: Node, index: number) => string | undefined)[] = []
     let index = false
-    let arg = 0
+    let cast = ''
+    let binding: string
+    /** Parameters with a type that the table cannot have: a `const` of the test has it. */
+    let retyped: Param[] = []
     /** Keys of a row that the name reads, to add to the pattern of the row. */
     const added = new Set<string>()
-    const FORMAT = /%[sdifjp%#]|\$#|\$([A-Za-z_$][\w$]*)(\.\w)?|%[oOc]/g
-    let at = 0
-    for (const m of words.matchAll(FORMAT)) {
-      const literal = words.slice(at, m.index)
-      pieces.push(literal.replace(/[`\\]|\$\{/g, c => '\\' + c))
-      parts.push(() => literal)
-      at = m.index + m[0].length
-      const spec = m[0]
-      if (spec === '%%') {
-        pieces.push('%')
-        parts.push(() => '%')
-      } else if (spec === '%#' || spec === '$#') {
-        index = true
-        pieces.push('${i}')
-        parts.push((_, i) => String(i))
-      } else if (spec.startsWith('$')) {
-        if (mode !== 'object') {
-          pieces.push(spec.replace('$', '\\$'))
-          parts.push(() => spec)
-          continue
-        }
-        const key = m[1]!
-        if (m[2]) return false
-        let name: string
-        if (nameOf(param)) name = `${nameOf(param)}.${key}`
-        else if (
-          param.type === 'ObjectPattern' &&
-          (param.properties as Node[]).some(p => p.type === 'Property' && p.shorthand && nameOf(p.key as Node) === key)
-        )
-          name = key
-        else if (
-          param.type === 'ObjectPattern' &&
-          !param.typeAnnotation &&
-          (param.properties as Node[]).length &&
-          (param.properties as Node[]).every(p => p.type === 'Property' && nameOf(p.key as Node) !== key) &&
-          !mentions(fn, key) &&
-          !declares(key)
-        ) {
-          // The name of the test reads a key that the test does not.
-          // A reserved word, such as `case`, cannot be a variable.
-          name = reservedWord(key) ? `${key}_` : key
-          if (name !== key && (mentions(fn, name) || declares(name))) return false
-          added.add(name === key ? key : `${key}: ${name}`)
-        } else return false
-        pieces.push('${' + name + '}')
-        parts.push(row =>
-          shown(
-            (row.properties as Node[]).find(
-              p => p.type === 'Property' && !p.computed && (nameOf(p.key as Node) ?? (p.key as Node).value) === key,
-            )?.value as Node | undefined,
-          ),
-        )
-      } else {
-        if (/%[oOc]/.test(spec)) return false
-        const n = arg++
-        const target = mode === 'array' ? params[n] : n === 0 ? param : undefined
-        // A value with no name in the test: the index is in its place.
-        if (!nameOf(target)) {
-          index = true
-          pieces.push('${i}')
-          parts.push((_, i) => String(i))
-          continue
-        }
-        // %p shows a value as JSON shows it, for text and numbers.
-        const json = spec === '%j' || spec === '%p'
-        pieces.push(json ? '${JSON.stringify(' + nameOf(target) + ')}' : '${' + nameOf(target) + '}')
-        parts.push(row => {
-          const value = mode === 'array' ? (row.elements as Node[])[n] : row
-          return json && value?.type === 'Literal' ? JSON.stringify(value.value) : shown(value)
-        })
-      }
-    }
-    const tail = words.slice(at)
-    pieces.push(tail.replace(/[`\\]|\$\{/g, c => '\\' + c))
-    parts.push(() => tail)
-    const names = rows.map((row, i) => parts.map(part => part(row!, i)))
-    // A value that is not a literal: the command does not know its
-    // text, and the index is in the name in its place.
-    parts.forEach((_, at) => {
-      if (names.every(list => list[at] !== undefined)) return
-      index = true
-      pieces[at] = '${i}'
-      names.forEach((list, i) => (list[at] = String(i)))
-    })
-    let template = pieces.join('')
-    const joined = names.map(list => list.join(''))
-    if (new Set(joined).size < joined.length) {
-      index = true
-      template += ' (${i})'
-    }
-    // The types of the parameters go on the table.
-    const typed = params.filter(p => p.typeAnnotation)
-    // A parameter with no type that the test does not read is unknown.
-    if (
-      !own &&
-      typed.length &&
-      params.some(p => !p.typeAnnotation && (!nameOf(p) || mentions(fn.body as Node, nameOf(p)!)))
-    )
-      return false
-    const typeText = (p: (typeof params)[0]): string =>
+    const keyName = (key: string, rest: string): string | undefined => rowKey(param, fn, added, key, rest)
+    const FORMAT = /%[sdifjp%#]|\$#|\$([A-Za-z_$][\w$]*)((?:\.\w+)*)|%[oOc]/g
+    const bare = (p: Param): string =>
+      retyped.includes(p)
+        ? `${nameOf(p)}_`
+        : source.slice(p.start, p.typeAnnotation ? p.typeAnnotation.start : p.end).replace(/\??\s*$/, '')
+    const withAdded = (pattern: string): string =>
+      pattern.replace(/,?\s*\}$/, end => (added.size ? `, ${[...added].join(', ')} }` : end))
+    const typeText = (p: Param): string =>
       p.typeAnnotation ? text(p.typeAnnotation.typeAnnotation as Node) : 'unknown'
-    const optional = (p: (typeof params)[0]): boolean => !!p.optional
-    // A row of plain values with no types: `as const` keeps the
-    // place of each value, as the table of jest and vitest does.
-    // If not, each name of the loop has the type of each value.
-    const plain = (value: Node | null): boolean =>
-      value?.type === 'Literal' ||
-      (value?.type === 'UnaryExpression' && (value.argument as Node).type === 'Literal') ||
-      nameOf(value as Node | undefined) === 'undefined'
-    const typescript = mode === 'array' && /\.[cm]?tsx?$/.test(file)
-    const tuples = typescript && rows.every(row => (row!.elements as (Node | null)[]).every(plain))
-    // Rows with other values: `satisfies` makes each row a tuple, so
-    // each name of the loop has the type of its place.
-    const width = (rows[0]!.elements as (Node | null)[] | undefined)?.length
-    const same =
-      typescript &&
-      width! > 1 &&
-      rows.every(
-        row =>
-          (row!.elements as (Node | null)[]).length === width &&
-          (row!.elements as (Node | null)[]).every(value => value && value.type !== 'SpreadElement'),
+    if (!rows) {
+      // A table that the file does not show, such as `ROWS.filter(f)`
+      // or an import. A function with two parameters, or with a rest
+      // parameter, gets rows that are arrays. A function that takes
+      // `({ a, b })` gets rows that are objects.
+      const kindOf = (value: Node | undefined): 'array' | 'value' | undefined => {
+        const v = uncast(value)
+        return v?.type === 'ArrayExpression'
+          ? 'array'
+          : v && /^(ObjectExpression|Literal|TemplateLiteral)$/.test(v.type)
+            ? 'value'
+            : undefined
+      }
+      const result = (f: Node | undefined): Node | undefined => {
+        if (f?.type !== 'ArrowFunctionExpression') return undefined
+        const body = uncast(f.body as Node)!
+        return body.type === 'BlockStatement' ? undefined : body
+      }
+      const rowKind = (value: Node | undefined, depth = 0): 'array' | 'value' | undefined => {
+        const v = uncast(value)
+        if (!v || depth > 8) return undefined
+        if (v.type === 'Identifier') return rowKind(declared(nameOf(v)!), depth + 1)
+        if (v.type === 'ArrayExpression') {
+          const kinds = (v.elements as (Node | null)[]).map(e => kindOf(e ?? undefined))
+          return kinds.includes(undefined) ? undefined : kinds.every(k => k === 'array') ? 'array' : 'value'
+        }
+        const callee = v.type === 'CallExpression' ? (v.callee as Node) : undefined
+        if (callee?.type !== 'MemberExpression' || callee.computed) return undefined
+        const on = callee.object as Node
+        const call = String(nameOf(callee.property as Node))
+        if (nameOf(on) === 'Object') return call === 'keys' ? 'value' : call === 'entries' ? 'array' : undefined
+        if (/^(filter|slice|sort|toSorted|reverse|toReversed)$/.test(call)) return rowKind(on, depth + 1)
+        const made = result((v.arguments as Node[])[0])
+        if (call === 'map') return kindOf(made)
+        // flatMap(x => [a, b]): each element of the result is a row.
+        if (call === 'flatMap' && made?.type === 'ArrayExpression') return rowKind(made, depth + 1)
+        return undefined
+      }
+      const kind =
+        method === 'for'
+          ? 'value'
+          : rowParams.length > 1 || param.type === 'RestElement'
+            ? 'array'
+            : param.type === 'ObjectPattern'
+              ? 'value'
+              : rowKind(given)
+      if (!kind) return EACH.rows.replaceAll('$name', text(param))
+      if (rowParams.some(p => p.typeAnnotation)) return EACH.types
+      const pattern = (p: Param): boolean => /^(Identifier|ObjectPattern|ArrayPattern)$/.test(p.type)
+      if (
+        !rowParams.every(
+          p => pattern(p) || (kind === 'array' && p.type === 'RestElement' && nameOf(p.argument as Node)),
+        )
       )
-    // `it.each<[Row, number]>(rows)`: the type of a row.
-    const [row, ...moreTypes] = (node.typeArguments as { params: Node[] } | undefined)?.params ?? []
-    const rowType =
-      row && !moreTypes.length && !typed.length
-        ? /^TS(TupleType|TypeReference|TypeLiteral|ArrayType|\w+Keyword)$/.test(row.type)
-          ? text(row)
-          : `(${text(row)})`
-        : undefined
-    const plainCast = own
-      ? ''
-      : !typed.length
-        ? tuples
-          ? ' as const'
-          : same
-            ? ` satisfies [${Array.from({ length: width! }, () => 'unknown').join(', ')}][]`
-            : ''
-        : ` as ${
-            mode === 'array'
-              ? `[${params.map(p => typeText(p) + (optional(p) ? '?' : '')).join(', ')}]`
-              : optional(param)
-                ? `(${typeText(param)} | undefined)`
-                : typeText(param)
-          }[]`
-    const cast = rowType ? ` as ${rowType}[]` : plainCast
-    if (
-      params.some(p => p.type !== 'Identifier' && p.type !== 'ObjectPattern') ||
-      (mode === 'array' && params.some(p => !nameOf(p)))
-    )
-      return false
-    const bare = (p: (typeof params)[0]): string =>
-      source.slice(p.start, p.typeAnnotation ? p.typeAnnotation.start : p.end).replace(/\??\s*$/, '')
-    const binding =
-      mode === 'array'
-        ? `[${params.map(bare).join(', ')}]`
-        : bare(param).replace(/,?\s*\}$/, end => (added.size ? `, ${[...added].join(', ')} }` : end))
+        return ''
+      let arg = 0
+      let at = 0
+      for (const m of words.matchAll(FORMAT)) {
+        pieces.push(escaped(words.slice(at, m.index)))
+        at = m.index + m[0].length
+        const spec = m[0]
+        if (spec === '%%') pieces.push('%')
+        else if (spec === '%#' || spec === '$#') pieces.push(I)
+        else if (spec.startsWith('$')) {
+          const name = kind === 'value' ? keyName(m[1]!, m[2]!) : undefined
+          if (!name) return ''
+          pieces.push('${' + name + '}')
+        } else {
+          if (spec === '%c') return ''
+          const name = nameOf(kind === 'array' ? rowParams[arg++] : arg++ ? undefined : param)
+          pieces.push(!name ? I : /%[jpoO]/.test(spec) ? '${JSON.stringify(' + name + ')}' : '${' + name + '}')
+        }
+      }
+      pieces.push(escaped(words.slice(at)))
+      // A name with no value of the row in it: the index makes it
+      // different for each row.
+      if (!pieces.some(piece => piece.startsWith('${'))) pieces.push(` (${I})`)
+      binding = kind === 'array' ? `[${rowParams.map(text).join(', ')}]` : withAdded(text(param))
+    } else {
+      if (!rows.length || rows.some(row => !row || row.type === 'SpreadElement')) return ''
+      /** The JSON text of a value that is literals, arrays, and objects. */
+      const json = (value: Node | null | undefined, top = true): string | undefined => {
+        if (value?.type === 'Literal') return value.bigint ? undefined : JSON.stringify(value.value)
+        if (value?.type === 'ArrayExpression') {
+          const items = (value.elements as (Node | null)[]).map(e =>
+            nameOf(e ?? undefined) === 'undefined' ? 'null' : json(e, false),
+          )
+          return items.includes(undefined) ? undefined : `[${items.join(',')}]`
+        }
+        if (value?.type === 'ObjectExpression') {
+          const items: string[] = []
+          for (const p of value.properties as Node[]) {
+            const key =
+              p.type === 'Property' && !p.computed ? (nameOf(p.key as Node) ?? (p.key as Node).value) : undefined
+            if (typeof key !== 'string') return undefined
+            if (nameOf(p.value as Node) === 'undefined') continue
+            const item = json(p.value as Node, false)
+            if (item === undefined) return undefined
+            items.push(`${JSON.stringify(key)}:${item}`)
+          }
+          return `{${items.join(',')}}`
+        }
+        return top ? shown(value ?? undefined) : undefined
+      }
+      const plain = (value: Node | null): boolean =>
+        value?.type === 'Literal' ||
+        (value?.type === 'UnaryExpression' && (value.argument as Node).type === 'Literal') ||
+        nameOf(value as Node | undefined) === 'undefined'
+      // it.each gives the values of a row as arguments if each row
+      // is an array. If not, and for it.for, the row is the argument.
+      const arrays = rows.every(row => row!.type === 'ArrayExpression')
+      const spread = arrays && method === 'each'
+      const objects = rows.every(row => row!.type === 'ObjectExpression')
+      if (!spread && rowParams.length > 1) return ''
+      const list = !spread && param.type === 'ArrayPattern' ? (param.elements as (Param | null)[]) : undefined
+      /** The parameter for each value that the name reads by its place. */
+      const slots: (Param | null | undefined)[] = spread ? rowParams : arrays ? (list ?? []) : [param]
+      const valueAt = (row: Node, n: number): Node | undefined => (arrays ? (row.elements as Node[])[n] : row)
+      // The types of the parameters go on the table.
+      const typed = rowParams.filter(p => p.typeAnnotation)
+      // A parameter with no type that the test does not read is
+      // unknown there. If the test reads one, the table cannot have
+      // the types: each parameter with a type becomes a const of the
+      // test, with its type.
+      if (
+        !own &&
+        typed.length &&
+        rowParams.some(p => !p.typeAnnotation && (!nameOf(p) || mentions(fn.body as Node, nameOf(p)!)))
+      ) {
+        const body = fn.body as Node
+        if (
+          !spread ||
+          body.type !== 'BlockStatement' ||
+          !(body.body as unknown as Node[]).length ||
+          typed.some(
+            p => p.type !== 'Identifier' || p.optional || mentions(fn, `${nameOf(p)}_`) || declares(`${nameOf(p)}_`),
+          )
+        )
+          return EACH.types
+        retyped = typed
+      }
+      const onTable = retyped.length ? [] : typed
+      if (
+        spread
+          ? !rowParams.every(
+              p =>
+                nameOf(p) ||
+                (/^(ObjectPattern|ArrayPattern)$/.test(p.type) && !onTable.length) ||
+                (p.type === 'RestElement' && nameOf(p.argument as Node) && !p.typeAnnotation && !onTable.length) ||
+                // (a, b = 1): a default is the same in a pattern.
+                (p.type === 'AssignmentPattern' &&
+                  nameOf(p.left as Node) &&
+                  !(p.left as Param).typeAnnotation &&
+                  !onTable.length),
+            )
+          : !/^(Identifier|ObjectPattern)$/.test(param.type) && !(method === 'for' && param.type === 'ArrayPattern')
+      )
+        return typed.length ? EACH.types : ''
+      const parts: ((row: Node, index: number) => string | undefined)[] = []
+      let arg = 0
+      let at = 0
+      for (const m of words.matchAll(FORMAT)) {
+        const literal = words.slice(at, m.index)
+        pieces.push(escaped(literal))
+        parts.push(() => literal)
+        at = m.index + m[0].length
+        const spec = m[0]
+        if (spec === '%%') {
+          pieces.push('%')
+          parts.push(() => '%')
+        } else if (spec === '%#' || spec === '$#') {
+          index = true
+          pieces.push(I)
+          parts.push((_, i) => String(i))
+        } else if (spec.startsWith('$')) {
+          if (!objects) {
+            // A row that is not an object has no keys. For a value
+            // that the command cannot read, the index is in the name.
+            if (spread || rows.every(plain)) {
+              pieces.push(spec.replace('$', '\\$'))
+              parts.push(() => spec)
+            } else {
+              index = true
+              pieces.push(I)
+              parts.push((_, i) => String(i))
+            }
+            continue
+          }
+          const key = m[1]!
+          const name = keyName(key, m[2]!)
+          if (!name) return ''
+          pieces.push('${' + name + '}')
+          parts.push(row =>
+            m[2]
+              ? undefined
+              : shown(
+                  (row.properties as Node[]).find(
+                    p =>
+                      p.type === 'Property' && !p.computed && (nameOf(p.key as Node) ?? (p.key as Node).value) === key,
+                  )?.value as Node | undefined,
+                ),
+          )
+        } else {
+          if (spec === '%c') return ''
+          const n = arg++
+          const target = slots[n]
+          // A value with no name in the test: the index is in its place.
+          if (!nameOf(target ?? undefined)) {
+            index = true
+            pieces.push(I)
+            parts.push((_, i) => String(i))
+            continue
+          }
+          // %j, %o, and %p show a value as JSON shows it.
+          const asJson = /%[jpoO]/.test(spec)
+          const name = bare(target!)
+          pieces.push(asJson ? '${JSON.stringify(' + name + ')}' : '${' + name + '}')
+          parts.push(row => (asJson ? json(valueAt(row, n)) : shown(valueAt(row, n))))
+        }
+      }
+      const tail = words.slice(at)
+      pieces.push(escaped(tail))
+      parts.push(() => tail)
+      const names = rows.map((row, i) => parts.map(part => part(row!, i)))
+      // A value that is not a literal: the command does not know its
+      // text, and the index is in the name in its place.
+      parts.forEach((_, at) => {
+        if (names.every(list => list[at] !== undefined)) return
+        index = true
+        pieces[at] = I
+        names.forEach((list, i) => (list[at] = String(i)))
+      })
+      const joined = names.map(list => list.join(''))
+      if (new Set(joined).size < joined.length) {
+        index = true
+        pieces.push(` (${I})`)
+      }
+      const optional = (p: Param): boolean => !!p.optional
+      // A row of plain values with no types: `as const` keeps the
+      // place of each value, as the table of jest and vitest does.
+      // If not, each name of the loop has the type of each value.
+      // A rest parameter is an array that the test can change.
+      const places =
+        arrays &&
+        (spread || !!list) &&
+        /\.[cm]?tsx?$/.test(file) &&
+        !rowParams.some(p => p.type === 'RestElement') &&
+        // A row with no value for a parameter with a default is not
+        // a tuple with that place.
+        rows.every(row => (row!.elements as Node[]).length >= rowParams.length)
+      const tuples = places && rows.every(row => (row!.elements as (Node | null)[]).every(plain))
+      // Rows with other values: `satisfies` makes each row a tuple, so
+      // each name of the loop has the type of its place.
+      const width = (rows[0]!.elements as (Node | null)[] | undefined)?.length
+      const same =
+        places &&
+        width! > 1 &&
+        rows.every(
+          row =>
+            (row!.elements as (Node | null)[]).length === width &&
+            (row!.elements as (Node | null)[]).every(value => value && value.type !== 'SpreadElement'),
+        )
+      // `it.each<[Row, number]>(rows)`: the type of a row.
+      const [row, ...moreTypes] = (node.typeArguments as { params: Node[] } | undefined)?.params ?? []
+      const rowType =
+        row && !moreTypes.length && !typed.length
+          ? /^TS(TupleType|TypeReference|TypeLiteral|ArrayType|\w+Keyword)$/.test(row.type)
+            ? text(row)
+            : `(${text(row)})`
+          : undefined
+      const plainCast = own
+        ? ''
+        : !onTable.length
+          ? tuples
+            ? ' as const'
+            : same
+              ? ` satisfies [${Array.from({ length: width! }, () => 'unknown').join(', ')}][]`
+              : ''
+          : ` as ${
+              spread
+                ? `[${rowParams.map(p => typeText(p) + (optional(p) ? '?' : '')).join(', ')}]`
+                : optional(param)
+                  ? `(${typeText(param)} | undefined)`
+                  : typeText(param)
+            }[]`
+      cast = rowType ? ` as ${rowType}[]` : plainCast
+      binding = spread ? `[${rowParams.map(bare).join(', ')}]` : withAdded(bare(param))
+    }
     // The table cannot read a name of the loop: `for (const a of [a])`
-    // throws. The index must not hide a name of the test.
-    const read = new Set<string>()
-    const find = (n: Node): void => {
-      if (n.type === 'Identifier') read.add(nameOf(n)!)
+    // throws. Such a table goes above the loop, with a name. The
+    // index must not hide a name of the test.
+    const names = (n: Node, to: Set<string>, own: string[] = []): Set<string> => {
+      // A parameter of a function of the table is not a name of the loop.
+      if (FUNCTION.has(n.type))
+        own = [...own, ...(n.params as Node[]).flatMap(p => [...text(p).matchAll(/[A-Za-z_$][\w$]*/g)].map(m => m[0]))]
+      if (n.type === 'Identifier' && !own.includes(nameOf(n)!)) to.add(nameOf(n)!)
       for (const child of children(n))
         if (
           !((n.type === 'Property' || n.type === 'MemberExpression') && !n.computed && child === (n.key ?? n.property))
         )
-          find(child)
+          names(child, to, own)
+      return to
     }
-    find(given!)
+    const read = names(given, new Set())
+    const inTitle = new Set<string>()
+    for (const hole of holes) names(hole, inTitle)
     const bound = binding.match(/[A-Za-z_$][\w$]*/g)!
-    if (bound.some(name => read.has(name)) || (index && mentions(fn, 'i'))) return false
-    const wrap = (cast || (given!.type !== table.type && given!.type !== 'Identifier')) && index
-    replace(node.start, given!.start, `for (const ${index ? `[i, ${binding}]` : binding} of ${wrap ? '(' : ''}`)
-    replace(given!.end, title.end, `${cast}${wrap ? ')' : ''}${index ? '.entries()' : ''}) ${base}(\`${template}\``)
+    if (bound.some(name => inTitle.has(name))) return EACH.title
+    index ||= pieces.some(piece => piece.includes(I))
+    const i = ['i', 'index', 'n', 'row'].find(
+      name => !mentions(fn, name) && !read.has(name) && !inTitle.has(name) && !bound.includes(name),
+    )
+    if (index && !i) return ''
+    const template = pieces
+      .join('')
+      .replaceAll('\uE002', String(i))
+      .replace(/\uE000(\d+)\uE001/g, (_, k: string) => '${' + text(holes[Number(k)]!) + '}')
+    const row = index ? `[${i}, ${binding}]` : binding
+    const entries = index ? '.entries()' : ''
+    const semi = /;[ \t]*$/m.test(source) ? ';' : ''
+    const call = `${base}(\`${template}\`${limit ? `, { timeout: ${text(limit)} }` : ''}`
+    if (bound.some(name => read.has(name))) {
+      if (
+        !block ||
+        !/^(Program|BlockStatement)$/.test(block.type) ||
+        source.slice(lineStart(statement.start), statement.start).trim()
+      )
+        return ''
+      let name = 'cases'
+      for (let n = 2; caseNames.has(name) || mentions(program, name); n++) name = `cases${n}`
+      caseNames.add(name)
+      replace(node.start, given.start, `const ${name} = `)
+      replace(
+        given.end,
+        title.end,
+        `${cast}${semi}\n${indentAt(statement.start)}for (const ${row} of ${name}${entries}) ${call}`,
+      )
+    } else {
+      const wrap = index && (cast || !/^(Identifier|ArrayExpression|CallExpression|MemberExpression)$/.test(given.type))
+      replace(node.start, given.start, `for (const ${row} of ${wrap ? '(' : ''}`)
+      replace(given.end, title.end, `${cast}${wrap ? ')' : ''}${entries}) ${call}`)
+    }
+    if (limit) replace(fn.end, limit.end, '')
     const span = paramSpan(fn)!
-    replace(span[0], span[1], '()')
+    replace(span[0], span[1], context ? `(${text(context)})` : '()')
+    if (retyped.length) {
+      const first = ((fn.body as Node).body as unknown as Node[])[0]!
+      const alone = !source.slice(lineStart(first.start), first.start).trim()
+      const lines = retyped.map(p => `const ${nameOf(p)} = ${nameOf(p)}_ as ${typeText(p)}${semi}`)
+      edits.push(
+        alone
+          ? {
+              start: lineStart(first.start),
+              end: lineStart(first.start),
+              text: lines.map(line => `${indentAt(first.start)}${line}\n`).join(''),
+            }
+          : { start: first.start, end: first.start, text: lines.map(line => `${line.replace(/;$/, '')}; `).join('') },
+      )
+    }
     return true
   }
 
@@ -3549,7 +3869,8 @@ export const convertSource = (
       const tag = node.tag as Node
       const owner = tag.type === 'MemberExpression' ? roleOf(tag.object as Node) : undefined
       if ((owner === 'test' || owner === 'describe') && nameOf(tag.property as Node) === 'each') {
-        todo(path, owner === 'describe' ? TODO.eachGroup : TODO.each)
+        if (eachTemplate(node, path, owner)) changes++
+        else todo(path, owner === 'describe' ? TODO.eachGroup : TODO.each)
         used.add(owner)
       }
     } else if (node.type === 'Identifier' && roleOf(node) === 'tap') {
@@ -3830,6 +4151,9 @@ export const convertSource = (
     if (owner === 'test' || owner === 'describe') {
       // it.skip, describe.only, test.todo, test.each
       const base = owner
+      // it.for and describe.for are of vitest.
+      const loop = method === 'each' || (method === 'for' && framework === 'vitest')
+      let cause: true | string = ''
       const fn = args.find(a => FUNCTION.has(a.type))
       if (
         framework === 'playwright' &&
@@ -3857,7 +4181,7 @@ export const convertSource = (
       } else if (method === 'todo' && args.length === 1) {
         replace(callee.start, callee.end, base)
         edits.push({ start: args[0]!.end, end: args[0]!.end, text: ", { skip: 'todo' }, () => {}" })
-      } else if (method === 'each' && eachLoop(node, path, base)) {
+      } else if (loop && (cause = eachLoop(node, path, base, method)) === true) {
         used.add(base)
         changes++
         // The table can have a matcher of a pattern in it.
@@ -3869,10 +4193,8 @@ export const convertSource = (
       } else {
         todo(
           path,
-          method === 'each'
-            ? base === 'describe'
-              ? TODO.eachGroup
-              : TODO.each
+          loop
+            ? `${base === 'describe' ? TODO.eachGroup : TODO.each}${cause ? ` ${cause}` : ''}`
             : method === 'runIf' || method === 'skipIf'
               ? `Use an option of ${base}(): { skip: ${method === 'runIf' ? '!' : ''}condition && 'the reason' }.`
               : `ubq has no ${base}.${method}.`,

@@ -1285,7 +1285,7 @@ describe.runIf(a)('c', () => {})
     '})',
     'for (const n of [1]) describe(`g ${n}`, () => {})',
     ...todo(
-      'Use a for loop around describe(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object.',
+      'Use a for loop around describe(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object. Here: the command cannot see if each row of the table is an array. If each row is an array: for (const [n] of table). If not: for (const n of table).',
     ),
     "describe.each(rows)('h %s', n => {})",
     "test('b', { skip: a ? 'a' : false }, () => {})",
@@ -2321,45 +2321,39 @@ it.each([{ 'k': 1 }])('$k', row => {})
     'for (const [i, { n }] of ([{ n: 1 }, { n: 1 }] as { n: number }[]).entries()) test(`typed (${i})`, () => {',
     '  assert.equal(n, 1)',
     '})',
-    ...todo(
-      'Use a for loop around describe(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object.',
-    ),
-    'describe.each`a',
-    "${1}`('$a', ({ a }) => {})",
+    'for (const { a } of [',
+    '  { a: 1 },',
+    ']) describe(`${a}`, () => {})',
     'for (const [n] of [[1], [2]] as const) describe(`group ${n}`, () => {',
     "  test('in', () => {",
     '    assert(n)',
     '  })',
     '})',
-    ...todo(each),
-    "it.each([[x]])('%s', x => {})",
+    // The table reads a name of the loop: it goes above the loop.
+    'const cases = [[x]]',
+    'for (const [i, [x]] of cases.entries()) test(`${i}`, () => {})',
     // A value with no name in the test: the index is in its place.
     'for (const [i, [a]] of ([[1]] as const).entries()) test(`${a} ${i}`, () => {})',
     // A value that is not a literal: the index is in its place.
     'for (const [i, [a, b]] of ([[1, {}]] satisfies [unknown, unknown][]).entries()) test(`${a} ${i}`, () => {})',
     'for (const [i, row] of [{ a: 1 }].entries()) test(`${i}`, () => {})',
-    ...todo(each),
-    "it.each([{ a: { b: 1 } }])('$a.b', row => {})",
-    ...todo(each),
-    "it.each([{ a: 1 }])('$a', ({ a: b }) => {})",
-    ...todo(each),
-    "it.each([[1], 2])('%s', a => {})",
-    ...todo(each),
-    "it.each([[1]])('%o', a => {})",
+    'for (const [i, row] of [{ a: { b: 1 } }].entries()) test(`${i}`, () => {})',
+    'for (const { a: b } of [{ a: 1 }]) test(`${b}`, () => {})',
+    // A row that is not an array: the row is the argument.
+    'for (const [i, a] of [[1], 2].entries()) test(`${i}`, () => {})',
+    'for (const [a] of [[1]] as const) test(`${JSON.stringify(a)}`, () => {})',
     'for (const [a, b] of [[1, 2]] as [unknown, number][]) test(`${a}`, () => {})',
-    ...todo(each),
-    "it.each([[1]])('%s', ([a]) => {})",
-    ...todo(each),
-    "it.each([1, 1])('%s', i => {})",
-    ...todo(each),
+    'for (const [i, [[a]]] of ([[1]] as const).entries()) test(`${i}`, () => {})',
+    // The test reads the name i: the index has an other name.
+    'for (const [index, i] of [1, 1].entries()) test(`${i} (${index})`, () => {})',
+    ...todo(`${each} Here: the command cannot read the name of the test.`),
     'it.each([1])(name, a => {})',
     ...todo(each),
     "it.each([1])('%s', () => {})",
-    ...todo(each),
-    'it.each`a',
-    "${1}`('$a', ({ a }) => {})",
-    ...todo(each),
-    "it.each([1])('x', a => {}, 1000)",
+    'for (const { a } of [',
+    '  { a: 1 },',
+    ']) test(`${a}`, () => {})',
+    'for (const a of [1]) test(`x`, { timeout: 1000 }, () => {})',
     'for (const [i, a] of [1].entries()) test(`${a} ${i}`, () => {})',
     ...todo(each),
     "it.each([1])('x', (a = 1) => {})",
@@ -2389,10 +2383,32 @@ describe.each([['a'], ['b']])('group %s', s => {
     expect(s.length).toBe(1)
   })
 })
+it.for([[1, 2]])('%s for %s', ([a, b], { signal }) => {
+  expect(signal.aborted).toBe(false)
+  expect(a + 1).toBe(b)
+})
+it.each\`
+  a    | b
+  \${1} | \${2}
+  \${2} | \${3}
+\`('tagged $a', ({ a, b }) => {
+  expect(a + 1).toBe(b)
+})
+it.each([['x', 'y']])('rest %s', (...all) => {
+  expect(all.length).toBe(2)
+})
+it.each([['p', 1], ['q', 2]])('typed %s', (name, n: number, more = 1) => {
+  expect(name.length).toBe(more)
+  expect(n).toBeTruthy()
+})
+const first = 'r'
+it.each([[first]])('own %s', first => {
+  expect(first).toBe('r')
+}, 5000)
 `,
   )
-  assert.equal(p.ubq('convert', 'old.ts').out.split('\n')[0], 'converted old.ts (vitest): 10 changes, 0 TODO')
-  assert.equal(p.ubq('old.ts').last, 'pass: 8 tests')
+  assert.equal(p.ubq('convert', 'old.ts').out.split('\n')[0], 'converted old.ts (vitest): 22 changes, 0 TODO')
+  assert.equal(p.ubq('old.ts').last, 'pass: 15 tests')
   assert.deepEqual(
     p
       .ubq('sql', 'select id from test order by line, id')
@@ -2408,6 +2424,13 @@ describe.each([['a'], ['b']])('group %s', s => {
       'old.ts > 1 no value',
       'old.ts > group a > in',
       'old.ts > group b > in',
+      'old.ts > 1 for 2',
+      'old.ts > tagged 1',
+      'old.ts > tagged 2',
+      'old.ts > rest 0',
+      'old.ts > typed p',
+      'old.ts > typed q',
+      'old.ts > own 0',
     ],
   )
 })
@@ -5200,7 +5223,7 @@ it.each(two)('y %s', a => {
   assert.contains(code, "for (const name of ['on', 'off'] as const) test(`binds ${name}`, () => {")
   assert.contains(
     code,
-    'for (const [i, [a, b]] of ([[{}, 1]] as [object, number][]).entries()) test(`reads ${i}`, () => {',
+    'for (const [a, b] of [[{}, 1]] as [object, number][]) test(`reads ${JSON.stringify(a)}`, () => {',
   )
   // A name with no declaration in the file, and a name of a value
   // that is not an array.
@@ -5669,12 +5692,12 @@ describe('b', () => {
     '  for (const [_, n] of cases) test(`${_}`, () => {',
     '  for (const [_, n] of cases) test(`${_}`, () => {',
     "  for (const [i, value] of [1, null, Symbol('s'), { foo: 'bar' }].entries()) test(`value ${i}`, () => {",
-    '  for (const [i, options] of ([{ off: true }, { on: true }] as const).entries()) test(`no warning for ${i}`, () => {',
+    '  for (const options of [{ off: true }, { on: true }] as const) test(`no warning for ${JSON.stringify(options)}`, () => {',
     '  for (const { content, kind } of [',
     '  ]) test(`sets no age for ${kind}`, () => {',
     '  for (const [i, [name]] of pairs.entries()) test(`filters ${name} (matches "${i}")`, () => {',
   ])
-  // A key with the name of a value of the file is not added.
+  // A key with the name of a value that the test reads gets an other name.
   const own = convert(`import { expect, it } from 'vitest'
 const kind = 1
 it.each([{ kind: 'empty', content: '' }])('the test has its own $kind', ({ content }) => {
@@ -5683,7 +5706,7 @@ it.each([{ kind: 'empty', content: '' }])('the test has its own $kind', ({ conte
 `)
   assert.contains(
     own?.code ?? [],
-    "it.each([{ kind: 'empty', content: '' }])('the test has its own $kind', ({ content }) => {",
+    "for (const { content, kind: kind_ } of [{ kind: 'empty', content: '' }]) test(`the test has its own ${kind_}`, () => {",
   )
   // The one declaration of the table, in an export.
   const exported = convert(`import { it } from 'vitest'
@@ -5813,15 +5836,26 @@ it.each([['x', f, 1]])('b %s', (name, run: () => number, n: number) => {
   )
   const each =
     'Use a for loop around test(). Each name must be different: put the value or the index in the name. Use JSON.stringify for an object: %s of an object is [object Object].'
-  assert.deepEqual(r?.code.slice(2), [
+  const types =
+    'Here: some parameters have a type and some have none. Put the type of a row on the table: [...] as [A, B][].'
+  // If the test reads a parameter with no type, the table cannot
+  // have the types: a const of the test has each type.
+  assert.deepEqual(r?.code.slice(1), [
     "for (const [_, run, n] of [['x', f, 1]] as [unknown, () => number, number][]) test(`a ${_}`, () => {",
     '  assert.equal(run(), n)',
     '})',
-    ...todo(each),
-    "it.each([['x', f, 1]])('b %s', (name, run: () => number, n: number) => {",
+    "for (const [name, run_, n_] of [['x', f, 1]] satisfies [unknown, unknown, unknown][]) test(`b ${name}`, () => {",
+    '  const run = run_ as () => number',
+    '  const n = n_ as number',
     '  assert.equal(run(), name)',
     '})',
   ])
+  // A function with no block has a TODO.
+  const short = convert(
+    "import { expect, it } from 'vitest'\nit.each([['x', 1]])('c %s', (name, n: number) => expect(name).toBe(n))\n",
+    'a.test.ts',
+  )
+  assert.deepEqual(short?.code.slice(2, -1), todo(`${each} ${types}`))
 })
 
 test('vitest: mockReset of a spy that more than one test declares', () => {
@@ -6338,19 +6372,14 @@ test('a', async ({ page }) => {
 
 test('vitest: each with a table that the file does not show is a loop, if the test takes names of a row', () => {
   const kept = [
-    "it.each(MODES)('no key', ({ mode }) => {})",
-    "it.each(MODES)('index $# of $mode', ({ mode }) => {})",
-    "it.each(MODES)('other $key of $mode', ({ mode }) => {})",
-    "it.each(MODES)('deep $mode.a', ({ mode }) => {})",
     "it.each(MODES)('typed $mode', ({ mode }: Row) => {})",
-    "it.each(MODES)('renamed $mode', ({ mode: m }) => {})",
     "it.each(MODES)('two $mode', ({ mode }, more) => {})",
     "it.each(MODES)('name $mode', mode => {})",
     'it.each(MODES)(title, ({ mode }) => {})',
-    "it.each(mode.list)('own $mode', ({ mode }) => {})",
-    "it.each(MODES)('extra $mode', ({ mode }) => {}, 1000)",
     "it.each(...MODES)('spread $mode', ({ mode }) => {})",
     "it.each(MODES, 1)('two tables $mode', ({ mode }) => {})",
+    "it.each(MODES)('retry $mode', { retry: 2 }, ({ mode }) => {})",
+    "it.each(MODES)('color %c', (a, b) => {})",
   ]
   const r = convert(`import { expect, it } from 'vitest'
 import { MODES } from './modes'
@@ -6358,15 +6387,59 @@ const FINAL = MODES.filter(({ turns }) => turns.includes('final'))
 it.each(FINAL)('records the \`$mode\` turn 100%% $mode', async ({ mode, streaming }) => {
   expect(await run(mode)).toBe(streaming)
 })
+it.each(MODES)('no key', ({ mode }) => {})
+it.each(MODES)('index $# of $mode', ({ mode }) => {})
+it.each(MODES)('other $key of $mode', ({ mode }) => {})
+it.each(MODES)('deep $mode.a', ({ mode }) => {})
+it.each(MODES)('renamed $mode', ({ mode: m }) => {})
+it.each(mode.list)('own $mode', ({ mode }) => {})
+it.each(MODES)('extra $mode', ({ mode }) => {}, 1000)
+it.each(MODES)('%s and %j', (a, b, ...more) => {})
+it.each(MODES.map(m => [m, 1]))('pair %s', a => {})
+it.each(Object.keys(MODES) as Key[])('key %s', async k => {})
+it.each(Object.entries(MODES).filter(f))('entry %s', k => {})
+it.each(FINAL.map(m => ({ m })).slice(1))('object %o', row => {})
+it.each(MODES.flatMap(m => [[m, 1], [m, 2]]))('flat %s %#', m => {})
+it.each(MODES.flatMap(m => [\`a\${m}\`, 'b']))(\`text %s \${LIMIT}\`, m => {})
 ${kept.join('\n')}
 `)
   const code = (r?.code ?? []).filter(line => !line.includes('//'))
-  assert.deepEqual(code.slice(4, 7), [
+  assert.deepEqual(code.slice(4, 22), [
     'for (const { mode, streaming } of FINAL) test(`records the \\`${mode}\\` turn 100% ${mode}`, async () => {',
     '  assert.equal(await run(mode), streaming)',
     '})',
+    // A name with no value of the row gets the index.
+    'for (const [i, { mode }] of MODES.entries()) test(`no key (${i})`, () => {})',
+    'for (const [i, { mode }] of MODES.entries()) test(`index ${i} of ${mode}`, () => {})',
+    'for (const { mode, key } of MODES) test(`other ${key} of ${mode}`, () => {})',
+    'for (const { mode } of MODES) test(`deep ${mode.a}`, () => {})',
+    'for (const { mode: m } of MODES) test(`renamed ${m}`, () => {})',
+    // The table reads a name of the loop.
+    'const cases = mode.list',
+    'for (const { mode } of cases) test(`own ${mode}`, () => {})',
+    'for (const { mode } of MODES) test(`extra ${mode}`, { timeout: 1000 }, () => {})',
+    // Two parameters, or a rest parameter: each row is an array.
+    'for (const [a, b, ...more] of MODES) test(`${a} and ${JSON.stringify(b)}`, () => {})',
+    // One parameter: the command reads the kind of a row from the table.
+    'for (const [a] of MODES.map(m => [m, 1])) test(`pair ${a}`, () => {})',
+    'for (const k of Object.keys(MODES) as Key[]) test(`key ${k}`, async () => {})',
+    'for (const [k] of Object.entries(MODES).filter(f)) test(`entry ${k}`, () => {})',
+    'for (const row of FINAL.map(m => ({ m })).slice(1)) test(`object ${JSON.stringify(row)}`, () => {})',
+    'for (const [i, [m]] of MODES.flatMap(m => [[m, 1], [m, 2]]).entries()) test(`flat ${m} ${i}`, () => {})',
+    "for (const m of MODES.flatMap(m => [`a${m}`, 'b'])) test(`text ${m} ${LIMIT}`, () => {})",
   ])
   for (const line of kept) assert.contains(code, line)
+  const causes = (r?.todos ?? []).map(t => /Here: [^.]+\./.exec(t.text)?.[0])
+  assert.deepEqual(causes, [
+    'Here: some parameters have a type and some have none.',
+    undefined,
+    'Here: the command cannot see if each row of the table is an array.',
+    'Here: the command cannot read the name of the test.',
+    undefined,
+    undefined,
+    'Here: the call has an option that the command has no rule for.',
+    undefined,
+  ])
 })
 
 test('vitest: runIf and skipIf with the timeout option', () => {
@@ -7129,4 +7202,215 @@ test.afterEach(async ({ page }) => {
     ),
     undefined,
   )
+})
+
+test('vitest: it.for, describe.for, a rest parameter, a default, a template name, and a tagged table', () => {
+  const r = convert(`import { describe, expect, it, test } from 'vitest'
+it.for([[1, 2]])('%s for %s', ([a, b], { signal }) => {
+  expect(a).toBe(b)
+})
+it.for([{ mode: 'a' }, { mode: 'b' }])('row $mode', async ({ mode }, { signal, skip }) => {})
+it.for([true, false])('flag %s', flag => {})
+it.for([['a', 1]])('whole %s', row => {})
+it.for(CASES)('unseen $name', ({ path }, { signal }) => {})
+it.for([1])('task %s', (n, { task }) => {})
+it.for([1])('three %s', (n, ctx, more) => {})
+describe.for(['a', 'b'] as const)('group %s', mode => {})
+describe.for([1])('ctx %s', (n, { signal }) => {})
+it.each([['a', 'b']])('%s rest', (...order) => {})
+it.each([['a', 'b', 'c']])('%s rest', (first, ...files) => {})
+it.each([['a', ''], ['b', 'x', '?q']])('skip %s', (_, code, suffix = '') => {})
+test.each([{ s: 'a' }] as const)(\`$s loads \${MAX} files\`, ({ s }) => {})
+test.each([{ s: 'a' }])(\`$s loads \${s} files\`, ({ s }) => {})
+test.each([{ s: 'a' }])(\`$s loads \${f()} files\`, ({ s }) => {})
+it.each([new Error('a'), new Error('b')])('fails for $message', error => {})
+it.each(['a', 'b'])('text $message', error => {})
+it.each([[i, index, n, row]])('%#', (a, b, c, d) => {})
+it.each([[1]])('x', a => {}, limit())
+describe.each([[1]])('x', a => {}, 1000)
+it.each([[1, 2]])('%s', (a, ...rest: number[]) => {})
+it.each([[1, 2]])('%s', (a, b: number = 1) => {})
+if (x) it.each([[x]])('%s', x => {})
+it.each\`
+  a    | b
+  \${1} | \${2}
+  \${3} | \${4}
+\`('sum $a and $b', ({ a, b }) => {})
+it.each\`
+  a    | b
+  \${1} | \${{}}
+\`('row $# $a.x %%', row => {})
+describe.each\`
+  a
+  \${a}
+\`('own $a', ({ a }) => {})
+it.each\`
+  a
+  \${1}
+\`('%s', ({ a }) => {})
+it.each\`
+  a | b
+  \${1}
+\`('$a', ({ a }) => {})
+`)
+  const code = (r?.code ?? []).filter(line => !line.trimStart().startsWith('//'))
+  assert.deepEqual(code, [
+    "import { assert, describe, test } from 'ubqtest'",
+    "import { it } from 'vitest'",
+    'for (const [a, b] of [[1, 2]] as const) test(`${a} for ${b}`, ({ signal }) => {',
+    '  assert.equal(a, b)',
+    '})',
+    "for (const { mode } of [{ mode: 'a' }, { mode: 'b' }]) test(`row ${mode}`, async ({ signal, skip }) => {})",
+    'for (const flag of [true, false]) test(`flag ${flag}`, () => {})',
+    "for (const [i, row] of [['a', 1]].entries()) test(`whole ${i}`, () => {})",
+    'for (const { path, name } of CASES) test(`unseen ${name}`, ({ signal }) => {})',
+    "it.for([1])('task %s', (n, { task }) => {})",
+    "it.for([1])('three %s', (n, ctx, more) => {})",
+    "for (const mode of ['a', 'b'] as const) describe(`group ${mode}`, () => {})",
+    "describe.for([1])('ctx %s', (n, { signal }) => {})",
+    "for (const [i, [...order]] of [['a', 'b']].entries()) test(`${i} rest`, () => {})",
+    "for (const [first, ...files] of [['a', 'b', 'c']]) test(`${first} rest`, () => {})",
+    "for (const [_, code, suffix = ''] of [['a', ''], ['b', 'x', '?q']]) test(`skip ${_}`, () => {})",
+    "for (const { s } of [{ s: 'a' }] as const) test(`${s} loads ${MAX} files`, () => {})",
+    "test.each([{ s: 'a' }])(`$s loads ${s} files`, ({ s }) => {})",
+    "test.each([{ s: 'a' }])(`$s loads ${f()} files`, ({ s }) => {})",
+    "for (const [i, error] of [new Error('a'), new Error('b')].entries()) test(`fails for ${i}`, () => {})",
+    "for (const [i, error] of ['a', 'b'].entries()) test(`text \\$message (${i})`, () => {})",
+    "it.each([[i, index, n, row]])('%#', (a, b, c, d) => {})",
+    "it.each([[1]])('x', a => {}, limit())",
+    "describe.each([[1]])('x', a => {}, 1000)",
+    "it.each([[1, 2]])('%s', (a, ...rest: number[]) => {})",
+    "it.each([[1, 2]])('%s', (a, b: number = 1) => {})",
+    "if (x) it.each([[x]])('%s', x => {})",
+    'for (const { a, b } of [',
+    '  { a: 1, b: 2 },',
+    '  { a: 3, b: 4 },',
+    ']) test(`sum ${a} and ${b}`, () => {})',
+    'for (const [i, row] of [',
+    '  { a: 1, b: {} },',
+    '].entries()) test(`row ${i} ${row.a.x} %`, () => {})',
+    'describe.each`',
+    '  a',
+    '  ${a}',
+    "`('own $a', ({ a }) => {})",
+    'it.each`',
+    '  a',
+    '  ${1}',
+    "`('%s', ({ a }) => {})",
+    'it.each`',
+    '  a | b',
+    '  ${1}',
+    "`('$a', ({ a }) => {})",
+  ])
+  assert.equal(r?.todos.length, 14)
+  // it.for is of vitest: an other tool has no such function.
+  const jest = convert(
+    "import { expect, it } from '@jest/globals'\nit.for([1])('a %s', n => {\n  expect(n).toBe(1)\n})\n",
+  )
+  assert.equal(jest?.todos[0]?.text, 'ubq has no test.for.')
+})
+
+test('vitest: each forms with a TODO, names from JSON, and a table above its loop', () => {
+  const r = convert(`import { describe, expect, it } from 'vitest';
+it.for([{ a: 1 }])('$a', ([x]) => {});
+it.each([{ a: 1, b: 2 }])('$b', ({ a }: Row) => {});
+it.each([{ a: 1, b: 2 }])('$b', ({ a, ...more }) => {});
+const run = it.each\`
+  a
+  \${1}
+\`;
+it.each\`
+  a    | b
+  \${1} | \${2}
+  \${1} | \${3}
+\`('a \`b\` $a \${x}', ({ a }: { a: number; b: number }) => {});
+it.each\`
+  a    | b
+  \${1} | \${2}
+\`('sum $b', ({ a }) => {});
+it.each([1])('x');
+it.each(list.map(x => f(x)))('%s', a => {});
+it.each(list.map(f))('%s', a => {});
+it.each(list.map(x => { return [x] }))('%s', a => {});
+it.each([[1], [2]].filter(f))('%s', a => {});
+it.each([x, [2]].filter(f))('%s', a => {});
+it.each(['a', {}].filter(f))('%s', a => {});
+it.each(Object.values(o))('%s', a => {});
+it.each(list.concat(o))('%s', a => {});
+it.each(list[0])('%s', a => {});
+it.each(rows)('%s', (a, b = 1) => {});
+it.each(Object.keys(o))('%s %s %j %c', k => {});
+it.each(Object.keys(o))('%c', k => {});
+it.each([])('x', a => {});
+it.each([...more])('x', a => {});
+it.each([[1n]])('%j', a => {});
+it.each([[[1, undefined, 'a']], [[2]]])('%j', a => {});
+it.each([[[x]]])('%j', a => {});
+it.each([[{ [k]: 1 }]])('%j', a => {});
+it.each([[{ a: undefined, b: 1 }], [{ b: 2 }]])('%j', a => {});
+it.each([[{ a: f() }]])('%j', a => {});
+it.each([[-1], [undefined]])('%j', a => {});
+it.each([1, 2])('%s', (a, b) => {});
+it.each([[1]])('%c', a => {});
+it.each([[a]])('%s', a => {});
+it.each([[b]])('%s', b => {});
+it.each([['x', 1]])('c %s', (name, n: number) => { expect(name).toBe(n); });
+it.each([[1], , [3]].filter(f))('%s', a => {});
+it.each([[[1, , 2]]])('%j', a => {});
+it.each([[{ 'k': 1 }]])('%j', a => {});
+it.each([[, 1]])('%j', a => {});
+`)
+  const code = (r?.code ?? []).filter(line => !line.trimStart().startsWith('//'))
+  assert.deepEqual(code, [
+    "import { assert, test } from 'ubqtest';",
+    "import { it } from 'vitest';",
+    "it.for([{ a: 1 }])('$a', ([x]) => {});",
+    "it.each([{ a: 1, b: 2 }])('$b', ({ a }: Row) => {});",
+    "it.each([{ a: 1, b: 2 }])('$b', ({ a, ...more }) => {});",
+    'const run = it.each`',
+    '  a',
+    '  ${1}',
+    '`;',
+    'for (const [i, { a }] of ([',
+    '  { a: 1, b: 2 },',
+    '  { a: 1, b: 3 },',
+    '] as { a: number; b: number }[]).entries()) test(`a \\`b\\` ${a} \\${x} (${i})`, () => {});',
+    'for (const { a, b: b_ } of [',
+    '  { a: 1, b: 2 },',
+    ']) test(`sum ${b_}`, () => {});',
+    "it.each([1])('x');",
+    "it.each(list.map(x => f(x)))('%s', a => {});",
+    "it.each(list.map(f))('%s', a => {});",
+    "it.each(list.map(x => { return [x] }))('%s', a => {});",
+    'for (const [a] of [[1], [2]].filter(f)) test(`${a}`, () => {});',
+    "it.each([x, [2]].filter(f))('%s', a => {});",
+    "for (const a of ['a', {}].filter(f)) test(`${a}`, () => {});",
+    "it.each(Object.values(o))('%s', a => {});",
+    "it.each(list.concat(o))('%s', a => {});",
+    "it.each(list[0])('%s', a => {});",
+    "it.each(rows)('%s', (a, b = 1) => {});",
+    "it.each(Object.keys(o))('%s %s %j %c', k => {});",
+    "it.each(Object.keys(o))('%c', k => {});",
+    "it.each([])('x', a => {});",
+    "it.each([...more])('x', a => {});",
+    'for (const [i, [a]] of ([[1n]] as const).entries()) test(`${i}`, () => {});',
+    "for (const [a] of [[[1, undefined, 'a']], [[2]]]) test(`${JSON.stringify(a)}`, () => {});",
+    'for (const [i, [a]] of [[[x]]].entries()) test(`${i}`, () => {});',
+    'for (const [i, [a]] of [[{ [k]: 1 }]].entries()) test(`${i}`, () => {});',
+    'for (const [a] of [[{ a: undefined, b: 1 }], [{ b: 2 }]]) test(`${JSON.stringify(a)}`, () => {});',
+    'for (const [i, [a]] of [[{ a: f() }]].entries()) test(`${i}`, () => {});',
+    'for (const [a] of [[-1], [undefined]] as const) test(`${JSON.stringify(a)}`, () => {});',
+    "it.each([1, 2])('%s', (a, b) => {});",
+    "it.each([[1]])('%c', a => {});",
+    'const cases = [[a]];',
+    'for (const [i, [a]] of cases.entries()) test(`${i}`, () => {});',
+    'const cases2 = [[b]];',
+    'for (const [i, [b]] of cases2.entries()) test(`${i}`, () => {});',
+    "for (const [name, n_] of [['x', 1]] as const) test(`c ${name}`, () => { const n = n_ as number; assert.equal(name, n); });",
+    "it.each([[1], , [3]].filter(f))('%s', a => {});",
+    'for (const [i, [a]] of [[[1, , 2]]].entries()) test(`${i}`, () => {});',
+    "for (const [a] of [[{ 'k': 1 }]]) test(`${JSON.stringify(a)}`, () => {});",
+    'for (const [i, [a]] of [[, 1]].entries()) test(`${i}`, () => {});',
+  ])
+  assert.equal(r?.todos.length, 20)
 })
