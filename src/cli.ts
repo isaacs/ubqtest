@@ -6,7 +6,7 @@ import { SKILL_DIRS } from './agents.ts'
 import { doctor } from './doctor.ts'
 import { mutate } from './mutate.ts'
 import { testdirPath } from './fixtures.ts'
-import { changedLines, diffOption } from './git.ts'
+import { changedLines, diffOption, gitIgnored } from './git.ts'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -567,9 +567,12 @@ const main = async (args: string[]): Promise<number> => {
       // A test helper is not code of the program. A file that
       // the command names is in the list in each case.
       // The same is true for build output and build tools.
-      let files = rest[0] ? [file(rest[0])] : covered.filter(f => !isHelper(f) && !isBuild(f))
+      // A file that git ignores is output of a build or of a test.
+      const ignored = rest[0] ? undefined : gitIgnored(projectRoot())
+      const output = (f: string): boolean => isBuild(f) || ignored!(f)
+      let files = rest[0] ? [file(rest[0])] : covered.filter(f => !isHelper(f) && !output(f))
       const helperFiles = rest[0] ? [] : covered.filter(isHelper)
-      const builtFiles = rest[0] ? [] : covered.filter(f => !isHelper(f) && isBuild(f))
+      const builtFiles = rest[0] ? [] : covered.filter(f => !isHelper(f) && output(f))
       const helpers = helperFiles.length
       const built = builtFiles.length
       /** Ranges in code for one runtime or one system. */

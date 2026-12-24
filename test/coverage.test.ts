@@ -180,6 +180,13 @@ test('adds', () => {
   assert.match(p.ubq('uncovered').out, /\(1 build file is not in this list: scripts\/tool\.ts\)$/m)
   p.configure({ helpers: ['test/**', 'lib/**'], build: ['scripts/**'] })
   assert.deepEqual(uncovered(), [0, ['uncovered: none']])
+  // A file that git ignores is not source, also with an empty `build` key.
+  p.configure({ helpers: [], build: [] })
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: p.dir }).status, 0)
+  writeFileSync(join(p.dir, '.gitignore'), 'scripts/\n')
+  assert.match(p.ubq('uncovered').out, /\(1 build file is not in this list: scripts\/tool\.ts\)$/m)
+  assert.match(p.ubq('uncovered', 'scripts/tool.ts').out, /^1 uncovered range in scripts\/tool\.ts$/m)
+  rmSync(join(p.dir, '.gitignore'))
   // More than 10 such files: the line names 10.
   const names = ['h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8']
   for (const name of names) writeFileSync(join(p.dir, `test/${name}.ts`), `export const ${name} = 1\n`)

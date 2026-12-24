@@ -46,7 +46,11 @@ const problems = (commit: string | undefined): { report: string[]; summary: stri
     }
 
     // The last result of each test.
-    const failed = eachEntry(() => selectFailed(store)).flat()
+    // With the entry of the `runs` key, as the option that runs it.
+    const failed = eachEntry(() => {
+      const entry = runName() && ` (--run ${runName()})`
+      return selectFailed(store).map(f => ({ file: f.file + entry, ids: f.ids.map(id => id + entry) }))
+    }).flat()
     const tests = failed.flatMap(f => f.ids)
     const errors = failed.filter(f => !f.ids.length).map(f => f.file)
     if (tests.length)

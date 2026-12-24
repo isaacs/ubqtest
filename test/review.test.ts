@@ -858,3 +858,148 @@ describe('g', () => {
     ],
   )
 })
+
+test('ubq review: tests of a callback that gets the test function, and of a test.extend result', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/both.ts'),
+    `import { test as base } from 'vitest'
+export const both = (fn: (mode: string, test: typeof base) => void) => {
+  for (const mode of ['esm', 'cjs']) fn(mode, ((name: string, f: () => void) => base(name + ' [' + mode + ']', f)) as typeof base)
+}
+export const mine = base.extend({})
+export const more = mine.extend({})
+`,
+  )
+  writeFileSync(
+    p.file('test/cb.test.ts'),
+    `import { expect, test as plain } from 'vitest'
+import { both, mine, more } from './both.ts'
+const local = plain.extend({})
+local('local', () => {
+  expect(1).toBe(1)
+  expect(2).toBe(2)
+})
+both((mode, test) => {
+  test('in a callback', () => {
+    expect(mode).toBeTruthy()
+    expect(2).toBe(2)
+  })
+})
+mine('extended', () => {
+  expect(1).toBe(1)
+  expect(2).toBe(2)
+})
+more('extended again', () => {
+  expect(1).toBe(1)
+})
+mine.skip('gone', () => {
+  expect(1).toBe(1)
+})
+`,
+  )
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'tests of vitest')
+  writeFileSync(
+    p.file('test/both.ts'),
+    `import { test as base } from 'ubqtest'
+type Test = (name: string, f: () => void) => void
+export const both = (fn: (mode: string, test: Test) => void) => {
+  for (const mode of ['esm', 'cjs']) fn(mode, (name, f) => base(name + ' [' + mode + ']', f))
+}
+export const mine = (name: string, f: () => void) => base(name, f)
+export const more = (name: string, f: () => void) => base(name, f)
+`,
+  )
+  writeFileSync(
+    p.file('test/cb.test.ts'),
+    `import { assert, test } from 'ubqtest'
+import { both, mine, more } from './both.ts'
+test('local', () => {
+  assert.equal(1, 1)
+})
+both((mode, test) => {
+  test('in a callback', () => {
+    assert(mode)
+  })
+})
+mine('extended', () => {
+  assert.equal(1, 1)
+})
+more('extended again', () => {
+  assert.equal(1, 1)
+})
+`,
+  )
+  assert.equal(p.ubq('test/cb.test.ts').last, 'pass: 5 tests')
+  const r = p.review()
+  assert.deepEqual(r.out.split('\n'), [
+    'removed: test/cb.test.ts > gone (test/cb.test.ts:21 in HASH, before the conversion)',
+    'fewer assertions: test/cb.test.ts > local (test/cb.test.ts:3), 2 before the conversion, 1 now',
+    '  - assert.equal(2, 2)',
+    'fewer assertions: test/cb.test.ts > in a callback (test/cb.test.ts:7), 2 before the conversion, 1 now',
+    '  - assert.equal(2, 2)',
+    'fewer assertions: test/cb.test.ts > extended (test/cb.test.ts:11), 2 before the conversion, 1 now',
+    '  - assert.equal(2, 2)',
+    'review: 4 changes to review, since the last commit',
+    '',
+  ])
+})
+
+test('ubq review: a note for a hook or a mock that changed, and for the assertion counts of the old tool', () => {
+  const p = setup()
+  writeFileSync(
+    p.file('test/old.test.ts'),
+    `import { beforeEach, expect, it, vi } from 'vitest'
+let n = 0
+beforeEach(() => {
+  n = 1
+})
+it('a > b', () => {
+  expect.assertions(1)
+  expect(n).toBe(1)
+})
+it('same body', () => {
+  expect.hasAssertions()
+  expect(vi.fn()).not.toHaveBeenCalled()
+})
+`,
+  )
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'tests of vitest')
+  assert.equal(p.ubq('convert', 'test/old.test.ts').code, 0)
+  // What the command makes: no note for the setup.
+  const counts =
+    'note: the test files of the last commit had 2 calls of expect.assertions or expect.hasAssertions. ubq has no count of assertions for a test: a test with no assertion fails. If such a test has an assertion in a callback, look that the test waits for the callback.'
+  assert.deepEqual(p.review().out.split('\n'), [counts, ''])
+  // A hook that changed, and a test with a new name and the same body.
+  const text = readFileSync(p.file('test/old.test.ts'), 'utf8')
+  writeFileSync(p.file('test/old.test.ts'), text.replace('n = 1', 'n = 1 + 0').replace("'same body'", "'a new name'"))
+  assert.deepEqual(p.review().out.split('\n'), [
+    'note: in 1 test file, a hook, a mock, a stub, or a fake clock changed, or is new or gone. Review shows only tests and assertions. Read the diff of the setup of this file: test/old.test.ts.',
+    counts,
+    '',
+  ])
+  // The same for a file that had ubq tests at the base.
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'converted')
+  assert.equal(p.review().out, 'review: nothing to do\n')
+  const now = readFileSync(p.file('test/old.test.ts'), 'utf8')
+  writeFileSync(p.file('test/old.test.ts'), now.replace('n = 1 + 0', 'n = 1'))
+  assert.deepEqual(p.review().out.split('\n'), [
+    'note: in 1 test file, a hook, a mock, a stub, or a fake clock changed, or is new or gone. Review shows only tests and assertions. Read the diff of the setup of this file: test/old.test.ts.',
+    '',
+  ])
+  // More than 10 such files: the note names 10.
+  const HOOK =
+    "import { assert, beforeEach, test } from 'ubqtest'\nlet n = 0\nbeforeEach(() => {\n  n = 1\n})\ntest('a', () => assert.equal(n, 1))\n"
+  const names = Array.from({ length: 11 }, (_, i) => `test/h${String(i).padStart(2, '0')}.test.ts`)
+  for (const name of names) writeFileSync(p.file(name), HOOK)
+  p.git('add', '.')
+  p.git('commit', '-q', '-m', 'hooks')
+  for (const name of names) writeFileSync(p.file(name), HOOK.replace('n = 1', 'n = 2 - 1'))
+  assert.match(
+    p.review().out,
+    /^note: in 11 test files, a hook, .* Read the diff of the setup of these files: test\/h00\.test\.ts, .*, and 1 more file\.$/m,
+  )
+})

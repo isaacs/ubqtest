@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { config, UsageError } from './config.ts'
 import { addCasts, CAST_TODO, typeErrors } from './convert-casts.ts'
@@ -7262,6 +7262,16 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   if (textless)
     out(
       counted`note: ${textless} inline snapshot|snapshots became assert.snapshot with no saved text, in ${unsaved.slice(0, 5).join(', ')}${unsaved.length > 5 ? `, and ${unsaved.length - 5} more` : ''}. The value is not a string, or the name of its test or its number in the test is not certain. First run ubq: it checks the snapshots that have text. Then run ubq --update <file>, and compare each new entry with the old text in git diff.`,
+    )
+  // The snapshot files of the old tool: `__snapshots__/<name>.snap`
+  // of jest and vitest, and `<name>-snapshots/` of Playwright Test.
+  const stay = converted
+    .flatMap(path => [join(dirname(path), '__snapshots__', `${basename(path)}.snap`), `${path}-snapshots`])
+    .filter(path => existsSync(path))
+    .map(rel)
+  if (stay.length)
+    out(
+      counted`note: ${stay.length} snapshot file|files of the old tool stays|stay, and ubq does not read it|them: ${stay.slice(0, 5).join(', ')}${stay.length > 5 ? `, and ${stay.length - 5} more` : ''}. Run ubq --update, compare the new entries in ubq-snapshots/ with the old text, and then remove the old file|files.`,
     )
   // A TODO can look easy. The reader must know why it is there.
   if (todos)

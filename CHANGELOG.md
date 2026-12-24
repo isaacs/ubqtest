@@ -171,6 +171,22 @@ New:
   only those elements. Before, one more element at the start gave a
   difference for each index.
 
+- `ubq review` compares more tests of a conversion: a test of a
+  callback that gets the test function as a parameter, a test of
+  a `test.extend()` result of the old tool, and a test with a new
+  name and the body that `ubq convert` makes. A note names the
+  test files in which a hook, a mock, or a fake clock changed,
+  and a second note counts the `expect.assertions` calls of the
+  old files.
+
+- `ubq uncovered` does not list a file that git ignores, such as
+  build output that a child process of a test runs. The last
+  line names the files that the list leaves out.
+
+- `ubq check` names the entry of the `runs` key of a failed test.
+  `ubq convert` names the snapshot files of the old tool that
+  stay.
+
 - `ubq convert` prints the count of type errors that are left,
   and the count before the conversion. It writes `s.restore()`
   for a helper that gives `{ restore: () => spy.mockRestore() }`.

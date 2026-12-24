@@ -270,7 +270,8 @@ test('each entry has its own JUnit file, and ubq check reads each entry', () => 
   assert(!existsSync(join(p.dir, 'out/results.xml')))
   const check = p.ubq('check')
   assert.equal(check.code, 1, check.out + check.err)
-  assert.match(check.out, /1 failed test: a\.test\.ts > mode\./)
+  // The line names the entry.
+  assert.match(check.out, /1 failed test: a\.test\.ts > mode \(--run one\)\./)
 })
 
 test('an error of the command in an entry is exit code 4, and no tests in each entry is 2', () => {

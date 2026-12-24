@@ -242,9 +242,13 @@ export const diffDeep = (
         let end = 0
         while (end < n - start && equalDeep(a.at(-1 - end), e.at(-1 - end))) end++
         if (end && start + end === n) {
-          const note = `the other elements are equal. This one is only in the ${a.length > n ? 'actual' : 'expected'} list.`
-          for (let i = start; i < a.length - end; i++) add(`${path}[${i}]`, show(a[i]), MISSING, note)
-          for (let i = start; i < e.length - end; i++) add(`${path}[${i}]`, MISSING, show(e[i]), note)
+          // The note is on the first of them.
+          const note = (i: number): string | undefined =>
+            i === start
+              ? `the other elements are equal. ${a.length + e.length - 2 * n > 1 ? `The elements from this index to ${start + a.length + e.length - 2 * n - 1} are` : 'This one is'} only in the ${a.length > n ? 'actual' : 'expected'} list.`
+              : undefined
+          for (let i = start; i < a.length - end; i++) add(`${path}[${i}]`, show(a[i]), MISSING, note(i))
+          for (let i = start; i < e.length - end; i++) add(`${path}[${i}]`, MISSING, show(e[i]), note(i))
           return
         }
       }

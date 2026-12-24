@@ -6915,3 +6915,27 @@ it.each([{ case: 'a', env: 1 }, { case: 'b', env: 2 }])('is $case', ({ env }) =>
 `)
   assert(taken!.code.some(line => line.startsWith('it.each(')))
 })
+
+test('a note names the snapshot files of the old tool that stay', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  const SOURCE = "import { expect, it } from 'vitest'\nit('a', () => expect(1).toBe(1))\n"
+  for (const name of ['a.test.ts', 'b.test.ts', 'c.test.ts']) writeFileSync(join(p.dir, name), SOURCE)
+  mkdirSync(join(p.dir, '__snapshots__'))
+  writeFileSync(join(p.dir, '__snapshots__/a.test.ts.snap'), '// Vitest Snapshot v1\n')
+  mkdirSync(join(p.dir, 'b.test.ts-snapshots'))
+  const r = p.ubq('convert', 'a.test.ts', 'b.test.ts', 'c.test.ts')
+  assert.match(
+    r.out,
+    /^note: 2 snapshot files of the old tool stay, and ubq does not read them: __snapshots__\/a\.test\.ts\.snap, b\.test\.ts-snapshots\. Run ubq --update, compare the new entries in ubq-snapshots\/ with the old text, and then remove the old files\.$/m,
+  )
+  // The note names 5 files.
+  const more = ['d', 'e', 'f', 'g', 'h', 'i'].map(name => `${name}.test.ts`)
+  for (const name of more) {
+    writeFileSync(join(p.dir, name), SOURCE)
+    writeFileSync(join(p.dir, `__snapshots__/${name}.snap`), '')
+  }
+  assert.match(p.ubq('convert', ...more).out, /^note: 6 snapshot files .*h\.test\.ts\.snap, and 1 more\. Run/m)
+  // A second conversion has no file of the old tool.
+  assert(!/snapshot file/.test(p.ubq('convert', 'c.test.ts').out))
+})

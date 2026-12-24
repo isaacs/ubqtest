@@ -123,6 +123,15 @@ test('a list that is the other list with more elements at one place shows only t
     { path: '.length', actual: '4', expected: '3' },
     { path: '[0]', actual: "'x'", expected: '(missing)', note: only('actual') },
   ])
+  // Two elements: the note is on the first.
+  assert.deepEqual(
+    diffDeep(['a', 'x', 'y', 'b'], ['a', 'b']).diffs.map(d => [d.path, d.note]),
+    [
+      ['.length', undefined],
+      ['[1]', 'the other elements are equal. The elements from this index to 2 are only in the actual list.'],
+      ['[2]', undefined],
+    ],
+  )
   // In the middle. Elements at the end have no note.
   assert.deepEqual(diffDeep({ list: [{ a: 1 }, { c: 3 }] }, { list: [{ a: 1 }, { b: 2 }, { c: 3 }] }).diffs, [
     { path: '.list.length', actual: '2', expected: '3' },

@@ -1096,6 +1096,12 @@ Things to check by hand:
   checks the snapshots that have text. Then run `ubq --update
   <file>`, and compare each new entry with the old text in `git
   diff`. A call with property matchers gets a TODO.
+- **`toMatchSnapshot()`.** It becomes `assert.snapshot(value)`.
+  The snapshot files of the old tool (`__snapshots__/<file>.snap`,
+  and `<file>-snapshots/` of Playwright Test) stay, and ubq does
+  not read them. The report names them. Run `ubq --update`,
+  compare the new entries in `ubq-snapshots/` with the old text,
+  and then remove the old files.
 - **`.only`.** The command removes it, with a TODO. ubq runs one
   test from the command line.
 - **`vi.mock(path)`, `jest.mock(path)`.** `ubq convert` changes a
@@ -1891,7 +1897,10 @@ are not as `ubq convert` makes them from the old file. Those are
 the changes that you made by hand: read each one, and make sure
 that the test checks what the old test checked. A test
 with a new name is the same test if the two names have the same
-letters and digits, such as `a > b` and `a, b`. It cannot
+letters and digits, such as `a > b` and `a, b`, or if it has the
+body that `ubq convert` makes. A note names the test files with a
+hook or a mock that is not as the command made it: read the diff
+of those. It cannot
 compare a test with a name that is not plain text (`it.each`, a
 loop), or a test of a wrapper function that it cannot follow (see
 "Before you say that the work is done" in `ubq guide`): count those

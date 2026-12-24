@@ -789,6 +789,27 @@ calls. Review does not follow a function that the wrapper calls.
 At the base commit, the wrapper of a converted file can call the
 `test` of the old tool.
 
+Two more forms give tests that review compares:
+
+- A callback that gets the test function as a parameter with the
+  name `test` or `it`, such as `each((mode, test) => { test('a',
+  fn) })`. Review compares the test by the name in the source. The
+  function that calls the callback can give the test a different
+  name in the run, such as `a [esm]`, or make more than one test
+  of it.
+- At the base commit, the result of `test.extend()` of the old
+  tool, in the test file or in a file that it imports from a
+  path: `export const myTest = test.extend({ ... })`.
+
+Review shows tests and assertions, not the other code of a test
+file. A note gives the test files in which a hook, a mock
+(`mockImport`, `spyOn`, `stub`), `env`, or a fake clock changed,
+or is new or gone: read the diff of that code. For a converted
+file, the change is from what `ubq convert` makes of the old
+file. A second note gives the count of `expect.assertions(n)`
+and `expect.hasAssertions()` calls of the old files, which ubq
+does not have.
+
 A call of an assertion helper is one assertion: a function at
 the top level of the test file, or one that the file imports from
 a path, with a call of `assert` in its body. For a module that the
@@ -1941,7 +1962,11 @@ uncovered` does not list them. With no `build` key, they are the
 files in `dist/` and `scripts/` of the project, and each config
 file of a tool (`*.config.ts`, `*.config.js`). The key replaces
 that rule: `"build": ["out/**", "tools/**"]`. An empty list means
-that each file is source. If a test loads a built file that has a
+that each file is source. A file that git ignores is not source
+in each case, such as the output of a build that a child process
+of a test runs. The last line of `ubq uncovered` names the files
+that the list leaves out, and `ubq uncovered <file>` shows each
+file. If a test loads a built file that has a
 source map, the coverage is coverage of the source files that the
 map names: the result is the same as for a test that loads the
 source. After a change to a source file, build again before the

@@ -42,7 +42,28 @@ interface Defined {
   shapes: string[]
   /** The source of the test function, for a test with a new name. */
   body: string
+  /**
+   * True for a test of a test function that is a parameter of a
+   * callback: the function that calls the callback can give the
+   * test a different name, or make more than one test of it.
+   */
+  loose?: true
 }
+
+/** The functions of ubq that set up a test: a hook, a mock, a clock. */
+const SETUP = new Set([
+  'beforeAll',
+  'beforeEach',
+  'afterAll',
+  'afterEach',
+  'mockImport',
+  'fakeClock',
+  'env',
+  'spyOn',
+  'stub',
+])
+/** The names that a callback gives to a test function that it gets as a parameter. */
+const TEST_PARAM = /^(test|it)$/
 
 /**
  * A call of `test` in a wrapper function: the indexes of the
@@ -133,8 +154,15 @@ const parsed = (
   source: string,
   load: (path: string) => string | undefined,
   old = false,
-): { tests: Map<string, Defined>; comments: string[]; constant: { line: number; text: string }[] } => {
+): {
+  tests: Map<string, Defined>
+  comments: string[]
+  constant: { line: number; text: string }[]
+  /** The syntax tree of each call of a function of `SETUP` that is in no other such call. */
+  setup: string[]
+} => {
   const out = new Map<string, Defined>()
+  const setup: string[] = []
   const comments: string[] = []
   /** Each `assert` of ubq with a constant truthy value: it cannot fail. */
   const constant: { line: number; text: string }[] = []
@@ -143,13 +171,12 @@ const parsed = (
   try {
     tree = parse(source, file, comments)
   } catch {
-    return { tests: out, comments: [], constant }
+    return { tests: out, comments: [], constant, setup }
   }
   const text = (node: Node): string => source.slice(node.start, node.end)
   const lineOf = (offset: number): number => source.slice(0, offset).split('\n').length
   /** The role of a name in a module: from its imports from 'ubqtest', or of a different tool. */
-  const rolesOf = (root: Node): ((node: Node) => string | undefined) => {
-    const roles = new Map<string, string>()
+  const rolesOf = (root: Node, roles = new Map<string, string>()): ((node: Node) => string | undefined) => {
     for (const node of children(root))
       if (node.type === 'ImportDeclaration' && (old || (node.source as Node & { value: string }).value === 'ubqtest'))
         for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[])
@@ -163,7 +190,9 @@ const parsed = (
             ? OLD_ROLES[node.name as string]
             : undefined
   }
-  const role = rolesOf(tree)
+  /** The roles of the names of the file. */
+  const roles = new Map<string, string>()
+  const role = rolesOf(tree, roles)
   const nameOf = (node: Node | undefined): string | undefined => {
     if (node?.type === 'Literal' && typeof node.value === 'string') return node.value
     const quasis = node?.quasis as (Node & { value: { cooked: string } })[] | undefined
@@ -176,10 +205,12 @@ const parsed = (
    * that they call. `helpers` are the names of its other functions
    * that have an assertion: a call of one is an assertion.
    */
-  const wrappersOf = (root: Node): { found: Map<string, Wrapped[]>; helpers: Set<string> } => {
+  const wrappersOf = (root: Node): { found: Map<string, Wrapped[]>; helpers: Set<string>; extended: Set<string> } => {
     const roleIn = rolesOf(root)
     const found = new Map<string, Wrapped[]>()
     const helpers = new Set<string>()
+    /** The names with the result of `test.extend()` of a different tool: each is a test function. */
+    const extended = new Set<string>()
     const asserts = (n: Node): boolean => {
       const callee = n.callee as Node
       const kind =
@@ -195,6 +226,14 @@ const parsed = (
             ? (node.declarations as Node[]).map(d => [d.id as Node, d.init as Node | undefined])
             : []
       for (const [id, fn] of pairs) {
+        const from = fn?.type === 'CallExpression' ? (fn.callee as Node) : undefined
+        if (
+          old &&
+          from?.type === 'MemberExpression' &&
+          (from.property as Node).name === 'extend' &&
+          (roleIn(from.object as Node) === 'test' || extended.has((from.object as Node).name as string))
+        )
+          extended.add(id.name as string)
         if (!fn || !/Function/.test(fn.type)) continue
         const params = (fn.params as Node[]).map(p => p.name)
         const at = (n: Node | undefined): number => (n?.type === 'Identifier' ? params.indexOf(n.name) : -1)
@@ -232,12 +271,13 @@ const parsed = (
         else if (asserts(fn.body as Node)) helpers.add(id.name as string)
       }
     }
-    return { found, helpers }
+    return { found, helpers, extended }
   }
   // The wrappers and the assertion helpers of the file, and those
   // that it imports from a path. A helper of `import()` is known by
   // the name of its export.
-  const { found: wrappers, helpers } = wrappersOf(tree)
+  const { found: wrappers, helpers, extended } = wrappersOf(tree)
+  for (const name of extended) roles.set(name, 'test')
   const imports = (node: Node): void => {
     const from = (node.source as (Node & { value?: unknown }) | undefined)?.value
     if (node.type === 'ImportDeclaration' || node.type === 'ImportExpression') {
@@ -257,6 +297,7 @@ const parsed = (
           const name = spec.imported?.name as string
           if (of.found.has(name)) wrappers.set(spec.local.name, of.found.get(name)!)
           if (of.helpers.has(name)) helpers.add(spec.local.name)
+          if (of.extended.has(name)) roles.set(spec.local.name, 'test')
         }
       return
     }
@@ -319,11 +360,20 @@ const parsed = (
       constant.push({ line: lineOf(node.start), text: oneLine(text(node)) })
     for (const child of children(node)) constants(child)
   }
+  /** True for a file of the tool that the parse is for: a file of ubq imports it. */
+  const ours =
+    old ||
+    children(tree).some(
+      node => node.type === 'ImportDeclaration' && (node.source as Node & { value: string }).value === 'ubqtest',
+    )
+  /** The count of callbacks around the node that get the test function as a parameter. */
+  let callbacks = 0
   const define = (id: string, call: Node, fn: Node, skip: string | undefined): void => {
     const asserts = assertsIn(fn, [])
     out.set(id, {
       line: lineOf(call.start),
       ...(skip && { skip }),
+      ...(callbacks && { loose: true }),
       asserts: asserts.map(one => oneLine(text(one))),
       shapes: asserts.map(shapeOf),
       body: oneLine(text(fn)),
@@ -362,11 +412,39 @@ const parsed = (
         return define(id, node, fn, own)
       }
     }
+    // A callback that gets the test function as a parameter, from a
+    // function that makes tests: `(run, test) => { test(name, fn) }`.
+    const given =
+      ours && /Function(Expression|Declaration)$/.test(node.type)
+        ? (node.params as Node[]).find(p => p.type === 'Identifier' && TEST_PARAM.test(p.name as string))
+        : undefined
+    const before = given && roles.get(given.name as string)
+    if (given) {
+      roles.set(given.name as string, 'test')
+      callbacks++
+    }
     for (const child of children(node)) visit(child, prefix, skip)
+    if (given) {
+      callbacks--
+      if (before === undefined) roles.delete(given.name as string)
+      else roles.set(given.name as string, before)
+    }
   }
   visit(tree, file, undefined)
   constants(tree)
-  return { tests: out, comments, constant }
+  // The calls that set up a test. A call in a hook is a part of the hook.
+  const sets = new Set<string>()
+  for (const node of children(tree))
+    if (node.type === 'ImportDeclaration' && (node.source as Node & { value: string }).value === 'ubqtest')
+      for (const spec of node.specifiers as (Node & { imported?: { name: string }; local: { name: string } })[])
+        if (spec.imported && SETUP.has(spec.imported.name)) sets.add(spec.local.name)
+  const setups = (node: Node): void => {
+    if (node.type === 'CallExpression' && sets.has((node.callee as Node).name as string))
+      return void setup.push(shapeOf(node))
+    for (const child of children(node)) setups(child)
+  }
+  if (sets.size) setups(tree)
+  return { tests: out, comments, constant, setup }
 }
 
 /** The items of `a` that `b` does not have, with each copy counted. */
@@ -637,7 +715,7 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
    * makes them from its text at the base. Empty if the command
    * cannot convert the file.
    */
-  const made = (path: string, text: string): Map<string, Defined> => {
+  const made = (path: string, text: string): { tests: Map<string, Defined>; setup: string[] } => {
     const { parse, children } = createRequire(import.meta.url)(INSTRUMENT) as typeof import('./instrument.ts')
     const root = projectRoot()
     const full = join(root, path)
@@ -661,11 +739,19 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
         tools.length === 1 ? tools[0] : undefined,
         plans.patterned.get(full),
       )
-      if (result) return parsed(path, result.code, fromBase, true).tests
+      if (result) return parsed(path, result.code, fromBase, true)
     } catch {
       // The command cannot read the file.
     }
-    return new Map()
+    return { tests: new Map(), setup: [] }
+  }
+  /** The test files with a hook, a mock, or a clock that changed. */
+  const setups: string[] = []
+  /** The count of `expect.assertions(n)` and `expect.hasAssertions()` calls of the converted files at the base. */
+  let counts = 0
+  /** Adds the file if its setup calls are not those of `before`. */
+  const setupChanged = (file: string, before: string[], after: string[]): void => {
+    if (minus(before, after).length || minus(after, before).length) setups.push(file)
   }
 
   for (const [before, after] of files) {
@@ -724,8 +810,15 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     const is = after === undefined ? undefined : parsed(after, textNow!, fromNow)
     // A test that a different function makes, or with a name that is
     // not plain text: the source at the base and now does not show it.
+    // A test of a callback with the test function as a parameter
+    // has the name in the source as a part of its name in the run.
+    const loose = [...(is?.tests ?? [])].flatMap(([id, t]) => (t.loose ? [id.split(' > ')] : []))
+    const shown = (id: string): boolean => {
+      const parts = id.split(' > ')
+      return loose.some(names => names.length === parts.length && names.every((part, i) => parts[i]!.includes(part)))
+    }
     const unseen = (ran.get(name) ?? []).filter(
-      id => !is!.tests.has(id) && !then!.tests.has(before + id.slice(name.length)),
+      id => !is!.tests.has(id) && !then!.tests.has(before + id.slice(name.length)) && !shown(id),
     )
     const hidden = { name, tests: unseen.length, gone: 0 }
     if (unseen.length) blind.push(hidden)
@@ -764,7 +857,9 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
     // count: the forms differ.
     if (then && !then.tests.size && is?.tests.size) {
       const tool = parsed(before!, textBefore!, fromBase, true).tests
-      const exact = made(before!, textBefore!)
+      const { tests: exact, setup } = made(before!, textBefore!)
+      if (exact.size) setupChanged(after!, setup, is.setup)
+      counts += textBefore!.match(/\bexpect\.(assertions|hasAssertions)\(/g)?.length ?? 0
       const source = exact.size ? exact : tool
       // An `expect` call that the command left is an assertion in
       // the two texts.
@@ -775,9 +870,18 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
       // A test with a new name: the same letters and digits, such
       // as a name that had ` > ` in it.
       const letters = (id: string): string => id.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+      const names = new Set([...source.keys()].map(oldId => letters(oldId.slice(before!.length))))
       for (const [oldId, t] of source) {
         const id = after + oldId.slice(before!.length)
-        const match = current.has(id) ? -1 : added.findIndex(([newId]) => letters(newId) === letters(id))
+        // Or the test has the body that the command makes, and no
+        // old test has its letters and digits.
+        const match = current.has(id)
+          ? -1
+          : added.findIndex(
+              ([newId, a]) =>
+                letters(newId) === letters(id) ||
+                (exact.size > 0 && a.body === t.body && !names.has(letters(newId.slice(after!.length)))),
+            )
         const [newId, n] = match < 0 ? [id, current.get(id)] : added.splice(match, 1)[0]!
         if (!n && !inLoop(id)) {
           // The line of the test in the old file.
@@ -804,6 +908,7 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
       continue
     }
     if (!then?.tests.size) continue
+    if (is) setupChanged(after!, then.setup, is.setup)
     // The IDs of the tests at the base, with the name of the file now.
     const was = new Map([...then.tests].map(([id, t]) => [after ? after + id.slice(before!.length) : id, t]))
     // A file that went away defines no tests.
@@ -838,6 +943,14 @@ export const reviewItems = (given: string | undefined): { items: string[][]; not
   if (stricter.asserts)
     notes.push(
       counted`note: ${stricter.asserts} assertion|assertions in ${stricter.tests} test|tests has|have new keys with the value undefined in its|their expected value|values, and no other change. The list does not have it|them.`,
+    )
+  if (setups.length)
+    notes.push(
+      counted`note: in ${setups.length} test file|files, a hook, a mock, a stub, or a fake clock changed, or is new or gone. Review shows only tests and assertions. Read the diff of the setup of ${setups.length > 1 ? 'these files' : 'this file'}: ${setups.slice(0, FILES).join(', ')}${setups.length > FILES ? counted`, and ${setups.length - FILES} more file|files` : ''}.`,
+    )
+  if (counts)
+    notes.push(
+      counted`note: the test files of ${from} had ${counts} call|calls of expect.assertions or expect.hasAssertions. ubq has no count of assertions for a test: a test with no assertion fails. If such a test has an assertion in a callback, look that the test waits for the callback.`,
     )
   if (converted)
     notes.push(
