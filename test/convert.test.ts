@@ -816,6 +816,7 @@ it('a', async () => {
   await expect(p).rejects.not.toBeInstanceOf(TypeError)
   expect(event.exception?.values).toHaveLength(2)
   expect(event.exception?.values).toContainEqual({ a: 1 })
+  expect(event.values).toContainEqual({ a: 1 })
   expect(fn).toHaveBeenLastCalledWith(expect.stringContaining('x'))
   expect(() => f()).toThrow(expect.stringContaining('x'))
   const made = vi.fn().mockReturnValue({ a: 1 } as T)
@@ -860,6 +861,7 @@ expect(fn).toHaveBeenCalledWith('a')
     // be undefined, so the new property has `?.` too.
     '  assert.equal(event.exception?.values?.length, 2)',
     '  assert(event.exception?.values?.some((item: unknown) => isDeepEqual(item, { a: 1 })))',
+    '  assert(event.values?.some((item: unknown) => isDeepEqual(item, { a: 1 })))',
     // With a matcher, the arguments of the call are a pattern.
     '  assert.match(fn.calls.at(-1)?.args, [/x/])',
     '  assert.throws(() => f(), /x/)',
@@ -1912,9 +1914,21 @@ test('a Workers project with no vitest config, and one whose package.json is not
   const old =
     "import { env } from 'cloudflare:test'\nimport { expect, it } from 'vitest'\nit('a', () => {\n  expect(env).toBeTruthy()\n})\n"
   writeFileSync(join(p.dir, 'w.test.ts'), old)
+  // A file with no test in it is not in the count.
+  writeFileSync(
+    join(p.dir, 'w.types.ts'),
+    "import { env } from 'cloudflare:test'\nimport { expect } from 'vitest'\nexport const check = () => expect(env).toBeTruthy()\n",
+  )
   assert.match(
-    p.ubq('convert', '--dry', 'w.test.ts').out,
-    /\nnote: 1 of these files is tests of a Cloudflare Worker\. Such a file must run in the Workers runtime\. Add to package\.json: "ubq": \{ "workers": /,
+    p.ubq('convert', '--dry', 'w.test.ts', 'w.types.ts').out,
+    /\nnote: 1 of these files is tests of a Cloudflare Worker \(w\.test\.ts\)\. Such a file must run/,
+  )
+  // The note names five files at most.
+  mkdirSync(join(p.dir, 'many'))
+  for (const n of [1, 2, 3, 4, 5, 6]) writeFileSync(join(p.dir, `many/w${n}.test.ts`), old)
+  assert.match(
+    p.ubq('convert', '--dry', 'many').out,
+    /\nnote: 6 of these files are tests of a Cloudflare Worker \(many\/w1\.test\.ts, .*many\/w5\.test\.ts, \.\.\.\)\. Such a file must run in the Workers runtime\. Add to package\.json: "ubq": \{ "workers": /,
   )
   // A vitest config whose setup file is not there, and a package.json that the command cannot write.
   writeFileSync(
@@ -7033,4 +7047,86 @@ it('a', async () => {
     ],
   )
   assert.equal(r?.todos.length, 2)
+})
+
+test('Playwright Test: a hook with no fixture, test.fail in a test, and the browser fixture of one test', () => {
+  const r = convert(`import { expect, test } from '@playwright/test';
+
+test('known bug', async ({ page }) => {
+  test.fail(true, 'the server gives 500');
+  await page.goto('/');
+  expect(await page.title()).toBe('x');
+});
+test('with browser', async ({ browser }) => {
+  const context = await browser.newContext();
+  expect(context).toBeTruthy();
+});
+test('page one', async ({ page }) => {
+  expect(await page.title()).toBe('x');
+});
+test('a condition', async ({ page }) => {
+  test.fail(slow, 'not now');
+  expect(await page.title()).toBe('x');
+});
+test.beforeAll(async () => {
+  await start();
+});
+test.afterEach(async ({ page }) => {
+  await page.close();
+});
+`)
+  assert.deepEqual(
+    r?.code.filter(line => !line.startsWith('//') && !line.startsWith('  //')),
+    [
+      "import { assert, beforeAll, test } from 'ubqtest';",
+      "import { browser } from 'ubqtest/browser';",
+      '',
+      "test('known bug', { fails: 'the server gives 500' }, async () => {",
+      '  const page = await browser();',
+      "  await page.goto('/');",
+      "  assert.equal(await page.title(), 'x');",
+      '});',
+      "test('with browser', async ({ browser }) => {",
+      '  const context = await browser.newContext();',
+      '  assert(context);',
+      '});',
+      "test('page one', async () => {",
+      '  const page = await browser();',
+      "  assert.equal(await page.title(), 'x');",
+      '});',
+      "test('a condition', async () => {",
+      '  const page = await browser();',
+      "  test.fail(slow, 'not now');",
+      "  assert.equal(await page.title(), 'x');",
+      '});',
+      'beforeAll(async () => {',
+      '  await start();',
+      '});',
+      'test.afterEach(async ({ page }) => {',
+      '  await page.close();',
+      '});',
+    ],
+  )
+  assert.equal(r?.todos.length, 3)
+  // A script with the library of Playwright, and no test: only the
+  // import changes. A config stays as it is.
+  const script = convert(
+    "import { chromium } from '@playwright/test';\nconst b = await chromium.launch();\nawait b.close();\n",
+  )
+  assert.deepEqual(
+    [script?.code, script?.todos],
+    [["import { chromium } from 'playwright-core';", 'const b = await chromium.launch();', 'await b.close();'], []],
+  )
+  // In a test, the launch has a TODO, and `devices` has none.
+  const launch = convert(
+    "import { chromium, devices, expect, test } from '@playwright/test';\ntest('a', async () => {\n  const b = await chromium.launch(devices['x']);\n  expect(b).toBeTruthy();\n});\n",
+  )
+  assert.equal(launch?.todos.length, 1)
+  assert.match(launch!.todos[0]!.text, /^ubq starts the browser/)
+  assert.equal(
+    convert(
+      "import { defineConfig, devices } from '@playwright/test';\nexport default defineConfig({ use: devices['Desktop Chrome'] });\n",
+    ),
+    undefined,
+  )
 })

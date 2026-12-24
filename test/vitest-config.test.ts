@@ -228,6 +228,15 @@ test('the define values of the vite and vitest configs', () => {
     env: {},
     notes: [],
   })
+  // Keys that ubq has an other form for.
+  writeFileSync(
+    join(dir, 'vite.config.ts'),
+    "export default { test: { globalSetup: './a.ts', reporters: ['junit'], fakeTimers: { toFake: ['Date'] }, typecheck: { enabled: true } } }",
+  )
+  assert.deepEqual(
+    viteDefine(dir, parse, children)?.notes.map(note => /^vite\.config\.ts has (\w+)\. /.exec(note)?.[1]),
+    ['globalSetup', 'reporters', 'fakeTimers', 'typecheck'],
+  )
   // The time limit of the old config.
   writeFileSync(join(dir, 'vite.config.ts'), 'export default { test: { testTimeout: 60000 } }')
   assert.deepEqual(viteDefine(dir, parse, children), {
@@ -282,6 +291,23 @@ test('the notes for a config of Playwright Test: the address of the pages, and o
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default { retries: process.env.CI ? 2 : 0 }')
   assert.match(playwrightNotes(dir, parse, children)[1]!, /^playwright\.config\.ts has a count of retries that is not/)
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default { retries: 0 }')
+  assert.equal(playwrightNotes(dir, parse, children).length, 1)
+  // The time limit of the server, a trace, and keys with an other form.
+  writeFileSync(
+    join(dir, 'playwright.config.ts'),
+    "export default { globalSetup: './setup.ts', reporter: 'html', use: { baseURL: 'http://localhost:2', trace: 'retain-on-failure' }, webServer: { command: 'npm start', url: 'http://localhost:2', timeout: 120000 } }",
+  )
+  assert.deepEqual(playwrightNotes(dir, parse, children), [
+    'ubq does not read playwright.config.ts. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": {"url":"http://localhost:2","command":"npm start","timeout":120000,"trace":true}',
+    'playwright.config.ts has globalSetup. ubq has no global setup file. For a command before, while, and after the tests, use the "pretest", "service", and "posttest" keys: ubq guide service',
+    'playwright.config.ts has reporter. ubq has one form of output. For a JUnit XML file, add to "ubq" in package.json: "junit": "results.xml". See: ubq guide ci',
+  ])
+  writeFileSync(join(dir, 'playwright.config.ts'), "export default { use: { trace: 'on' } }")
+  assert.equal(
+    playwrightNotes(dir, parse, children)[1],
+    'playwright.config.ts has trace. To keep a trace of each failed test, add to "ubq" in package.json: "browser": { "trace": true }',
+  )
+  writeFileSync(join(dir, 'playwright.config.ts'), "export default { use: { trace: 'off' } }")
   assert.equal(playwrightNotes(dir, parse, children).length, 1)
   // A file that is not code.
   writeFileSync(join(dir, 'playwright.config.ts'), 'export default {')

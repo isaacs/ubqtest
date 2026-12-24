@@ -228,6 +228,15 @@ New:
   its pattern gets a TODO. A check that keeps its `expect` and a
   TODO keeps its matchers too. A file with `__dirname` that a
   converted test imports is not changed: a note names it.
+  `toContainEqual` on a property writes `?.some(...)`, for a
+  property that can be undefined. Playwright Test: a hook with no
+  fixture becomes the hook of ubq, `test.fail(true, 'reason')` in
+  a test becomes the `fails` option, one test with the `browser`
+  fixture does not stop the other tests of its file, and a
+  config with `defineConfig` stays as it is. Notes for more keys
+  of an old config: `globalSetup`, `reporters`, `fakeTimers`,
+  `typecheck`, and `trace` and the server `timeout` of a
+  Playwright config.
 
 Fixed:
 

@@ -267,6 +267,25 @@ const scriptConfigs = (root: string): string[] => {
   return named.size === 1 ? [...named] : []
 }
 
+/** Keys of `test` in a vitest config that ubq has an other form for, with what to do. */
+const OTHER_KEYS: Record<string, string> = {
+  globalSetup:
+    'ubq has no global setup file. For a command before, while, and after the tests, use the "pretest", "service", and "posttest" keys: ubq guide service',
+  reporters:
+    'ubq has one form of output. For a JUnit XML file, add to "ubq" in package.json: "junit": "results.xml". See: ubq guide ci',
+  fakeTimers:
+    'The clock of fakeClock() replaces each timer function and Date. If the config has a toFake list, a test that needs a real timer function must keep it before it makes the clock: const { setTimeout } = globalThis.',
+  typecheck:
+    'ubq checks the types of each test file in each run, and of the files of type tests (*.test-d.ts). The "typecheck" key of ubq is true, false, or "warn".',
+}
+
+/** Keys of a Playwright config that ubq has an other form for, with what to do. */
+const PLAYWRIGHT_KEYS: Record<string, string> = {
+  globalSetup: OTHER_KEYS.globalSetup!,
+  globalTeardown: OTHER_KEYS.globalSetup!,
+  reporter: OTHER_KEYS.reporters!,
+}
+
 /** The note for a count of retries that is not a plain number. */
 const retryNote = (file: string): string =>
   `${file} has a count of retries that is not a plain number. A test that fails runs again with "retries" in "ubq" in package.json, such as "retries": 2. It can be in an entry of "runs", for a run in CI only.`
@@ -325,6 +344,8 @@ export const viteDefine = (
     const alias: string[] = []
     /** The setup files, as paths from the project root. */
     const setup: string[] = []
+    /** The keys of `test` that have a note in OTHER_KEYS. */
+    const others = new Set<string>()
     const names = (object: Node | undefined): string[] =>
       object?.type === 'ObjectExpression'
         ? (object.properties as Node[]).map(p => keyOf(p) ?? 'a computed key')
@@ -435,6 +456,7 @@ export const viteDefine = (
         }
       else if (given) hard.push('not a plain object')
       alias.push(...names(get(get(node, 'test'), 'alias')), ...names(get(get(node, 'resolve'), 'alias')))
+      for (const key of Object.keys(OTHER_KEYS)) if (get(get(node, 'test'), key)) others.add(key)
       const files = get(get(node, 'test'), 'setupFiles')
       if (files)
         try {
@@ -528,6 +550,7 @@ export const viteDefine = (
       notes.push(
         `${file} has an alias for imports (${alias.join(', ')}). Add each one to "alias" in "ubq" in package.json, such as "alias": { "$lib/*": "./src/lib/*" }: a target that starts with "./" is a path from the project root. Or use a name that the runtime finds: a relative path, the "imports" key of package.json, or a package of the workspace.`,
       )
+    for (const key of others) notes.push(`${file} has ${key}. ${OTHER_KEYS[key]}`)
     if (setup.length)
       notes.push(
         `${file} has setup files (${setup.join(', ')}). ubq has no setup files. Import each file in each test file that needs it: a hook at the top level of the file is then a hook of that test file.`,
@@ -623,7 +646,7 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
     } catch {
       continue
     }
-    const browser: { url?: string; command?: string | string[] } = {}
+    const browser: { url?: string; command?: string | string[]; timeout?: number; trace?: true } = {}
     const text = (node: Node | undefined): string | undefined => {
       try {
         const value = node && plain(node)
@@ -638,7 +661,12 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
     let workers: Node | undefined
     /** The count of retries, or the note for one that is not a plain number. */
     let retries: number | string | undefined
+    const keys = new Set<string>()
     const walk = (node: Node): void => {
+      for (const key of Object.keys(PLAYWRIGHT_KEYS)) if (get(node, key)) keys.add(key)
+      // A failed test keeps a trace with each value but 'off'.
+      const trace = text(get(node, 'trace'))
+      if (trace && trace !== 'off') browser.trace = true
       browser.url ??= text(get(node, 'baseURL'))
       // One server, or a list of servers.
       const servers = get(node, 'webServer')
@@ -646,6 +674,8 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
       server ??= list.map(one => text(get(one, 'url'))).find(Boolean)
       const commands = list.map(one => text(get(one, 'command'))).filter(one => one !== undefined)
       if (commands.length) browser.command ??= commands.length === 1 ? commands[0] : commands
+      const limit = list.map(one => get(one, 'timeout')).find(one => typeof one?.value === 'number')
+      if (limit) browser.timeout ??= limit.value as number
       workers ??= get(node, 'workers')
       const again = get(node, 'retries')
       if (again) retries = again.type === 'Literal' && isCount(again.value) ? again.value : retryNote(file)
@@ -658,6 +688,11 @@ export const playwrightNotes = (root: string, parse: Parse, children: Children):
         ? `ubq does not read ${file}. For the address of the pages and the server of the tests, add to "ubq" in package.json: "browser": ${JSON.stringify(browser)}`
         : `ubq does not read ${file}. If the tests load pages from a server, add its address to "ubq" in package.json: "browser": { "url": "http://localhost:3000", "command": "npm run dev" }`,
     )
+    if (browser.trace && !browser.url)
+      notes.push(
+        `${file} has trace. To keep a trace of each failed test, add to "ubq" in package.json: "browser": { "trace": true }`,
+      )
+    for (const key of keys) notes.push(`${file} has ${key}. ${PLAYWRIGHT_KEYS[key]}`)
     if (retries)
       notes.push(
         typeof retries === 'string'

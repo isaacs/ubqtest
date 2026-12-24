@@ -1357,6 +1357,12 @@ test('a click adds one', () => {
   `afterEach` when it loads, and gives it its `cleanup`. Do not
   call that `cleanup` in the test. Import the hooks in your own
   code, as in each other test file.
+- `waitFor(fn)` of Testing Library calls the function again after
+  it throws. A failed assertion of ubq fails the test also if
+  other code catches its error, so do not put an assertion in
+  that function. Use `await assert.eventually(() => value,
+  pattern)`, or throw a plain error in the function: `if
+  (!isMatch(value, pattern)) throw new Error('not yet')`.
 - One DOM is for the whole test file. `document.body` is empty at
   the start of a test only if the test before removed what it
   added: Testing Library does. A value that a test sets, such as

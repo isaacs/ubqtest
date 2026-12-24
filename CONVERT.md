@@ -321,9 +321,10 @@ the scripts of `package.json` give to vitest (`vitest run
 
 ## The type check
 
-- The old tool did not check the types of the tests, and ubq
-  does in each run. A large conversion can have hundreds of type
-  errors. They are real, but you can do the tests first. If the
+- Most old tools did not check the types of the tests, and ubq
+  does in each run. (vitest does with `typecheck.enabled`, for
+  its files of type tests.) A large conversion can have hundreds
+  of type errors. They are real, but you can do the tests first. If the
   type checker finds more than 5 errors after the conversion,
   `ubq convert` writes `"typecheck": "warn"` in the `ubq` key: a
   run prints the type errors on stderr, and does not fail for
@@ -1632,7 +1633,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `await expect(page).toHaveTitle(t)`, `toHaveURL(u)` | `await assert.eventually(() => page.title(), t)`, `() => page.url(), u` (for a full URL: a path gets a TODO) |
 | `await expect.poll(fn).toBe(value)` | `await assert.eventually(fn, value)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
-| `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'` |
+| `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'`. A file with no test and with a name that the library does not have, such as `defineConfig` of a config, stays as it is |
 | `import type { Page } from '@playwright/test'` | `import type { Page } from 'playwright-core'`, if each name is a type of the library. A type of the test tool, such as `TestInfo`, keeps the import, with a TODO |
 
 Things to check by hand:
@@ -1659,7 +1660,9 @@ Things to check by hand:
   makes the error on purpose: `browser({ pageErrors: 'allow' })`.
   For each page of the project: `"browser": { "pageErrors":
   "allow" }` in the `ubq` key.
-- **Hooks.** `test.beforeEach(async ({ page }) => { ... })` has a
+- **Hooks.** A hook with no fixture becomes the hook of ubq:
+  `test.beforeAll(async () => { ... })` is `beforeAll(async () =>
+  { ... })`. `test.beforeEach(async ({ page }) => { ... })` has a
   TODO. Make a function that opens the page, and call it in each
   test:
 
@@ -1676,10 +1679,10 @@ Things to check by hand:
   open()`.
 - **`request`.** The request object of a page shares the cookies
   of the page. The `request` fixture of Playwright Test did not.
-  A test with only `request` opens a page now: if that costs too
-  much time, use `fetch`.
+  A test with only `request` gets `apiRequest()`, which starts no
+  browser and shares no cookies.
 - **Other fixtures.** A test that gets `browser` or a fixture that the project made with `test.extend` has a
-  TODO. For a fixture of the project, call a function in the
+  TODO. The other tests of its file convert. For a fixture of the project, call a function in the
   test, with `cleanup()` for its end. For a project with many
   test files that use one `test.extend`, see "Many files with one
   `test.extend`" below.
@@ -1696,7 +1699,8 @@ Things to check by hand:
   browser`.
   For more than one `webServer`, `"command"` is a list of
   commands. `timeout` of `webServer` is `"timeout"` of the
-  `"browser"` key. With `workers`, the command prints a second note, with
+  `"browser"` key, and the note has it. The command prints a note
+  for `globalSetup`, `globalTeardown`, and `reporter`. With `workers`, the command prints a second note, with
   the `"parallel"` key to add. With `workers: 1`: if the test
   files share one server and cannot run at the same time, add
   `"parallel": false`.
@@ -1719,7 +1723,9 @@ Things to check by hand:
   (condition) skip(reason) })`. With no reason, or in a hook, it
   has a TODO.
 - **`test.fail(name, fn)`** becomes `test(name, { fails: 'TODO(ubq):
-  the reason' }, fn)`. `test.fail()` and `test.fail(condition,
+  the reason' }, fn)`. `test.fail(true, 'reason')` as a statement
+  of a test becomes the option of that test: `test(name, { fails:
+  'reason' }, fn)`. `test.fail()` and `test.fail(condition,
   reason)` in a test have a TODO: ubq has no such call. Use the
   option: `{ fails: condition && 'the reason' }`.
 - **`test.describe.configure({ mode: 'serial' })`.** The command
@@ -1790,6 +1796,15 @@ compiler of the old tool made it work: `import Plugin, { make }
 from 'a-commonjs-package'`. Node reports that the module does not
 provide the export. Import the default, and read the name from
 it: `const { make } = Plugin`.
+
+A JSON file is the same: `import { bin } from '../package.json'`
+fails in Node. Import the default with the attribute, and read
+the name from it: `import pkg from '../package.json' with { type:
+'json' }`, then `const { bin } = pkg`.
+
+`process.argv[1]` in a test is the path of the test file, where
+the old tool had the path of its own program. Do not read the
+elements after it: they are not the same in each kind of run.
 
 ## Hooks
 

@@ -146,6 +146,9 @@ const LIBRARY_TYPES = new Set(
   ),
 )
 
+/** The values of the Playwright library that `@playwright/test` also gives. */
+const LIBRARY_VALUES = new Set(['chromium', 'firefox', 'webkit', 'devices', 'errors', 'request', 'selectors'])
+
 /**
  * `expect(locator).name(expected)` of Playwright, which waits for
  * the value: the method that reads the value. `true` is for a check
@@ -819,6 +822,12 @@ export const convertSource = (
   let toEqual = 0
   let matchers = 0
   let framework: string | undefined
+  /** What the imports of the file from `@playwright/test` have, and true for an import of an other test tool. */
+  let playwrightTool = false
+  let playwrightOther = false
+  let otherTool = false
+  /** The browsers of the library that the file imports from `@playwright/test`. */
+  const testLaunchers: string[] = []
   /** True if the tool is only what the text of the file suggests. */
   let guess = false
   let commonJs = false
@@ -1018,6 +1027,13 @@ export const convertSource = (
         continue
       }
       if (FRAMEWORKS[module]) framework = FRAMEWORKS[module]
+      if (module !== '@playwright/test') otherTool = true
+      else if (node.importKind !== 'type')
+        for (const s of node.specifiers as Node[]) {
+          const name = (s.imported as { name?: string } | undefined)?.name
+          if (name === 'test' || name === 'expect') playwrightTool = true
+          else if (s.importKind !== 'type' && !LIBRARY_VALUES.has(String(name))) playwrightOther = true
+        }
       // `import type { Test } from 'tap'`, for the parameter of a
       // helper: the import stays, with a TODO, while a name of it
       // is in the file.
@@ -1064,6 +1080,11 @@ export const convertSource = (
             : s.type === 'ImportNamespaceSpecifier'
               ? '*'
               : ((s.imported as { name?: string; value?: string }).name ?? (s.imported as { value: string }).value)
+        // A value of the library: the import from `playwright-core` has it.
+        if (module === '@playwright/test' && LIBRARY_VALUES.has(imported)) {
+          if (/^(chromium|firefox|webkit)$/.test(imported)) testLaunchers.push(local)
+          continue
+        }
         bind(module, imported, local)
       }
     } else if (node.type === 'VariableDeclaration') {
@@ -1168,6 +1189,11 @@ export const convertSource = (
     ]
     for (const [name, role] of globalRoles) if (free(name)) roles.set(name, role)
   }
+  // A file with no test in it, and with a name that the library
+  // of Playwright does not have: a config, with `defineConfig`.
+  if (playwrightOther && !playwrightTool && !otherTool) return undefined
+  // `chromium.launch()` in a test: `browser()` starts the browser.
+  if (playwrightTool || otherTool) for (const name of testLaunchers) launchers.add(name)
   if (!framework) {
     // jest and mocha give their functions as globals. mocha has no
     // assertions of its own: a file can use node:assert with it.
@@ -2996,12 +3022,20 @@ export const convertSource = (
    */
   let ownBrowser: boolean | undefined
   const hidesBrowser = (): boolean => {
+    /** A function with the `browser` fixture: the name is its own. */
+    const fixture = (n: Node): boolean =>
+      FUNCTION.has(n.type) &&
+      (n.params as Node[])[0]?.type === 'ObjectPattern' &&
+      ((n.params as Node[])[0]!.properties as Node[]).some(
+        p => p.type === 'Property' && nameOf(p.key as Node) === 'browser',
+      )
     const find = (n: Node, parent?: Node): boolean =>
-      (nameOf(n) === 'browser' &&
+      !fixture(n) &&
+      ((nameOf(n) === 'browser' &&
         n.type === 'Identifier' &&
         !(parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) &&
         !(parent?.type === 'Property' && parent.key === n && !parent.computed && !parent.shorthand)) ||
-      children(n).some(child => find(child, n))
+        children(n).some(child => find(child, n)))
     return (ownBrowser ??= find(program))
   }
   /** The test functions whose parameters the command made again. */
@@ -3672,7 +3706,8 @@ export const convertSource = (
         todo(path, TODO.configure)
         return undefined
       }
-      const name = args[0]?.type === 'Literal' || args[0]?.type === 'TemplateLiteral'
+      const name =
+        (args[0]?.type === 'Literal' && typeof args[0].value === 'string') || args[0]?.type === 'TemplateLiteral'
       const parent = path.at(-2)
       const statement = parent?.type === 'ExpressionStatement' ? parent : undefined
       if (owner === 'test' && statement && skipCall(node) && !declares('skip')) {
@@ -3736,6 +3771,38 @@ export const convertSource = (
         replace(body.end, whole.end, '')
         changes++
         return body.body as Node[]
+      }
+      // test.beforeAll(() => {}): a hook with no fixture.
+      const hookFn = args.length === 1 && FUNCTION.has(args[0]!.type) ? args[0]! : undefined
+      if (owner === 'test' && HOOKS.has(method) && hookFn && !(hookFn.params as Node[]).length && !declares(method)) {
+        replace(callee.start, callee.end, method)
+        used.add(method)
+        changes++
+        return args
+      }
+      // test.fail(true, 'reason') as a statement of a test with a
+      // name and a function: the option of the test.
+      const failed = path.at(-5)
+      const failArgs = failed?.type === 'CallExpression' ? (failed.arguments as Node[]) : []
+      if (
+        owner === 'test' &&
+        method === 'fail' &&
+        statement &&
+        args.length === 2 &&
+        args[0]!.type === 'Literal' &&
+        args[0]!.value === true &&
+        args[1]!.type === 'Literal' &&
+        typeof args[1]!.value === 'string' &&
+        args[1]!.value &&
+        roleOf(failed!.callee as Node) === 'test' &&
+        failArgs.length === 2 &&
+        failArgs[1] === path.at(-4) &&
+        path.at(-3)?.type === 'BlockStatement' &&
+        removeStatement(path)
+      ) {
+        edits.push({ start: failArgs[0]!.end, end: failArgs[0]!.end, text: `, { fails: ${text(args[1]!)} }` })
+        changes++
+        return []
       }
       const hint =
         owner !== 'test'
@@ -4906,7 +4973,7 @@ export const convertSource = (
       !not &&
       !promise &&
       (subject.type === 'ChainExpression' ||
-        (method === 'toHaveLength' &&
+        (/^(toHaveLength|toContainEqual)$/.test(method) &&
           (subject.type === 'MemberExpression' ||
             (subject.type === 'Identifier' && optionalName()) ||
             // `text.match(re)` can give null.
@@ -6704,7 +6771,8 @@ const TEST_NAME = /\.test\.([cm]?[jt]s|[jt]sx)$/
 /** The program that formats files, for each formatter package. */
 const FORMATTERS: [pkg: string, bin: string, ...args: string[]][] = [
   ['prettier', 'prettier', '--write'],
-  ['oxfmt', 'oxfmt'],
+  // Not an error if the config of the formatter ignores each file.
+  ['oxfmt', 'oxfmt', '--no-error-on-unmatched-pattern'],
   ['@biomejs/biome', 'biome', 'format', '--write'],
   ['dprint', 'dprint', 'fmt'],
 ]
@@ -6956,7 +7024,8 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   const hints: string[] = []
   let failed = 0
   const unnamed: string[] = []
-  let workers = 0
+  /** The converted files with tests that import from `cloudflare:` or `ubqtest/workers`. */
+  const workers: string[] = []
   /** True if a file had tests of Playwright Test. */
   let playwright = false
   const written: string[] = []
@@ -7145,7 +7214,8 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       (/^\s*(test|describe)\(/m.test(result.code) || result.todos.some(t => t.text === TODO.rootAssert))
     )
       unnamed.push(file)
-    if (workersTest(result.code, file)) workers++
+    // A file with no test in it does not run: only the type check reads it.
+    if (workersTest(result.code, file) && /^\s*(test|describe)\(/m.test(result.code)) workers.push(file)
     out(
       counted`${dry ? 'to convert' : 'converted'} ${file} (${result.framework}): ${result.changes} change|changes, ${result.todos.length} TODO`,
     )
@@ -7267,9 +7337,9 @@ export const convertCommand = async (args: string[], out: (text: string) => void
         out(
           `note: ${path} has "test" in its name. If it is a copy of the wrangler config of the Worker that exists only to leave out "containers" or a service binding, it is not necessary: ubq loads a config with them. Then give the config of the Worker in "config", and remove the copy.`,
         )
-  } else if (workers && !config().workers)
+  } else if (workers.length && !config().workers)
     out(
-      counted`note: ${workers} of these files is|are tests of a Cloudflare Worker. Such a file must run in the Workers runtime. Add to package.json: "ubq": { "workers": [{ "config": "wrangler.jsonc", "include": ["test/**/*.test.ts"] }] }, with the path of the wrangler config and the globs of these files.`,
+      counted`note: ${workers.length} of these files is|are tests of a Cloudflare Worker (${workers.slice(0, 5).join(', ')}${workers.length > 5 ? ', ...' : ''}). Such a file must run in the Workers runtime. Add to package.json: "ubq": { "workers": [{ "config": "wrangler.jsonc", "include": ["test/**/*.test.ts"] }] }, with the path of the wrangler config and the globs of these files.`,
     )
   // Vite puts each define value in the source. ubq sets it as a
   // global. vitest sets each value of `test.env` in the
