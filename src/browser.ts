@@ -4,7 +4,15 @@
 // install` downloads the browser.
 import { existsSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
-import type { Browser, BrowserContextOptions, BrowserServer, BrowserType, Page } from 'playwright-core'
+import type {
+  APIRequest,
+  APIRequestContext,
+  Browser,
+  BrowserContextOptions,
+  BrowserServer,
+  BrowserType,
+  Page,
+} from 'playwright-core'
 import { pageCoverage } from './browser-coverage.ts'
 import { traceDir } from './browser-server.ts'
 import { type BrowserName, config } from './config.ts'
@@ -52,11 +60,10 @@ const traces = new Map<string, number>()
 /** The browsers of the file. The key is the JSON of the `launch` option. */
 const started = new Map<string, Promise<Browser>>()
 
-/** Starts a browser. `own` are the options of the call, which come before those of the configuration. */
-const start = async (own: BrowserLaunch): Promise<Browser> => {
-  let playwright: typeof import('playwright-core')
+/** The Playwright of the project. */
+const load = async (): Promise<typeof import('playwright-core')> => {
   try {
-    playwright = await import('playwright-core')
+    return await import('playwright-core')
     // ubq: not measured: ubq's own playwright-core loads in each test
   } catch (error) {
     if (!/playwright-core/.test(String(error)) || !/not found|cannot find|cannot resolve/i.test(String(error)))
@@ -65,6 +72,11 @@ const start = async (own: BrowserLaunch): Promise<Browser> => {
       "'ubqtest/browser' needs the playwright-core package. Run: npm install --save-dev playwright-core, then: npx ubq browser install",
     )
   }
+}
+
+/** Starts a browser. `own` are the options of the call, which come before those of the configuration. */
+const start = async (own: BrowserLaunch): Promise<Browser> => {
+  const playwright = await load()
   // The variable names a Chromium program.
   const executablePath = browserName === 'chromium' ? process.env.UBQ_BROWSER : undefined
   const options = { ...config().browser?.launch, ...own, ...(executablePath && { executablePath }) }
@@ -237,4 +249,30 @@ export const browser = async ({
         })
     })
   return page
+}
+
+/**
+ * Import from `'ubqtest/browser'`. The project needs the
+ * `playwright-core` package. No browser starts.
+ *
+ * A request context of Playwright, for a test of a server that
+ * needs no page. A path is from the `browser.url` key of the
+ * configuration. The context ends when the test ends.
+ *
+ * ```ts
+ * const request = await apiRequest()
+ * assert.equal((await request.get('/api/health')).status(), 200)
+ * ```
+ *
+ * `options` are the options of `request.newContext` of Playwright,
+ * such as `extraHTTPHeaders`.
+ */
+export const apiRequest = async (
+  options: NonNullable<Parameters<APIRequest['newContext']>[0]> = {},
+): Promise<APIRequestContext> => {
+  const state = current.getStore()
+  if (!state || state.ended) throw new Error('apiRequest() must run in a test, before the test ends. Await the call.')
+  const context = await (await load()).request.newContext({ baseURL: config().browser?.url, ...options })
+  state.cleanups.push(() => context.dispose())
+  return context
 }

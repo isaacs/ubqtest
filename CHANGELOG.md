@@ -206,6 +206,16 @@ New:
   `"timeout"`: the time that the server of `"command"` has to
   answer, in milliseconds. The default is 60 seconds.
 
+- `apiRequest()` of `'ubqtest/browser'` gives a request context of
+  Playwright with the `browser.url` address, and starts no
+  browser. `ubq convert` writes it for a test of Playwright Test
+  that has only the `request` fixture.
+
+- Each process that runs tests of ubq has `UBQ_TEST=1` in its
+  environment, and so does a process that a test starts. A helper
+  that a different test tool also loads reads it before it
+  imports `ubqtest`.
+
 Fixed:
 
 - The code that a child process runs after its test ended is

@@ -1512,8 +1512,15 @@ Which page `page.goto('/path')` loads:
 - A test with no page reads the URL: `import { baseURL } from
   'ubqtest/browser'`, then `fetch(baseURL + '/api')`. It is
   undefined with no `browser.url`. For the request object of
-  Playwright, with its cookies: `(await browser()).request`. The
-  2000 ms limit of a page does not apply to it.
+  Playwright with no browser: `const request = await
+  apiRequest()`, also from `'ubqtest/browser'`. It takes the
+  options of `request.newContext` of Playwright, and it ends when
+  the test ends. For the request object of a page, with its
+  cookies: `page.request`. The 2000 ms limit of a page does not
+  apply to them.
+- `"command"` with a list: ubq waits for `url` only. If the
+  servers need different times to start, `url` must be the
+  address of the slowest one.
 - If the test files share one server and cannot run at the same
   time, add `"parallel": false` to the `ubq` key.
 - A full URL always works: `page.goto('https://example.com')`.
@@ -1925,6 +1932,15 @@ option such as `--conditions=source` works. Bun and Deno get its
 export conditions in `BUN_OPTIONS` and `DENO_CONDITIONS`. A test
 file that runs as a plain program (`node test/a.test.ts`) started
 before ubq read the key: give it the option on the command line.
+
+`UBQ_TEST`: each process that runs tests of ubq has `UBQ_TEST=1`
+in its environment, and so does a process that a test starts. A
+helper that a different test tool also loads reads it before it
+imports `ubqtest`:
+
+```ts
+if (process.env.UBQ_TEST) (await import('ubqtest')).cleanup(stop)
+```
 
 `runs`: a list of runs of the tests, as the `projects` of vitest.
 Each entry has a `name`, and `include`, `exclude`, `env`,

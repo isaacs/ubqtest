@@ -2866,7 +2866,7 @@ test.describe.parallel('at the same time', () => {
       'playwright',
       14,
       `import { assert, describe, test } from 'ubqtest';
-import { browser } from 'ubqtest/browser';
+import { apiRequest, browser } from 'ubqtest/browser';
 import type { Page } from 'playwright-core';
 import { devices } from 'playwright-core';
 import { expect } from '@playwright/test';
@@ -2947,7 +2947,7 @@ describe('the counter', () => {
   });
 
   test('request', async () => {
-    const request = (await browser()).request;
+    const request = await apiRequest();
     assert((await request.get('/api')).ok());
   });
 
@@ -6559,14 +6559,14 @@ test('h', async ({ account }) => {
   const code = (r?.code ?? []).filter(line => !line.startsWith('//'))
   assert.deepEqual(code, [
     "import { assert, test } from 'ubqtest';",
-    "import { baseURL, browser, browserName } from 'ubqtest/browser';",
+    "import { apiRequest, baseURL, browser, browserName } from 'ubqtest/browser';",
     '',
     "test('a', async () => {",
     '  const r = await fetch(`${baseURL}/x`);',
     '  assert.equal(r.status, 200);',
     '});',
     "test('b', async () => {",
-    '  const request = (await browser()).request;',
+    '  const request = await apiRequest();',
     '  const url = baseURL;',
     '  const r = await request.get(`${url}/x`);',
     '  assert.equal(r.status(), 200);',

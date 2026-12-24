@@ -1610,7 +1610,7 @@ install`. After the conversion, remove `@playwright/test`.
 | --- | --- |
 | `test(name, async ({ page }) => { ... })` | `test(name, async () => { const page = await browser() ... })` |
 | `async ({ page, context }) =>` | `const page = await browser()`, `const context = page.context()` |
-| `async ({ request }) =>` | `const request = (await browser()).request` (`page.request` in a test with `page`) |
+| `async ({ request }) =>` | `const request = await apiRequest()`, from `'ubqtest/browser'`: no browser starts (`page.request` in a test with `page`) |
 | `async ({ baseURL }) =>` | `import { baseURL } from 'ubqtest/browser'`: the `browser.url` key |
 | `async ({ browserName }) =>` | `import { browserName } from 'ubqtest/browser'`: the `browser.type` key |
 | `test.describe(name, fn)`, `test.describe.serial`, `test.describe.parallel` | `describe(name, fn)` |

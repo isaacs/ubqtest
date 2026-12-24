@@ -833,7 +833,7 @@ export const convertSource = (
   const libraryValues: string[] = []
   /** True if a test of the file gets its page from `browser()`. */
   let usesBrowser = false
-  const browserValues = new Set<'baseURL' | 'browserName'>()
+  const browserValues = new Set<'apiRequest' | 'baseURL' | 'browserName'>()
   /** The names of the browsers of the Playwright library in the file: `chromium`. */
   const launchers = new Set<string>()
   /** The imports of `cloudflare:test`, and what becomes of their names. */
@@ -2900,8 +2900,9 @@ export const convertSource = (
   /**
    * Playwright: test(name, async ({ page }) => {}). The page is a
    * call of `browser()` now, at the start of the test. The context
-   * and the request come from the page. `baseURL` and
-   * `browserName` are imports.
+   * and the request come from the page. With no page and no
+   * context, the request is a call of `apiRequest()`. `baseURL`
+   * and `browserName` are imports.
    */
   const pageFixtures = (call: Node, fn: Node, path: Node[]): void => {
     const body = fn.body as Node
@@ -2913,13 +2914,16 @@ export const convertSource = (
           )
         : undefined
     const local = (key: string): string | undefined => names?.find(([k]) => k === key)?.[1]
+    /** The test has the request and no page: it needs no browser. */
+    const alone = !!local('request') && !local('page') && !local('context')
     if (
       !names ||
       body.type !== 'BlockStatement' ||
       names.some(([key, value]) => !value || !/^(page|context|request|baseURL|browserName)$/.test(key!)) ||
       // A name of the file hides the import.
-      (names.some(([key]) => key !== 'baseURL' && key !== 'browserName') && hidesBrowser()) ||
-      (['baseURL', 'browserName'] as const).some(key => local(key) && declares(key))
+      (!alone && names.some(([key]) => key !== 'baseURL' && key !== 'browserName') && hidesBrowser()) ||
+      (['baseURL', 'browserName'] as const).some(key => local(key) && declares(key)) ||
+      (alone && declares('apiRequest'))
     )
       return todo(path, TODO.fixture)
     const lines: string[] = []
@@ -2928,13 +2932,17 @@ export const convertSource = (
     // context has the same request object as its page.
     const page = local('page') ?? '(await browser())'
     if (local('context')) lines.push(`const ${local('context')} = ${page}.context()`)
-    if (local('request')) lines.push(`const ${local('request')} = ${local('page') ?? local('context') ?? page}.request`)
+    if (alone) {
+      browserValues.add('apiRequest')
+      lines.push(`const ${local('request')} = await apiRequest()`)
+    } else if (local('request')) lines.push(`const ${local('request')} = ${local('page') ?? local('context')}.request`)
     for (const key of ['baseURL', 'browserName'] as const) {
       if (!local(key)) continue
       browserValues.add(key)
       if (local(key) !== key) lines.push(`const ${local(key)} = ${key}`)
     }
     const opens = lines.some(line => line.includes('browser()'))
+    const waits = opens || alone
     const inner = body.body as Node[]
     const indent = inner.length ? indentAt(inner[0]!.start) : `${indentAt(call.start)}  `
     // The form of the statements of the file.
@@ -2947,7 +2955,7 @@ export const convertSource = (
         text:
           lines.map(line => `\n${indent}${line}${end}`).join('') + (inner.length ? '' : `\n${indentAt(call.start)}`),
       })
-      if (opens && !fn.async && !madeAsync.has(fn)) {
+      if (waits && !fn.async && !madeAsync.has(fn)) {
         edits.push({ start: fn.start, end: fn.start, text: 'async ' })
         madeAsync.add(fn)
       }

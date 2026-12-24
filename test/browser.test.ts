@@ -234,10 +234,22 @@ test('a list of server commands, and a server that answers before the run', { ..
   writeFileSync(
     join(p.dir, 'address.test.ts'),
     `import { assert, test } from 'ubqtest'
-import { baseURL, browser } from 'ubqtest/browser'
+import { apiRequest, baseURL, browser } from 'ubqtest/browser'
 test('address', async () => {
   assert.equal(baseURL, 'http://localhost:${port}')
   assert.match(await (await fetch(baseURL + '/b')).text(), /served \\/b/)
+  // A process that runs tests of ubq has this variable.
+  assert.equal(process.env.UBQ_TEST, '1')
+})
+const outside = await apiRequest().catch((error: Error) => error.message)
+let kept: Awaited<ReturnType<typeof apiRequest>>
+test('a request with no browser', async () => {
+  kept = await apiRequest({ extraHTTPHeaders: { a: 'b' } })
+  assert.match(await (await kept.get('/b')).text(), /served \\/b/)
+})
+test('the request context ended with its test', async () => {
+  await assert.rejects(kept.get('/b'), /has been closed/)
+  assert.equal(outside, 'apiRequest() must run in a test, before the test ends. Await the call.')
 })
 test('a request to a slow server', { timeout: 30_000 }, async () => {
   const request = (await browser()).request
@@ -247,7 +259,7 @@ test('a request to a slow server', { timeout: 30_000 }, async () => {
   )
   p.configure({ browser: { url: `http://localhost:${port}`, command: ['node app/second.js', 'node app/server.js'] } })
   const list = p.ubq('address.test.ts')
-  assert.equal(list.last, 'pass: 2 tests', list.out + list.err)
+  assert.equal(list.last, 'pass: 4 tests', list.out + list.err)
   assert.equal(stopped(), true)
   const second = +readFileSync(join(p.dir, 'second.pid'), 'utf8')
   // ubq: not measured: the process of the second command ended

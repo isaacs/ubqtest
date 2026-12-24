@@ -72,6 +72,9 @@ else startPlain()
 // `ubq` shows output only for a test that failed. A plain program
 // keeps its console, so that it is easy to debug.
 if (process.env.UBQ_CAPTURE) startCapture(currentFile)
+// A helper that a different test tool also loads reads this
+// variable: it is in each process that runs tests of ubq.
+process.env.UBQ_TEST = '1'
 // Processes that the tests start must not get these.
 setUpdate(!!process.env.UBQ_UPDATE)
 for (const name of [

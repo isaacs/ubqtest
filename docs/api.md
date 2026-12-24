@@ -44,6 +44,7 @@ the order of the alphabet.
   - [`testdir`](#testdir)
   - [`timersMayStay`](#timersmaystay)
 - [`ubqtest/browser`](#ubqtest-browser)
+  - [`apiRequest`](#apirequest)
   - [`baseURL`](#baseurl)
   - [`browser`](#browser)
   - [`BrowserLaunch`](#browserlaunch)
@@ -1006,6 +1007,27 @@ const timersMayStay: (reason: string) => void;
 ## `ubqtest/browser`
 
 Import from `'ubqtest/browser'`.
+
+### `apiRequest`
+
+Import from `'ubqtest/browser'`. The project needs the
+`playwright-core` package. No browser starts.
+
+A request context of Playwright, for a test of a server that
+needs no page. A path is from the `browser.url` key of the
+configuration. The context ends when the test ends.
+
+```ts
+const request = await apiRequest()
+assert.equal((await request.get('/api/health')).status(), 200)
+```
+
+`options` are the options of `request.newContext` of Playwright,
+such as `extraHTTPHeaders`.
+
+```ts
+const apiRequest: (options?: NonNullable<Parameters<APIRequest['newContext']>[0]>) => Promise<APIRequestContext>;
+```
 
 ### `baseURL`
 
