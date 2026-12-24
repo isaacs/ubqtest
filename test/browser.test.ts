@@ -33,7 +33,7 @@ test('eventually: a value that never matches fails with the last value', () => {
   cleanup(() => remove(p.dir))
   writeFileSync(
     join(p.dir, 'wait.test.ts'),
-    `import { assert, test } from 'ubqtest'
+    `import { any, assert, test } from 'ubqtest'
 test('never', async () => {
   let n = 0
   await assert.eventually(() => ({ n: ++n > 0 ? 1 : 0, more: true }), { n: 2 })
@@ -44,6 +44,9 @@ test('not awaited', () => {
 test('later', async () => {
   const from = Date.now()
   await assert.eventually(async () => Date.now() - from > 100, true)
+  // The result is the value that matched.
+  const n: number = await assert.eventually(() => Date.now() - from, any.number)
+  assert(n >= 100)
 })
 test('a short limit', async () => {
   await assert.eventually(() => 1, 2, { timeout: 60 }, 'with a message')

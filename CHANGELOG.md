@@ -3,7 +3,7 @@
 ## 2.0
 
 Breaking: a project that passes on 1.11 can fail on 2.0 in these
-seven cases.
+eight cases.
 
 - `calls[n].args` of a typed spy has the types of the parameters.
   It was `unknown[]`. An `assert.deepEqual` or `assert.equal` on
@@ -50,6 +50,11 @@ seven cases.
   now needs a command that can start. If only some test files
   need the server, put the `browser` key in an entry of the
   `runs` key that has those files as its `include`.
+
+- `assert.eventually` resolves to the value that matched. It was
+  `Promise<void>`. A function with the return type
+  `Promise<void>` that returns the call is a type error. Add
+  `await` and no `return`.
 
 New:
 

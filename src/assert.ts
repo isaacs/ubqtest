@@ -346,24 +346,25 @@ export interface Assert {
    * As `match`, for a value that changes with time, such as the text
    * of a page. Calls `fn` again and again until its value matches
    * `pattern`. Fails after 2000 ms with the last value, or after
-   * the `timeout` of the options. The result must be awaited.
+   * the `timeout` of the options. The result must be awaited. It
+   * is the value that matched.
    *
    * ```ts
    * await assert.eventually(() => page.title(), 'Done')
-   * await assert.eventually(() => server.port, any.number, { timeout: 10_000 })
+   * const port = await assert.eventually(() => server.port, any.number, { timeout: 10_000 })
    * ```
    */
   eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(
     fn: () => T,
     pattern: P & Checked<P>,
     message?: string,
-  ): Promise<void>
+  ): Promise<Awaited<T>>
   eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(
     fn: () => T,
     pattern: P & Checked<P>,
     options: EventuallyOptions,
     message?: string,
-  ): Promise<void>
+  ): Promise<Awaited<T>>
   /**
    * Passes if the text of `value` is the text in the snapshot file
    * of the test file. `ubq --update <test>` writes the file. The
@@ -954,7 +955,7 @@ const methods = {
     pattern: unknown,
     options?: string | EventuallyOptions,
     message?: string,
-  ): Promise<void> {
+  ): Promise<unknown> {
     let ms = EVENTUALLY_MS
     if (typeof options === 'object') {
       ms = options.timeout
@@ -969,7 +970,7 @@ const methods = {
       for (;;) {
         const actual = await fn()
         const diff = diffDeep(actual, pattern, true)
-        if (!diff.diffs.length) return
+        if (!diff.diffs.length) return actual
         if (now() >= end)
           fail(
             state,

@@ -1478,7 +1478,8 @@ Things to check by hand:
   checker reports a fake value with too few properties, cast it: `{
   userAgent: 'x' } as Navigator`.
 - **`vi.waitFor(fn)`, `vi.waitUntil(fn)`.** `await
-  assert.eventually(() => value, pattern)`. `ubq convert` changes
+  assert.eventually(() => value, pattern)`. It resolves to the
+  value that matched, as `vi.waitFor` does. `ubq convert` changes
   the statement `await vi.waitUntil(fn)` to `await
   assert.eventually(fn, value => !!value)`, in a file with no fake
   timers, if the time limit is a number or is not there. A limit
