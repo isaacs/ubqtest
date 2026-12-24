@@ -155,7 +155,8 @@ const write = (dir: string, files: Files): void => {
   }
 }
 
-const safe = (text: string): string => text.replace(/[^A-Za-z0-9._-]+/g, '-')
+/** `text` as a file name. */
+export const safe = (text: string): string => text.replace(/[^A-Za-z0-9._-]+/g, '-')
 
 /** Folders that `testdir` made, by path. For the `-2` of a second call. */
 const made = new Map<string, number>()

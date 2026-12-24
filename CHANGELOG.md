@@ -3,7 +3,7 @@
 ## 2.0
 
 Breaking: a project that passes on 1.11 can fail on 2.0 in these
-six cases.
+seven cases.
 
 - `calls[n].args` of a typed spy has the types of the parameters.
   It was `unknown[]`. An `assert.deepEqual` or `assert.equal` on
@@ -42,6 +42,14 @@ six cases.
   there, ran in the same call. That is how vitest does it, so a
   converted `advanceTimersToNextTimer` needs no change. Call
   `next()` one more time, or use `tick(0)`.
+
+- With `browser.command`, ubq starts the server for each run.
+  Before, it started the server only if the text of a test file
+  of the run had `ubqtest/browser`, so a test file that gets its
+  browser tests from a helper had no server. A run of other tests
+  now needs a command that can start. If only some test files
+  need the server, put the `browser` key in an entry of the
+  `runs` key that has those files as its `include`.
 
 New:
 
@@ -190,6 +198,13 @@ New:
 - `ubq convert` prints the count of type errors that are left,
   and the count before the conversion. It writes `s.restore()`
   for a helper that gives `{ restore: () => spy.mockRestore() }`.
+
+- The `browser` key has three more parts. `"trace": true`: a
+  failed test keeps a Playwright trace of each page in
+  `.ubq/traces`, and the failure names the file. `"pageErrors":
+  "allow"`: an error that a page does not catch fails no test.
+  `"timeout"`: the time that the server of `"command"` has to
+  answer, in milliseconds. The default is 60 seconds.
 
 Fixed:
 

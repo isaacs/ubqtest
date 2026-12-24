@@ -1,6 +1,6 @@
 // `ubqtest/browser`: a page of a real browser, and `assert.eventually`.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -93,6 +93,7 @@ test('page error', { timeout: 30_000 }, async () => {
   await assert.eventually(() => page.title(), 'never')
 })
 test('no element', { timeout: 30_000 }, async () => {
+  await browser()
   const page = await browser()
   await page.goto('/page.html')
   await page.click('#absent')
@@ -122,6 +123,29 @@ test('wrong option', async () => {
   assert.match(r.out, /FAIL page\.test\.ts > no element\n  .*Timeout 2000ms exceeded/)
   assert.match(r.out, /waiting for locator\('#absent'\)/)
   assert.equal(r.code, 1)
+  assert.equal(existsSync(join(p.dir, '.ubq/traces')), false)
+  // The keys of the configuration: each page allows its errors, and
+  // each failed test keeps a trace.
+  p.configure({ browser: { pageErrors: 'allow', trace: true } })
+  const kept = p.ubq('page.test.ts')
+  assert.equal(kept.last, 'fail: 2 failed, 2 passed')
+  assert.equal(kept.out.includes('an error in the page'), false)
+  assert.match(
+    kept.out,
+    /waiting for locator\('#absent'\)[^]*?\n  trace: npx playwright-core show-trace \.ubq\/traces\/page\.test\.ts\/no-element\.zip\n/,
+  )
+  assert.deepEqual(readdirSync(join(p.dir, '.ubq/traces/page.test.ts')).sort(), [
+    'no-element-2.zip',
+    'no-element.zip',
+    'page-error.zip',
+  ])
+  // The next run removes the traces.
+  assert.equal(p.ubq('pass.ts').code, 0)
+  assert.equal(existsSync(join(p.dir, '.ubq/traces')), false)
+  for (const bad of [{ trace: 1 }, { pageErrors: true }, { url: 'http://localhost:1', timeout: 0 }]) {
+    p.configure({ browser: bad })
+    assert.match(p.ubq('pass.ts').err, /"ubq\.browser" in package\.json must be an object with "url"/)
+  }
 })
 
 /**
@@ -187,11 +211,12 @@ test('the runner starts the server of the configuration, and stops it', { ...ski
     assert.match(r.stdout, /^pass: 1 test/, r.stdout + r.stderr)
     assert.equal(stopped(), true)
   }
-  // A run with no browser test does not start the server.
+  // A run with no browser test starts the server too: a test file
+  // can get its browser tests from a helper.
   rmSync(join(p.dir, 'server.pid'))
   assert.equal(p.ubq('pass.ts').code, 0)
-  assert.equal(p.ubq('pass.ts', 'mock.ts').last, 'fail: 2 failed, 7 passed, 1 skipped')
-  assert.equal(existsSync(join(p.dir, 'server.pid')), false)
+  assert.equal(existsSync(join(p.dir, 'server.pid')), true)
+  assert.equal(stopped(), true)
   // Two files: the test processes are children of the runner.
   const two = p.ubq('served.test.ts', 'pass.ts')
   assert.deepEqual([two.last, two.err], ['pass: 6 tests, 1 skipped', ''], two.out)
@@ -258,6 +283,12 @@ test('a request to a slow server', { timeout: 30_000 }, async () => {
   assert.match(
     bad.err,
     /"ubq\.browser\.command" in package\.json \(node app\/absent\.js\) ended with exit code 1\. Its output is in \.ubq[\\/]browser-server\.log/,
+  )
+  // A server that does not answer in the time of the `timeout` key.
+  p.configure({ browser: { url: `http://localhost:${port}`, command: 'node app/second.js', timeout: 300 } })
+  assert.match(
+    p.ubq('served.test.ts').err,
+    /\(node app\/second\.js\) did not answer at http:\/\/localhost:\d+ in 300 ms\. If the server needs more time: "timeout" in "ubq\.browser"\. Its output/,
   )
   // A command that ends with no output.
   writeFileSync(join(p.dir, 'app/quiet.js'), '')

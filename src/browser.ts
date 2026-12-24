@@ -6,10 +6,11 @@ import { existsSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { Browser, BrowserContextOptions, BrowserServer, BrowserType, Page } from 'playwright-core'
 import { pageCoverage } from './browser-coverage.ts'
+import { traceDir } from './browser-server.ts'
 import { type BrowserName, config } from './config.ts'
 import { COUNTER_NAME } from './counters.ts'
-import { fileCleanups } from './fixtures.ts'
-import { projectRoot } from './project.ts'
+import { fileCleanups, safe } from './fixtures.ts'
+import { projectRoot, rel } from './project.ts'
 import { current, moreCoverage } from './state.ts'
 
 /**
@@ -44,6 +45,9 @@ export type BrowserLaunch = NonNullable<Parameters<BrowserType['launchServer']>[
 
 /** The time limit of an action on a page. `assert.eventually` has the same limit. */
 const ACTION_MS = 2000
+
+/** Trace files of the process, by path. For the `-2` of a second page of a test. */
+const traces = new Map<string, number>()
 
 /** The browsers of the file. The key is the JSON of the `launch` option. */
 const started = new Map<string, Promise<Browser>>()
@@ -126,7 +130,8 @@ export const prepareContext = async (context: { addInitScript(script: string): P
 export interface BrowserOptions extends BrowserContextOptions {
   /**
    * `'allow'`: an error that the page does not catch does not fail
-   * the test.
+   * the test. The `browser.pageErrors` key of the configuration
+   * gives this option to each call.
    */
   pageErrors?: 'allow'
   /**
@@ -157,10 +162,18 @@ export interface BrowserOptions extends BrowserContextOptions {
  * `options` are the options of `browser.newContext` of Playwright,
  * such as `viewport` or `locale`, and `pageErrors` and `launch`.
  *
+ * With the `browser.trace` key of the configuration, a failed test
+ * keeps a trace of the page in `.ubq/traces`, and the failure names
+ * the file.
+ *
  * The code that a page runs is coverage of the test in Chromium
  * only: Firefox and WebKit do not record it.
  */
-export const browser = async ({ pageErrors, launch = {}, ...options }: BrowserOptions = {}): Promise<Page> => {
+export const browser = async ({
+  pageErrors = config().browser?.pageErrors,
+  launch = {},
+  ...options
+}: BrowserOptions = {}): Promise<Page> => {
   const state = current.getStore()
   if (!state || state.ended) throw new Error('browser() must run in a test, before the test ends. Await the call.')
   if (pageErrors !== undefined && pageErrors !== 'allow')
@@ -173,6 +186,20 @@ export const browser = async ({ pageErrors, launch = {}, ...options }: BrowserOp
   const url = config().browser?.url
   const context = await (await running).newContext({ baseURL: url ?? STATIC, ...options })
   state.cleanups.push(() => context.close())
+  if (config().browser?.trace) {
+    await context.tracing.start({ screenshots: true, snapshots: true })
+    // This cleanup runs before the one that closes the context.
+    state.cleanups.push(async () => {
+      if (!state.failure) return context.tracing.stop()
+      const [file, ...names] = state.id.split(' > ')
+      const base = join(traceDir(), ...file!.split('/').map(safe), safe(names.join(' > ')))
+      const n = (traces.get(base) ?? 0) + 1
+      traces.set(base, n)
+      const path = `${base}${n > 1 ? `-${n}` : ''}.zip`
+      await context.tracing.stop({ path })
+      state.failure.message += `\ntrace: npx playwright-core show-trace ${rel(path)}`
+    })
+  }
   // A wait for an element that never comes ends before the test does,
   // with a message that names the element. The limit is for each
   // page, and not for the context: a request of `context.request`

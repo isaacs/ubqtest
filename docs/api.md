@@ -1037,6 +1037,10 @@ from that URL.
 `options` are the options of `browser.newContext` of Playwright,
 such as `viewport` or `locale`, and `pageErrors` and `launch`.
 
+With the `browser.trace` key of the configuration, a failed test
+keeps a trace of the page in `.ubq/traces`, and the failure names
+the file.
+
 The code that a page runs is coverage of the test in Chromium
 only: Firefox and WebKit do not record it.
 
@@ -1085,7 +1089,8 @@ launch?: BrowserLaunch;
 #### `BrowserOptions.pageErrors`
 
 `'allow'`: an error that the page does not catch does not fail
-the test.
+the test. The `browser.pageErrors` key of the configuration
+gives this option to each call.
 
 ```ts
 pageErrors?: 'allow';
@@ -1619,7 +1624,8 @@ launch?: BrowserLaunch;
 #### `BrowserOptions.pageErrors`
 
 `'allow'`: an error that the page does not catch does not fail
-the test.
+the test. The `browser.pageErrors` key of the configuration
+gives this option to each call.
 
 ```ts
 pageErrors?: 'allow';

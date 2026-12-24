@@ -242,7 +242,8 @@ person or an agent must decide (subtests, module mocks), it writes a
   and Chromium, Firefox, or WebKit: `import { browser } from
   'ubqtest/browser'`. The project installs `playwright-core`. For tests of a server, the
   `browser` key names its address and the commands that start
-  it, and a test reads the address as `baseURL`.
+  it, and a test reads the address as `baseURL`. With `"trace":
+  true` in that key, a failed test keeps a Playwright trace.
 - Component tests run with the DOM of jsdom or of happy-dom: the
   `dom` key, on Node and Bun. The project installs the package.
   On Node, a `.tsx` test file needs the `transform` key.

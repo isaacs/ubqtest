@@ -1,11 +1,10 @@
 // The server of the pages for `ubqtest/browser`: the `browser` key
 // of the configuration. The runner starts each command of
-// `browser.command` if a test file of the run imports
-// `ubqtest/browser` and nothing answers at `browser.url`.
+// `browser.command` if nothing answers at `browser.url`.
 import { spawn } from 'node:child_process'
-import { closeSync, openSync, readFileSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { config, eachEntry, UsageError } from './config.ts'
+import { config, eachEntry, runName, UsageError } from './config.ts'
 import { projectRoot, rel, stateDir } from './project.ts'
 
 const START_MS = 60_000
@@ -27,6 +26,9 @@ export const installArgs = (): string[] => {
   return !names.includes('') || full.includes('chromium') ? full : ['chromium', ...full, '--only-shell']
 }
 
+/** The folder of the traces of the run, or of its entry of `runs`. */
+export const traceDir = (): string => join(stateDir(), 'traces', runName())
+
 const answers = async (url: string): Promise<boolean> => {
   try {
     await fetch(url, { signal: AbortSignal.timeout(1000) })
@@ -37,16 +39,16 @@ const answers = async (url: string): Promise<boolean> => {
 }
 
 /**
- * Starts the servers, if the run needs them. `files` are the test
- * files of the run. `started` gets the process ID of each server
+ * Removes the traces of the run before this one, and starts the
+ * servers if nothing answers at the address. `started` gets the process ID of each server
  * at its start, which is the leader of a new process group (not on
  * Windows): the caller stops it, also if a different server fails.
  */
-export const startBrowserServer = async (files: string[], started: (pid: number) => void): Promise<void> => {
-  const { url, command } = config().browser ?? {}
+export const startBrowserServer = async (started: (pid: number) => void): Promise<void> => {
+  const { url, command, timeout = START_MS, trace } = config().browser ?? {}
+  if (trace) rmSync(traceDir(), { recursive: true, force: true })
   if (!url || !command) return
   const root = projectRoot()
-  if (!files.some(file => readFileSync(join(root, file), 'utf8').includes('ubqtest/browser'))) return
   if (await answers(url)) return
   const log = join(stateDir(), 'browser-server.log')
   const fd = openSync(log, 'w')
@@ -66,12 +68,12 @@ export const startBrowserServer = async (files: string[], started: (pid: number)
     started(child.pid!)
   }
   closeSync(fd)
-  const end = Date.now() + START_MS
+  const end = Date.now() + timeout
   while (!(await answers(url))) {
     const why = ended
       ? `(${ended[0]}) ended with exit code ${ended[1]}`
       : Date.now() > end
-        ? `(${[command].flat().join(', ')}) did not answer at ${url} in ${START_MS / 1000} seconds` // ubq: not measured: a test of this waits 60 seconds
+        ? `(${[command].flat().join(', ')}) did not answer at ${url} in ${timeout} ms. If the server needs more time: "timeout" in "ubq.browser"`
         : undefined
     if (why) {
       const output = readFileSync(log, 'utf8').trim().split('\n').slice(-5).join('\n  ')

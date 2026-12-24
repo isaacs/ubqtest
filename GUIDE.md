@@ -1415,7 +1415,9 @@ test('the button counts', async () => {
   not use a fixed wait.
 - The page closes when the test ends. An error that the page
   does not catch fails the test. For a page that makes such an
-  error on purpose: `browser({ pageErrors: 'allow' })`.
+  error on purpose: `browser({ pageErrors: 'allow' })`. For a
+  project where most pages do that: `"browser": { "pageErrors":
+  "allow" }` in the `ubq` key.
 - An action waits 2000 ms for its element. Then it fails, and the
   message names the element. A wait for an event has the same
   limit: `page.waitForRequest`, `page.waitForResponse`,
@@ -1465,6 +1467,22 @@ The calls of a file with the same `launch` share it. `ubq browser
 install` reads only the key: for a `channel` or `headless: false`
 in a call, run `npx playwright-core install chromium`.
 
+Traces: with `"browser": { "trace": true }` in the `ubq` key, a
+failed test keeps a Playwright trace of each page of `browser()`,
+with screenshots and DOM snapshots. The failure names the file:
+
+```
+trace: npx playwright-core show-trace .ubq/traces/test/cart.test.ts/total.zip
+```
+
+- A test that passes keeps no trace. Each run removes the traces
+  of the run before it.
+- A second page of one test has `-2` at the end of the name. An
+  entry of the `runs` key has its own folder:
+  `.ubq/traces/<name>/`.
+- In CI, upload the `.ubq/traces` folder of a failed job.
+- The record of a trace makes each browser test slower.
+
 Coverage: only Chromium records it. A test in Firefox or WebKit
 gives no coverage of the code that its page runs. So `ubq
 --changed` does not select that test for a change to that code,
@@ -1483,11 +1501,14 @@ Which page `page.goto('/path')` loads:
   page cannot load TypeScript: build first, or use a server.
 - With `"ubq": { "browser": { "url": "http://localhost:5173" } }`
   in `package.json`: the path at that URL. Add `"command": "npm
-  run dev"` and `ubq` starts the server for a run with a test
-  file that imports `'ubqtest/browser'`, if nothing answers at
-  the URL, and stops it after the run. `"command"` can be a list
-  of commands, for more than one server. `node <test file>` does
-  not start the server.
+  run dev"` and `ubq` starts the server for each run, if nothing
+  answers at the URL, and stops it after the run. `"command"` can
+  be a list of commands, for more than one server. `node <test
+  file>` does not start the server. The server has 60 seconds to
+  answer. For a different limit: `"timeout": 120000` in the
+  `browser` key, in milliseconds. If only some test files need
+  the server, put the `browser` key in an entry of the `runs` key
+  that has those files as its `include`.
 - A test with no page reads the URL: `import { baseURL } from
   'ubqtest/browser'`, then `fetch(baseURL + '/api')`. It is
   undefined with no `browser.url`. For the request object of

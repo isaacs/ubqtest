@@ -1345,14 +1345,11 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   }
   if (pretest) setup!.pretest(pretest)
 
-  // The server of the pages, for test files that use the browser.
-  await startBrowserServer(
-    files.map(f => f.file),
-    server => {
-      addGroup(server)
-      process.on('exit', () => killGroup(server))
-    },
-  )
+  // The server of the pages.
+  await startBrowserServer(server => {
+    addGroup(server)
+    process.on('exit', () => killGroup(server))
+  })
 
   // Each run of a TypeScript project also checks the types.
   // A Workers test file cannot load in this process.

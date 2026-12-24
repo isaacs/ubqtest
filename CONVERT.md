@@ -1648,6 +1648,8 @@ Things to check by hand:
 - **Errors in the page.** An error that the page does not catch
   fails the test of ubq. Playwright Test ignores it. If the page
   makes the error on purpose: `browser({ pageErrors: 'allow' })`.
+  For each page of the project: `"browser": { "pageErrors":
+  "allow" }` in the `ubq` key.
 - **Hooks.** `test.beforeEach(async ({ page }) => { ... })` has a
   TODO. Make a function that opens the page, and call it in each
   test:
@@ -1684,7 +1686,8 @@ Things to check by hand:
   `"runs"` key with one entry for each browser: see `ubq guide
   browser`.
   For more than one `webServer`, `"command"` is a list of
-  commands. With `workers`, the command prints a second note, with
+  commands. `timeout` of `webServer` is `"timeout"` of the
+  `"browser"` key. With `workers`, the command prints a second note, with
   the `"parallel"` key to add. With `workers: 1`: if the test
   files share one server and cannot run at the same time, add
   `"parallel": false`.
@@ -1749,9 +1752,11 @@ Things to check by hand:
   `...rest`. A fixture with work after `use()` puts that work in
   `cleanup()`. A `myTest.skip(condition)` in a test becomes `if
   (condition) skip('reason')`, with `skip` from the fixtures.
-- **Screenshots, traces, and video.** ubq keeps none. `toHaveScreenshot`
-  has no form in ubq: tell the user, and do not remove the test
-  with no answer.
+- **Traces, screenshots, and video.** For `trace` of `use`, add
+  `"trace": true` to the `"browser"` key: a failed test keeps a
+  trace, with screenshots, in `.ubq/traces`. ubq keeps no video.
+  `toHaveScreenshot` has no form in ubq: tell the user, and do
+  not remove the test with no answer.
 - **The names of the files.** Playwright Test runs `*.spec.ts`.
   ubq runs `*.test.ts`: rename the files, or set `"include"`.
 

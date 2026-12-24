@@ -75,6 +75,12 @@ export interface BrowserConfig {
   command?: string | string[]
   type?: BrowserName
   launch?: Record<string, unknown>
+  /** The time that the commands have to answer at `url`, in milliseconds. */
+  timeout?: number
+  /** `'allow'`: an error that a page does not catch does not fail the test. */
+  pageErrors?: 'allow'
+  /** True: a failed test keeps a Playwright trace of each of its pages. */
+  trace?: boolean
 }
 
 /** A browser that Playwright can start. */
@@ -110,12 +116,15 @@ const globs = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.eve
  */
 const browser = (v: unknown, part = false): boolean => {
   if (typeof v !== 'object' || !v || Array.isArray(v)) return false
-  const { url, command, type, launch, ...more } = v as Record<string, unknown>
+  const { url, command, type, launch, timeout, pageErrors, trace, ...more } = v as Record<string, unknown>
   return (
     (url === undefined ? part || command === undefined : typeof url === 'string' && URL.canParse(url)) &&
     (command === undefined || (typeof command === 'string' && !!command) || globs(command)) &&
     (type === undefined || type === 'chromium' || type === 'firefox' || type === 'webkit') &&
     (launch === undefined || (typeof launch === 'object' && !!launch && !Array.isArray(launch))) &&
+    (timeout === undefined || (Number.isInteger(timeout) && (timeout as number) > 0)) &&
+    (pageErrors === undefined || pageErrors === 'allow') &&
+    (trace === undefined || typeof trace === 'boolean') &&
     Object.keys(v).length > 0 &&
     !Object.keys(more).length
   )
@@ -220,7 +229,7 @@ const KEYS: Record<keyof Config, [check: (v: unknown) => boolean, form: string]>
   bunInspectorCoverage: [v => typeof v === 'boolean', 'true or false'],
   browser: [
     browser,
-    'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), and "type" ("chromium", "firefox", or "webkit") and "launch" (the launch options of Playwright) for the browser, such as { "url": "http://localhost:5173", "command": "npm run dev" }',
+    'an object with "url", and "command" if ubq must start the server (a command, or a list of commands), "timeout" (milliseconds for the server to start), "type" ("chromium", "firefox", or "webkit") and "launch" (the launch options of Playwright) for the browser, "pageErrors" ("allow"), and "trace" (true or false), such as { "url": "http://localhost:5173", "command": "npm run dev" }',
   ],
   parallel: [isParallel, PARALLEL_FORM],
   baseline: [v => typeof v === 'string' && !!v, 'a command, such as "npm run build"'],
