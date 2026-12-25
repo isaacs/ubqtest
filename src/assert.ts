@@ -346,12 +346,14 @@ export interface Assert {
    * As `match`, for a value that changes with time, such as the text
    * of a page. Calls `fn` again and again until its value matches
    * `pattern`. Fails after 2000 ms with the last value, or after
-   * the `timeout` of the options. The result must be awaited. It
-   * is the value that matched.
+   * the `timeout` of the options. The `interval` option is the
+   * wait between two calls: the default is 20 ms. The result must
+   * be awaited. It is the value that matched.
    *
    * ```ts
    * await assert.eventually(() => page.title(), 'Done')
    * const port = await assert.eventually(() => server.port, any.number, { timeout: 10_000 })
+   * await assert.eventually(() => status(id), 'done', { timeout: 180_000, interval: 5000 })
    * ```
    */
   eventually<T, const P extends Pattern<Awaited<T>> = Pattern<Awaited<T>>>(
@@ -542,7 +544,9 @@ const checkExpected = (name: string, expected: unknown): void => {
 /** The options of `assert.eventually`. */
 export interface EventuallyOptions {
   /** The time limit in ms. The default is 2000. */
-  timeout: number
+  timeout?: number
+  /** The wait between two calls of the function, in ms. The default is 20. */
+  interval?: number
 }
 
 /** The time limit of `assert.eventually`, and the wait between two calls. */
@@ -957,10 +961,20 @@ const methods = {
     message?: string,
   ): Promise<unknown> {
     let ms = EVENTUALLY_MS
+    let wait = POLL_MS
     if (typeof options === 'object') {
-      ms = options.timeout
-      if (Object.keys(options).join() !== 'timeout' || typeof ms !== 'number' || !(ms > 0))
-        throw new TypeError('the options of assert.eventually() are { timeout: ms }, with a number above 0')
+      const keys = Object.keys(options) as (keyof EventuallyOptions)[]
+      if (
+        !keys.length ||
+        keys.some(
+          key => (key !== 'timeout' && key !== 'interval') || typeof options[key] !== 'number' || !(options[key] > 0),
+        )
+      )
+        throw new TypeError(
+          'the options of assert.eventually() are { timeout: ms, interval: ms }, each a number above 0',
+        )
+      ms = options.timeout ?? ms
+      wait = options.interval ?? wait
     } else message = options
     const state = begin()
     const called = new Error()
@@ -984,7 +998,8 @@ const methods = {
             },
             called,
           )
-        await new Promise(resolve => setTimeout(resolve, POLL_MS))
+        // The last call is at the time limit.
+        await new Promise(resolve => setTimeout(resolve, Math.min(wait, end - now())))
       }
     })
   },

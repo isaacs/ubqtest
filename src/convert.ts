@@ -438,7 +438,7 @@ const TODO = {
   asyncGroup:
     'The function of describe must not be async in ubq. Await at the top level of the file, before describe().',
   eventually:
-    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). A check with an option other than a time limit, or with not, has no certain form.",
+    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). The options are { timeout: ms, interval: ms }. A check with a different option, or with not, has no certain form.",
   caught:
     'In ubq, a failed assertion fails the test also if a catch runs. To try assertions and get true or false: passes(() => check(value)). To test a value with no assertion: isMatch(value, pattern).',
   polled:
@@ -449,6 +449,8 @@ const TODO = {
     'mockImport reads a getter of the mock object one time, when it loads the module. Use a plain key, and change its value in the test: stub(mock, key, value).',
   functionValue:
     'A function in the pattern of assert.match is a check: assert.match calls it with the value. toMatchObject compared the value with the function. Write any.deepEqual(fn) at that key.',
+  testInfo:
+    'ubq has no test object. For a unique ID in place of testInfo.testId: crypto.randomUUID(). For testInfo.title, use the text of the name. For a file of the test: testdir(). Then remove the parameter.',
   fixture:
     "ubq has no fixtures. The page is: const page = await browser(), from 'ubqtest/browser'. The context is page.context(), the request is page.request, and baseURL is an export of 'ubqtest/browser'. For a fixture of the project, call a function in the test.",
   pageHook:
@@ -3434,6 +3436,7 @@ export const convertSource = (
           )
         : undefined
     const local = (key: string): string | undefined => names?.find(([k]) => k === key)?.[1]
+    if ((fn.params as Node[]).length > 1) todo(path, TODO.testInfo)
     /** The test has the request and no page: it needs no browser. */
     const alone = !!local('request') && !local('page') && !local('context')
     if (
@@ -4953,45 +4956,61 @@ export const convertSource = (
       framework === 'playwright' && from?.type === 'MemberExpression' && roleOf(from.object as Node) === 'expect'
         ? nameOf(from.property as Node)
         : undefined
-    // `{ timeout: 10000 }` is the option of assert.eventually: the text
-    // to add as its third argument, or '' for other options.
-    const timeoutOf = (options: Node | undefined): string => {
-      const only = options?.type === 'ObjectExpression' ? (options.properties as Node[]) : []
-      const limit =
-        only.length === 1 &&
-        only[0]!.type === 'Property' &&
-        !only[0]!.computed &&
-        nameOf(only[0]!.key as Node) === 'timeout'
-          ? (only[0]!.value as Node)
-          : undefined
-      return limit?.type === 'Literal' && typeof limit.value === 'number' ? `, { timeout: ${text(limit)} }` : ''
+    // `{ timeout: 10000 }` is the option of assert.eventually, and
+    // `{ intervals: [5000] }` of expect.poll is its `interval`: the
+    // text to add as its third argument, or '' for other options.
+    // The options can be a constant of the file.
+    const timeoutOf = (options: Node | undefined, poll = false): string => {
+      const value = options && poll ? constantOf(options) : options
+      const props = value?.type === 'ObjectExpression' ? (value.properties as Node[]) : []
+      const out: string[] = []
+      for (const p of props) {
+        const key = p.type === 'Property' && !p.computed ? nameOf(p.key as Node) : undefined
+        let n = p.value as Node
+        if (poll && key === 'intervals' && n.type === 'ArrayExpression' && (n.elements as Node[]).length === 1)
+          n = (n.elements as Node[])[0]!
+        else if (key !== 'timeout' || (!poll && props.length !== 1)) return ''
+        if (n.type !== 'Literal' || typeof n.value !== 'number' || !(n.value > 0)) return ''
+        out.push(`${key === 'timeout' ? key : 'interval'}: ${text(n)}`)
+      }
+      return out.length ? `, { ${out.join(', ')} }` : ''
     }
     if (form === 'poll') {
       const [fn, more] = base.arguments as Node[]
-      const timed = timeoutOf(more)
+      const timed = timeoutOf(more, true)
       const want = args[0]
       const value = want?.type === 'Literal' || want?.type === 'TemplateLiteral'
       // A pattern of assert.eventually that is an object is partial,
-      // so only a plain value has the same check.
+      // as the pattern of toMatchObject is. For toBe and toEqual,
+      // only a plain value has the same check.
+      const partial = method === 'toMatchObject' && !not && want?.type === 'ObjectExpression'
+      // toBeDefined(), and not.toBe(value): a function tests the value.
+      const test =
+        method === 'toBeDefined' && !not && !args.length
+          ? 'value => value !== undefined'
+          : method === 'toBe' && not && value
+            ? `value => value !== ${text(want!)}`
+            : undefined
       if (
-        not ||
         promise ||
         !fn ||
         (more && !timed) ||
-        args.length !== 1 ||
-        !value ||
-        !/^(toBe|toEqual|toStrictEqual)$/.test(method)
+        !(test || (args.length === 1 && (partial || (!not && value && /^(toBe|toEqual|toStrictEqual)$/.test(method)))))
       ) {
         todo(path, TODO.eventually)
         return [...(base.arguments as Node[]), ...args]
       }
       replace(node.start, fn.start, 'assert.eventually(')
-      replace(fn.end, want!.start, ', ')
-      replace(want!.end, node.end, `${timed})`)
+      if (test) replace(fn.end, node.end, `, ${test}${timed})`)
+      else {
+        replace(fn.end, want!.start, ', ')
+        replace(want!.end, node.end, `${timed})`)
+        if (partial) patterns.add(node)
+      }
       used.add('assert')
       changes++
       awaited(node, path)
-      return [fn, want!]
+      return test ? [fn] : [fn, want!]
     }
     if (base.type !== 'CallExpression' || (roleOf(from) !== 'expect' && form !== 'soft')) return undefined
     const subject = (base.arguments as Node[])[0]

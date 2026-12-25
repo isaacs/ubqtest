@@ -55,9 +55,21 @@ test('a long limit', async () => {
   const from = Date.now()
   await assert.eventually(() => Date.now() - from > 2100, true, { timeout: 4000 })
 })
+test('an interval', async () => {
+  let calls = 0
+  const from = Date.now()
+  // Calls at 0 ms, 150 ms, and 300 ms.
+  await assert.eventually(() => ++calls, 3, { interval: 150 })
+  assert(Date.now() - from >= 290)
+  // The last call is at the time limit, before the next interval.
+  calls = 0
+  await assert.eventually(() => ++calls, 2, { timeout: 100, interval: 5000 })
+})
 test('wrong options', () => {
   // @ts-expect-error a key that is not an option
-  assert.throws(() => assert.eventually(() => 1, 1, { timeout: 60, more: 1 }), /options of assert\\.eventually\\(\\) are \\{ timeout: ms \\}/)
+  assert.throws(() => assert.eventually(() => 1, 1, { timeout: 60, more: 1 }), /options of assert\\.eventually\\(\\) are \\{ timeout: ms, interval: ms \\}/)
+  assert.throws(() => assert.eventually(() => 1, 1, {}), TypeError)
+  assert.throws(() => assert.eventually(() => 1, 1, { interval: 0 }), TypeError)
   assert.throws(() => assert.eventually(() => 1, 1, { timeout: 0 }), TypeError)
   // @ts-expect-error not a number
   assert.throws(() => assert.eventually(() => 1, 1, { timeout: '60' }), TypeError)
@@ -75,7 +87,7 @@ test('wrong options', () => {
     r.out,
     /FAIL wait\.test\.ts > a short limit\n  with a message: the value did not match the pattern in 60 ms\n/,
   )
-  assert.equal(r.last, 'fail: 3 failed, 3 passed')
+  assert.equal(r.last, 'fail: 3 failed, 4 passed')
 })
 
 test('an error in the page fails the test, and a missing element names the element', { ...skip }, () => {

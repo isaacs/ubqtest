@@ -271,6 +271,7 @@ await assert.rejects(promise, expected)   // resolves to the error
 await assert.rejects(promise)      // passes for each rejection. Resolves to the reason, as unknown: for a reason that is not an Error
 await assert.eventually(fn, pattern)      // as match. Calls fn again until it matches, 2000 ms at most. Resolves to the value that matched.
 await assert.eventually(fn, pattern, { timeout: 10_000 })   // a different time limit
+await assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })   // the wait between two calls: 20 ms if not given
 assert.snapshot(value)             // compares with saved text
 assert.fail(message)
 assert.type<typeof value, Expected>()   // the type check fails if the two types differ. At run time, one assertion that does nothing.

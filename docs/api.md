@@ -59,7 +59,7 @@ the order of the alphabet.
 - [Types](#types)
   - [`Assert`](#assert-2)
   - [`EventuallyOptions`](#eventuallyoptions)
-    - [`EventuallyOptions.timeout`](#eventuallyoptions-timeout)
+    - [`EventuallyOptions.interval`](#eventuallyoptions-interval), [`EventuallyOptions.timeout`](#eventuallyoptions-timeout)
   - [`FakeClock`](#fakeclock-1)
     - [`FakeClock[Symbol.dispose]`](#fakeclock-symbol-dispose), [`FakeClock.next`](#fakeclock-next), [`FakeClock.nextSync`](#fakeclock-nextsync), [`FakeClock.now`](#fakeclock-now), [`FakeClock.restore`](#fakeclock-restore), [`FakeClock.runAll`](#fakeclock-runall), [`FakeClock.runAllSync`](#fakeclock-runallsync), [`FakeClock.runPending`](#fakeclock-runpending), [`FakeClock.runPendingSync`](#fakeclock-runpendingsync), [`FakeClock.set`](#fakeclock-set), [`FakeClock.tick`](#fakeclock-tick), [`FakeClock.tickSync`](#fakeclock-ticksync), [`FakeClock.timers`](#fakeclock-timers)
   - [`FakeClockOptions`](#fakeclockoptions)
@@ -338,12 +338,14 @@ assert.equal<T>(actual: T, expected: NoInfer<T>, message?: string): void;
 As `match`, for a value that changes with time, such as the text
 of a page. Calls `fn` again and again until its value matches
 `pattern`. Fails after 2000 ms with the last value, or after
-the `timeout` of the options. The result must be awaited. It
-is the value that matched.
+the `timeout` of the options. The `interval` option is the
+wait between two calls: the default is 20 ms. The result must
+be awaited. It is the value that matched.
 
 ```ts
 await assert.eventually(() => page.title(), 'Done')
 const port = await assert.eventually(() => server.port, any.number, { timeout: 10_000 })
+await assert.eventually(() => status(id), 'done', { timeout: 180_000, interval: 5000 })
 ```
 
 ```ts
@@ -1192,12 +1194,20 @@ The type of [`assert`](#assert). Its members are in that part.
 
 The options of `assert.eventually`.
 
+#### `EventuallyOptions.interval`
+
+The wait between two calls of the function, in ms. The default is 20.
+
+```ts
+interval?: number;
+```
+
 #### `EventuallyOptions.timeout`
 
 The time limit in ms. The default is 2000.
 
 ```ts
-timeout: number;
+timeout?: number;
 ```
 
 ### `FakeClock`

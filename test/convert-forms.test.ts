@@ -1187,6 +1187,30 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
     ],
   ],
   [
+    'expect.poll of Playwright: intervals, toBeDefined, toMatchObject, and not.toBe',
+    'a.ts',
+    [
+      "import { expect, test } from '@playwright/test'",
+      'const OPTIONS = { timeout: 180_000, intervals: [5_000] }',
+      "test('a', async () => {",
+      '  await expect.poll(() => n).toBeDefined()',
+      '  await expect.poll(() => n, OPTIONS).toBeDefined()',
+      '  await expect.poll(() => n, { intervals: [500] }).toMatchObject({ id: expect.any(String) })',
+      '  await expect.poll(() => n).not.toBe(1)',
+      '})',
+    ],
+    [
+      "import { any, assert, test } from 'ubqtest'",
+      'const OPTIONS = { timeout: 180_000, intervals: [5_000] }',
+      "test('a', async () => {",
+      '  await assert.eventually(() => n, value => value !== undefined)',
+      '  await assert.eventually(() => n, value => value !== undefined, { timeout: 180_000, interval: 5_000 })',
+      '  await assert.eventually(() => n, { id: any.string }, { interval: 500 })',
+      '  await assert.eventually(() => n, value => value !== 1)',
+      '})',
+    ],
+  ],
+  [
     'a getter of a vi.mock factory, with a TODO',
     'a.ts',
     [

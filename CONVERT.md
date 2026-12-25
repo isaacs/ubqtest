@@ -1734,6 +1734,10 @@ install`. After the conversion, remove `@playwright/test`.
 | `toHaveCount(n)`, `toHaveValue(v)`, `toHaveAttribute(name, v)` | `assert.eventually` with `locator.count()`, `locator.inputValue()`, `locator.getAttribute(name)` |
 | `await expect(page).toHaveTitle(t)`, `toHaveURL(u)` | `await assert.eventually(() => page.title(), t)`, `() => page.url(), u` (for a full URL: a path gets a TODO) |
 | `await expect.poll(fn).toBe(value)` | `await assert.eventually(fn, value)` |
+| `expect.poll(fn).toMatchObject({ ... })` | `assert.eventually(fn, { ... })` |
+| `expect.poll(fn).toBeDefined()`, `expect.poll(fn).not.toBe(value)` | `assert.eventually(fn, value => value !== undefined)`, `assert.eventually(fn, v => v !== value)` |
+| `expect.poll(fn, { timeout: 180_000, intervals: [5000] })` | `assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })`, also if the options are a constant of the file |
+| `toBeFocused()` | no rule: `await assert.eventually(() => locator.evaluate(el => el === document.activeElement), true)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
 | `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'`. A file with no test and with a name that the library does not have, such as `defineConfig` of a config, stays as it is |
 | `import type { Page } from '@playwright/test'` | `import type { Page } from 'playwright-core'`, if each name is a type of the library. A type of the test tool, such as `TestInfo`, keeps the import, with a TODO |
@@ -1751,7 +1755,15 @@ Things to check by hand:
   `{ timeout }` option. `ubq convert` gives that option, with a
   number, to `assert.eventually`: `await assert.eventually(fn,
   pattern, { timeout: 5000 })`. A check with an other option has
-  a TODO. If the page needs more than 2000 ms, give the limit.
+  a TODO, and so does `expect.poll` with more than one interval,
+  or with options from an import. If the page needs more than
+  2000 ms, give the limit.
+- **`testInfo`.** A test with a second parameter has a TODO: ubq
+  has no test object. For a unique ID in place of
+  `testInfo.testId`: `crypto.randomUUID()`.
+- **`test.step` with a value that the test uses** has a TODO.
+  Call the function: `const step = <T>(name: string, fn: () => T)
+  => fn()`.
 - **The time limit of a wait.** `page.waitForRequest`,
   `page.waitForResponse`, and `page.waitForEvent` wait 2000 ms on
   a page of `browser()`. Playwright Test gives them the time of

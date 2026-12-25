@@ -75,7 +75,8 @@ New:
   `spyOn` has `restore()`, which puts the method back before the
   test ends, and its type is `MethodSpy`. A call of `passes(fn)`
   that gives true is one assertion of the test, if `fn` ran an
-  assertion.
+  assertion. `assert.eventually` takes an `interval` option, the
+  wait between two calls: `{ timeout: 180_000, interval: 5000 }`.
 
 - Rules of a test. The `restoreEnv` key names environment
   variables that a test can leave changed: the old value comes

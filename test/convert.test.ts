@@ -2901,7 +2901,7 @@ test.describe.parallel('at the same time', () => {
     [r?.framework, r?.todos.length, r?.code.join('\n')],
     [
       'playwright',
-      14,
+      15,
       `import { assert, describe, test } from 'ubqtest';
 import { apiRequest, browser } from 'ubqtest/browser';
 import type { Page } from 'playwright-core';
@@ -2935,8 +2935,8 @@ describe('the counter', () => {
     await assert.eventually(() => page.url(), 'https://example.com/count.html');
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with an option other than a time limit, or with
-    // not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page).toHaveURL('/count.html');
     await assert.eventually(() => page.getByRole('button').isVisible(), true);
     await assert.eventually(() => page.getByRole('dialog').isVisible(), false);
@@ -2946,33 +2946,33 @@ describe('the counter', () => {
     await assert.eventually(() => page.locator('a').getAttribute('href'), /count/);
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with an option other than a time limit, or with
-    // not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('a')).toHaveClass(/active/);
     await assert.eventually(() => page.locator('#total').textContent(), '2', { timeout: 10_000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with an option other than a time limit, or with
-    // not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('li')).not.toHaveCount(3);
     assert.equal(await page.title(), 'Count');
     assert.contains(await page.title(), 'Count');
     await assert.eventually(() => page.locator('li').count(), 3);
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with an option other than a time limit, or with
-    // not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect.poll(async () => rows(page)).toEqual({ a: 1 });
     await assert.eventually(() => (a || b).isVisible(), true);
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with an option other than a time limit, or with
-    // not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('a')).toHaveAttribute('href');
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). A check with an option other than a time limit, or with
-    // not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('#note')).toContainText(note);
   });
 
@@ -3027,6 +3027,10 @@ const helper = async (page: Page) => page.title();
 // request is page.request, and baseURL is an export of 'ubqtest/browser'.
 // For a fixture of the project, call a function in the test.
 test('a function with no block', async ({ page }) => page.goto('/'));
+// TODO(ubq): ubq has no test object. For a unique ID in place of
+// testInfo.testId: crypto.randomUUID(). For testInfo.title, use the text
+// of the name. For a file of the test: testdir(). Then remove the
+// parameter.
 // TODO(ubq): ubq has no fixtures. The page is: const page = await
 // browser(), from 'ubqtest/browser'. The context is page.context(), the
 // request is page.request, and baseURL is an export of 'ubqtest/browser'.
@@ -7668,4 +7672,39 @@ test('a', () => {
     '  expectTypeOf(event).toBeAny(1)',
   ])
   assert.equal(r?.todos.length, 3)
+})
+
+test('Playwright Test: expect.poll forms that stay, and a test with testInfo', () => {
+  const r = convert(
+    `import { expect, test } from '@playwright/test'
+import { OPTIONS } from './options'
+test('a', async ({ page }, testInfo) => {
+  await page.goto('/' + testInfo.testId)
+})
+test('b', async () => {
+  await expect.poll(() => n, { intervals: [1, 2] }).toBe(1)
+  await expect.poll(() => n, { timeout: 0 }).toBe(1)
+  await expect.poll(() => n, OPTIONS).toBe(1)
+  await expect.poll(() => n, { message: 'm' }).toBe(1)
+  await expect.poll(() => n).not.toBeDefined()
+  await expect.poll(() => n).toMatchObject(shape)
+})
+`,
+    'a.spec.ts',
+  )
+  const code = r!.code.filter(line => !line.trimStart().startsWith('//'))
+  assert.deepEqual(code.slice(3), [
+    "test('a', async ({ page }, testInfo) => {",
+    "  await page.goto('/' + testInfo.testId)",
+    '})',
+    "test('b', async () => {",
+    '  await expect.poll(() => n, { intervals: [1, 2] }).toBe(1)',
+    '  await expect.poll(() => n, { timeout: 0 }).toBe(1)',
+    '  await expect.poll(() => n, OPTIONS).toBe(1)',
+    "  await expect.poll(() => n, { message: 'm' }).toBe(1)",
+    '  await expect.poll(() => n).not.toBeDefined()',
+    '  await expect.poll(() => n).toMatchObject(shape)',
+    '})',
+  ])
+  assert.contains(r!.code.join(' ').replaceAll(' //', ''), 'in place of testInfo.testId: crypto.randomUUID().')
 })
