@@ -129,8 +129,13 @@ count of type errors in other files: those are not yours.
   tables below list them.
 - A message of an assertion of tap, tape, ava, or `node:assert`
   stays, as the last argument: each assertion of ubq takes one.
-  The message of `expect(value, 'message')` of vitest, and of
-  `t.type` of tap, does not stay: add it by hand.
+  So does the message of `expect(value, 'message')` of vitest,
+  and of `expect(value, { message: 'text' })` of Playwright Test:
+  `expect(a, 'sum').toBe(b)` becomes `assert.equal(a, b, 'sum')`.
+  The command does not change code in the message of `expect`.
+  New code that is not an assertion, and `assert.snapshot`, get
+  the message of `expect` as a comment at the end of the line. A
+  message that is not plain text gets a TODO there.
 - `t.end()` and `t.plan(n)` go away. A test of ubq ends when its
   function ends.
 - A promise that an assertion needs gets `await`, and its

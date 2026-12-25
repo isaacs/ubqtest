@@ -1445,9 +1445,10 @@ export const convertSource = (
   /**
    * Changes a call to the text of a rule. The arguments that the
    * rule names keep their text. Returns those arguments: the walk
-   * goes on in them.
+   * goes on in them. A message becomes the last argument of the
+   * new call.
    */
-  const rewrite = (node: Node, rule: string, args: Node[]): Node[] => {
+  const rewrite = (node: Node, rule: string, args: Node[], message?: Node): Node[] => {
     if (rule.includes('assert.snapshot(')) {
       const inline = nameOf((node.callee as Node).property as Node) === 'toMatchInlineSnapshot'
       const text = inline ? staticText((node.arguments as Node[])[0]) : undefined
@@ -1538,6 +1539,14 @@ export const convertSource = (
         pieces[i] = head + piece.slice(cut)
       } else if (i === parts.length) pieces[i] = [...after, ...before].map(c => ` ${block(c)}`).join('') + piece
       else pieces[i] = after.map(c => ` ${block(c)}`).join('') + piece + before.map(c => `${block(c)} `).join('')
+    }
+    // The message goes before the last `)`: on its own line if each
+    // argument has one.
+    if (message) {
+      const end = pieces.at(-1)!
+      const cut = lines ? end.lastIndexOf('\n') : end.length - 1
+      pieces[pieces.length - 1] =
+        end.slice(0, cut) + (lines ? `\n${indent}${text(message)},` : `, ${text(message)}`) + end.slice(cut)
     }
     replace(node.start, parts[0]!.start, pieces[0]!)
     for (let i = 1; i < parts.length; i++) replace(parts[i - 1]!.end, parts[i]!.start, pieces[i]!)
@@ -5160,6 +5169,16 @@ export const convertSource = (
       todo(path, 'expect() has no value. Write an assertion with assert.')
       return undefined
     }
+    // expect(value, 'message'), and expect(value, { message: 'text' })
+    // of Playwright: each assertion of ubq takes the message as its
+    // last argument.
+    const note = (base.arguments as Node[])[1]
+    const message =
+      note?.type === 'ObjectExpression'
+        ? ((note.properties as Node[]).find(p => nameOf(p.key as Node) === 'message')?.value as Node | undefined)
+        : note
+    /** The end of an assertion, with the message. */
+    const said = (end: string): string => (message ? `${end.slice(0, -1)}, ${text(message)})` : end)
     // expect(() => f(x)).not.toThrow() becomes f(x), and
     // expect(f).not.toThrow() becomes f(), if the test has a
     // different assertion. A test with no assertion fails.
@@ -5194,6 +5213,7 @@ export const convertSource = (
       if (code && test && others(test) > 0) {
         replace(node.start, code.start, '')
         replace(code.end, node.end, code === subject ? '()' : '')
+        messageComment(node, message, path)
         changes++
         return [code]
       }
@@ -5240,17 +5260,17 @@ export const convertSource = (
       const wrap = !SIMPLE.has(subject.type)
       const close = wrap ? ')' : ''
       replace(node.start, subject.start, `assert.eventually(() => ${wrap ? '(' : ''}`)
-      if (!want) replace(subject.end, node.end, `${close}.${read}, ${!not}${timed})`)
+      if (!want) replace(subject.end, node.end, said(`${close}.${read}, ${!not}${timed})`))
       else if (expected === 1) {
         replace(subject.end, args[0]!.start, `${close}.getAttribute(`)
         replace(args[0]!.end, want.start, '), ')
-        replace(want.end, node.end, `${timed})`)
+        replace(want.end, node.end, said(`${timed})`))
       } else {
         const list = method === 'toHaveText' && want.type === 'ArrayExpression'
         replace(subject.end, want.start, `${close}.${list ? 'allTextContents()' : read}, `)
         // The text is a part of the text of the element.
         if (method === 'toContainText') messageRegExp(want)
-        replace(want.end, node.end, `${timed})`)
+        replace(want.end, node.end, said(`${timed})`))
       }
       used.add('assert')
       changes++
@@ -5283,7 +5303,7 @@ export const convertSource = (
         node.start,
         node.end,
         (sample.elements as Node[])
-          .map(e => `assert.contains(${text(subject)}, ${text(e)})`)
+          .map(e => said(`assert.contains(${text(subject)}, ${text(e)})`))
           .join(`\n${indentAt(node.start)}`),
       )
       return []
@@ -5305,14 +5325,14 @@ export const convertSource = (
         : undefined
     if (exact) {
       const rule = not ? `assert(!${IS[exact]}($0, $1))` : `assert.${exact}($0, $1)`
-      return rewrite(node, promise ? awaitValue(rule) : rule, all)
+      return rewrite(node, promise ? awaitValue(rule) : rule, all, message)
     }
     // isDeepEqual does not know a matcher of expect. A pattern does.
     if (method === 'toContainEqual' && args.some(hasMatcher)) {
       const kind = !promise && args.length === 1 ? patternArgs(node, args) : undefined
       // An element with the shape of the pattern.
-      if (kind === 'match' && !not) return rewrite(node, 'assert.containsMatch($0, $1)', all)
-      if (kind) return rewrite(node, `assert(${not ? '!' : ''}<$0>.some(ITEM => ${IS[kind]}(ITEM, $1)))`, all)
+      if (kind === 'match' && !not) return rewrite(node, 'assert.containsMatch($0, $1)', all, message)
+      if (kind) return rewrite(node, `assert(${not ? '!' : ''}<$0>.some(ITEM => ${IS[kind]}(ITEM, $1)))`, all, message)
       todo(path, TODO.matcher)
       return undefined
     }
@@ -5329,6 +5349,7 @@ export const convertSource = (
             : 'assert.match(<$0>.textContent, $1)'
           : `assert.${not ? 'notContains' : 'contains'}(<$0>.textContent, $1)`,
         all,
+        message,
       )
     }
     // In a test of Playwright, the check waits for the class.
@@ -5339,7 +5360,7 @@ export const convertSource = (
       return fail()
     // A getBy query gives an element or throws: it has no null.
     if (method === 'toBeInTheDocument' && !args.length && !promise && /\b(get|getAll)By\w+\(/.test(text(subject)))
-      return rewrite(node, not ? 'assert(!<$0>.isConnected)' : 'assert(<$0>.isConnected)', all)
+      return rewrite(node, not ? 'assert(!<$0>.isConnected)' : 'assert(<$0>.isConnected)', all, message)
     if (method === 'toMatch' && args[0] && promise !== 'rejects') {
       // A value can be text or a RegExp, and the two have different forms.
       const value = constantOf(args[0])
@@ -5357,7 +5378,7 @@ export const convertSource = (
           ? 'assert(!<$0>.match($1))'
           : 'assert.match($0, $1)'
         : `assert.${not ? 'notContains' : 'contains'}($0, $1)`
-      return rewrite(node, promise ? awaitValue(rule) : rule, all)
+      return rewrite(node, promise ? awaitValue(rule) : rule, all, message)
     }
     if (/^toHaveBeen|^toBeCalled/.test(method)) {
       const real = realImport(subject)
@@ -5376,10 +5397,10 @@ export const convertSource = (
       used.add('assert')
       const index = name ? `${text(n)} - 1` : (n.value as number) - 1
       replace(node.start, subject.start, `assert.${patternArgs(node, args.slice(1)) ?? 'deepEqual'}(`)
-      if (args.length === 1) replace(subject.end, node.end, `.calls[${index}]?.args, [])`)
+      if (args.length === 1) replace(subject.end, node.end, said(`.calls[${index}]?.args, [])`))
       else {
         replace(subject.end, args[1]!.start, `.calls[${index}]?.args, [`)
-        replace(args.at(-1)!.end, node.end, '])')
+        replace(args.at(-1)!.end, node.end, said('])'))
       }
       return [subject, ...args.slice(1)]
     }
@@ -5399,13 +5420,13 @@ export const convertSource = (
       if (safe && kind) onlyPatterns.add(node)
       if (safe) wrapValues(parts.flat() as Node[])
       const check = safe ? 'wasCalledWith(' : `${kind ?? 'deepEqual'}(`
-      const head = `assert.wasCalledTimes(${text(subject)}, 1)\n${indentAt(node.start)}assert.${check}`
+      const head = `${said(`assert.wasCalledTimes(${text(subject)}, 1)`)}\n${indentAt(node.start)}assert.${check}`
       const calls = safe ? '' : '.calls[0]?.args'
       replace(node.start, subject.start, head)
-      if (!args.length) replace(subject.end, node.end, `${calls}, [])`)
+      if (!args.length) replace(subject.end, node.end, said(`${calls}, [])`))
       else {
         replace(subject.end, args[0]!.start, `${calls}, [`)
-        replace(args.at(-1)!.end, node.end, '])')
+        replace(args.at(-1)!.end, node.end, said('])'))
       }
       return all
     }
@@ -5418,10 +5439,10 @@ export const convertSource = (
       if (patternArgs(node, args)) onlyPatterns.add(node)
       wrapValues(values)
       replace(node.start, subject.start, 'assert.wasCalledWith(')
-      if (!args.length) replace(subject.end, node.end, ', [])')
+      if (!args.length) replace(subject.end, node.end, said(', [])'))
       else {
         replace(subject.end, args[0]!.start, ', [')
-        replace(args.at(-1)!.end, node.end, '])')
+        replace(args.at(-1)!.end, node.end, said('])'))
       }
       return all
     }
@@ -5436,10 +5457,10 @@ export const convertSource = (
       changes++
       used.add('assert').add(compare)
       replace(node.start, subject.start, (not ? 'assert(!' : 'assert(') + (wrap ? '(' : ''))
-      if (!args.length) replace(subject.end, node.end, `${head}])))`)
+      if (!args.length) replace(subject.end, node.end, said(`${head}])))`))
       else {
         replace(subject.end, args[0]!.start, head)
-        replace(args.at(-1)!.end, node.end, '])))')
+        replace(args.at(-1)!.end, node.end, said('])))'))
       }
       return all
     }
@@ -5448,23 +5469,23 @@ export const convertSource = (
       changes++
       used.add('assert')
       replace(node.start, subject.start, `assert.${patternArgs(node, args) ?? 'deepEqual'}(`)
-      if (!args.length) replace(subject.end, node.end, '.calls.at(-1)?.args, [])')
+      if (!args.length) replace(subject.end, node.end, said('.calls.at(-1)?.args, [])'))
       else {
         replace(subject.end, args[0]!.start, '.calls.at(-1)?.args, [')
-        replace(args.at(-1)!.end, node.end, '])')
+        replace(args.at(-1)!.end, node.end, said('])'))
       }
       return all
     }
     if (promise === 'rejects' && /^toThrow(Error)?$/.test(method) && !not) {
       expectedError(args[0], path)
       awaited(node, path)
-      return rewrite(node, args.length ? 'assert.rejects($0, $1)' : 'assert.rejects($0, Error)', all)
+      return rewrite(node, args.length ? 'assert.rejects($0, $1)' : 'assert.rejects($0, Error)', all, message)
     }
     if (promise === 'rejects') {
       // The promise has no value to await: `await` throws its error.
       if (!not && (method === 'toBeInstanceOf' || method === 'toMatchObject') && args.length === 1) {
         awaited(node, path)
-        return rewrite(node, 'assert.rejects($0, $1)', all)
+        return rewrite(node, 'assert.rejects($0, $1)', all, message)
       }
       // A reason that is a value: `assert.rejects(p)` gives it.
       const equal =
@@ -5477,7 +5498,8 @@ export const convertSource = (
               : args.some(hasMatcher)
                 ? patternArgs(node, args)
                 : 'deepEqual'
-      if (equal) return rewrite(node, awaitValue(`assert.${equal}($0, $1)`).replace('$0', 'assert.rejects($0)'), all)
+      if (equal)
+        return rewrite(node, awaitValue(`assert.${equal}($0, $1)`).replace('$0', 'assert.rejects($0)'), all, message)
       keptExpects.add(node)
       todo(path, TODO.rejects)
       return undefined
@@ -5495,7 +5517,7 @@ export const convertSource = (
         /^[A-Za-z_]\w*$/.test(key) ? `${i ? '?.' : '.'}${key}` : `${i ? '?.' : ''}['${key}']`
       const parent = object + dotted.slice(0, -1).map(member).join('')
       const has = `Reflect.has(${object}, '${dotted.join('.')}') || Reflect.has(Object(${parent}), '${dotted.at(-1)}')`
-      replace(node.start, node.end, not ? `assert(!(${has}))` : `assert(${has})`)
+      replace(node.start, node.end, said(not ? `assert(!(${has}))` : `assert(${has})`))
       used.add('assert')
       changes++
       return []
@@ -5517,7 +5539,7 @@ export const convertSource = (
         args[1]!.start,
         `${check}Reflect.has(${object}, ${flat}) ? ${object}[${flat}] : ${object}${deep}, `,
       )
-      replace(args[1]!.end, node.end, not ? '))' : ')')
+      replace(args[1]!.end, node.end, said(not ? '))' : ')'))
       used.add('assert')
       if (not) used.add(kind ? IS[kind] : 'isDeepEqual')
       changes++
@@ -5536,7 +5558,7 @@ export const convertSource = (
         return fail()
       const wrap = !SIMPLE.has(subject.type)
       replace(node.start, subject.start, `assert.notEqual(${wrap ? '(' : ''}`)
-      replace(subject.end, node.end, `${wrap ? ')' : ''}.length ?? ${text(args[0])}, ${text(args[0])})`)
+      replace(subject.end, node.end, said(`${wrap ? ')' : ''}.length ?? ${text(args[0])}, ${text(args[0])})`))
       used.add('assert')
       changes++
       return [subject]
@@ -5600,7 +5622,11 @@ export const convertSource = (
     )
       rule = rule.replace('.length', '.size')
     if (method === 'toEqual' && !not) toEqual++
-    return rewrite(node, rule, key ? [subject, listed!, ...args.slice(1)] : all)
+    // The message of assert.snapshot is a part of the key of its
+    // entry in the snapshot file.
+    const keyed = rule.includes('assert.snapshot(')
+    if (keyed) messageComment(node, message, path)
+    return rewrite(node, rule, key ? [subject, listed!, ...args.slice(1)] : all, keyed ? undefined : message)
   }
 
   const assertCall = (node: Node, path: Node[], method: string): Node[] | undefined => {
@@ -5833,7 +5859,11 @@ export const convertSource = (
     }
     if (method === 'type' && args.length >= 2) {
       const typeName = args[1]!.type === 'Literal' && typeof args[1]!.value === 'string'
-      return rewrite(node, typeName ? 'assert.equal(typeof $0, $1)' : 'assert(<$0> instanceof $1)', args)
+      return rewrite(
+        node,
+        withMessage(typeName ? 'assert.equal(typeof $0, $1)' : 'assert(<$0> instanceof $1)', 2, args),
+        args,
+      )
     }
     if (method === 'resolves') {
       todo(path, TODO.resolves)
