@@ -168,7 +168,9 @@ for (const [cmd, ...args] of [['node'], ['deno', 'run', '-A'], ['bun']] as const
       join(worker, 'package.json'),
       JSON.stringify({
         type: 'module',
-        ubq: { workers: [{ config: 'wrangler.jsonc', include: ['test/**/*.test.ts'] }] },
+        // The first request to a Durable Object takes more than 5 s
+        // on a slow machine.
+        ubq: { timeout: 30_000, workers: [{ config: 'wrangler.jsonc', include: ['test/**/*.test.ts'] }] },
       }),
     )
     mkdirSync(join(worker, 'node_modules'))
