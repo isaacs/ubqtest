@@ -17,10 +17,10 @@ const command = (root: string): string | undefined => {
   }
 }
 
-/** Runs the tests that ran the line of the cursor: the code action of the server. */
-const runLine = async (): Promise<void> => {
+/** Runs the tests that ran the line of the cursor: the code action of the server. True if it ran them. */
+const runLine = async (): Promise<boolean> => {
   const editor = vscode.window.activeTextEditor
-  if (!editor) return
+  if (!editor) return false
   const at = editor.selection.active
   const actions = await vscode.commands.executeCommand<(vscode.CodeAction | vscode.Command)[] | undefined>(
     'vscode.executeCodeActionProvider',
@@ -32,9 +32,10 @@ const runLine = async (): Promise<void> => {
     .find((c): c is vscode.Command => typeof c === 'object' && c.command === 'ubq.run')
   if (!run) {
     void vscode.window.showInformationMessage('ubq: no test ran this line, or the file changed after its last run')
-    return
+    return false
   }
   await vscode.commands.executeCommand(run.command, ...(run.arguments ?? []))
+  return true
 }
 
 let client: LanguageClient | undefined

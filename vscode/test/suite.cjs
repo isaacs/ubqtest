@@ -66,14 +66,12 @@ exports.run = async () => {
   // The command runs the tests that ran the line of the cursor, and
   // ends when the run ends.
   editor.selection = new vscode.Selection(2, 2, 2, 2)
-  // With no action for the line, the command only shows a message.
-  // The server can give the action some time after it gives the hover.
-  await wait(async () =>
-    (
-      await command('code actions', 'vscode.executeCodeActionProvider', uri, new vscode.Range(2, 2, 2, 2))
-    )?.some(action => action.command?.command === 'ubq.run'),
-  )
-  await command('run the tests of the line', 'ubq.runLine')
+  // With no action for the line, the command only shows a message,
+  // and gives false. VS Code can give no action for one request, as
+  // it can cancel one: for example, some time can go by after the
+  // hover before the server gives the action. So the test asks
+  // again until the command ran the tests.
+  await wait(() => command('run the tests of the line', 'ubq.runLine'))
 
   // The command goes to the test that ran the code of the cursor.
   // VS Code opens the file, then moves the cursor, after the command
