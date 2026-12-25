@@ -211,6 +211,21 @@ export const storedSource = (hash: string): string | undefined => {
   }
 }
 
+/**
+ * Stores the content of a project file under its hash, for the
+ * coverage rows that `--changed` moves to the places of that
+ * content.
+ */
+export const keepSource = (hash: string, text: string): void => {
+  try {
+    mkdirSync(join(stateDir(), 'sources'), { recursive: true })
+    writeFileSync(sourcePath(hash), text)
+    // ubq: not measured: no write of a source fails in the tests
+  } catch {
+    // `--changed` then selects by file, not by range.
+  }
+}
+
 /** A coverage row of the code that ran while a test file loaded. */
 export interface LoadRow {
   file: string

@@ -84,6 +84,9 @@ test('--changed runs only the tests that ran the code that changed', () => {
   p.edit('never = (): number => 1', 'never = (): number => 2')
   assert.deepEqual(p.lines('--changed'), ['ubq: no tests for changes in src/shape.ts'])
   assert.deepEqual(p.lines('uncovered', 'src/shape.ts')[0], 'src/shape.ts:12:22  (): number => 2')
+  // The next change is a change from that content.
+  p.edit('never = (): number => 2', 'never = (): number => 3')
+  assert.deepEqual(p.lines('--changed'), ['ubq: no tests for changes in src/shape.ts'])
   // Code that runs while the test file loads can change each test.
   p.edit('export const load', 'export const more = 1\nexport const load')
   assert.deepEqual(p.lines('--changed').slice(-1), ['pass: 5 tests, 1 skipped'])

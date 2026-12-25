@@ -60,7 +60,7 @@ import { repeater } from './repeat.ts'
 import { runWithRetries } from './retry.ts'
 import { shuffle } from './shuffle.ts'
 import { fileLimit, rootSlots, serveSlots } from './slots.ts'
-import { fileHash, inputs, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
+import { fileHash, inputs, keepSource, openStore, pruneSources, stateDir, storedSource, type Store } from './store.ts'
 import { statusSink } from './status.ts'
 import { lineDiff, withSince } from './since.ts'
 
@@ -422,7 +422,9 @@ const moved = (ranges: number[], changes: Change[]): number[] => {
   const at = (offset: number, end: boolean): number => {
     let shift = 0
     for (const [from, to, newFrom, newTo] of changes) {
-      if (offset <= from) break
+      // New text at the end of a range is in that range: more
+      // text after it then touches the range.
+      if (offset < from || (offset === from && to > from)) break
       // ubq: not measured: the code after a range that did not run, ran
       if (offset < to) return end ? newTo : newFrom
       shift = newTo - to
@@ -534,6 +536,9 @@ export const selectChanged = (store: Store): { files: Selected[]; changed: strin
       // The file went away.
     }
     const changes = old === undefined || text === undefined ? undefined : changesOf(old, text)
+    // The rows of the tests that did not run the change get the
+    // hash of the new content.
+    if (changes) keepSource(hashNow(file), text!)
     // A change only in comments changes no result: the coverage
     // of each test gets the places of the new content.
     if (changes && !set.has(file) && sameCode(old!, text!, file)) {
