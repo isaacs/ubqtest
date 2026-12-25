@@ -441,6 +441,52 @@ export const optionImports = (sources: Map<string, string>, parse: Parse): Map<s
 }
 
 /**
+ * For each file of the run: the names of its exports that a file of
+ * the run uses as a value. A use is each place of the imported name
+ * that is not the function of a call: `list.forEach(check)`.
+ */
+export const valueImports = (
+  sources: Map<string, string>,
+  parse: Parse,
+  children: Children,
+): Map<string, Set<string>> => {
+  const result = new Map<string, Set<string>>()
+  for (const [file, source] of sources) {
+    if (!/\bfrom\s+['"]\./.test(source)) continue
+    let program: Node
+    try {
+      program = parse(source, file)
+    } catch {
+      // The conversion of the file reports the error.
+      continue
+    }
+    /** The imported names: the file of the export, and its name there. */
+    const names = new Map<string, [string, string]>()
+    for (const statement of program.body as unknown as Node[]) {
+      if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue
+      const to = resolveImport(file, (statement.source as Node).value, sources)
+      for (const one of to ? (statement.specifiers as Node[]) : [])
+        if (one.type === 'ImportSpecifier') names.set(nameOf(one.local as Node)!, [to!, nameOf(one.imported as Node)!])
+    }
+    if (!names.size) continue
+    const find = (node: Node, parent: Node): void => {
+      const [to, name] = names.get(nameOf(node)!) ?? []
+      if (
+        to &&
+        parent.type !== 'ImportSpecifier' &&
+        !(parent.type === 'CallExpression' && parent.callee === node) &&
+        !(parent.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
+        !(parent.key === node && !parent.computed)
+      )
+        result.set(to, (result.get(to) ?? new Set()).add(name!))
+      for (const child of children(node)) find(child, node)
+    }
+    find(program, program)
+  }
+  return result
+}
+
+/**
  * The files of the run that the files of `from` import, and the
  * files that those import: the helpers of the converted tests.
  */

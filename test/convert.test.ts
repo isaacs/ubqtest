@@ -6950,6 +6950,143 @@ test('tap: a helper file that gets the test object from a test file of the run',
   ])
 })
 
+test('tap: a helper of an imported file that a file of the run uses as a value keeps its parameter', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  mkdirSync(join(p.dir, 'old'))
+  const write = (file: string, lines: string[]): void =>
+    writeFileSync(join(p.dir, 'old', file), lines.join('\n') + '\n')
+  const read = (file: string): string[] =>
+    readFileSync(join(p.dir, 'old', file), 'utf8')
+      .split('\n')
+      .filter(line => line && !line.trim().startsWith('//'))
+  // The run reads this file before the test files, and helper.js
+  // between them.
+  write('aaa.js', ['export const first = (t, x) => {', '  t.ok(x)', '}'])
+  write('helper.js', [
+    'export const val = (t, x) => {',
+    '  t.ok(x)',
+    '}',
+    'export const short = (x, t) => {',
+    '  t.ok(x)',
+    '}',
+    'export const plain = (t, x) => {',
+    '  t.ok(x)',
+    '}',
+    'export const kept = (t, x) => {',
+    '  t.ok(x)',
+    '}',
+  ])
+  // One test file uses the helpers as values. The names plain and
+  // check are a key and a property there: not a use of the import.
+  write('a.test.js', [
+    "import t from 'tap'",
+    "import { first } from './aaa.js'",
+    "import { plain, short, val as check } from './helper.js'",
+    "import { gone } from './gone.js'",
+    "t.test('a', async t => {",
+    '  first(t, 1)',
+    '  check(t, 1)',
+    '  short(1, t)',
+    '  plain(t, 1)',
+    '  list.forEach(check)',
+    '  const o = { short, plain: 1 }',
+    '  o.plain = o.check',
+    '  gone(t)',
+    '})',
+  ])
+  // The other test file only calls them.
+  write('z.test.js', [
+    "import t from 'tap'",
+    "import { first } from './aaa.js'",
+    "import { kept, plain, val } from './helper.js'",
+    "t.test('a', async t => {",
+    '  first(t, 1)',
+    '  val(t, 1)',
+    '  plain(t, 1)',
+    '  kept(t, 1)',
+    '})',
+  ])
+  // Files with no test tool that use a helper as a value, and a file
+  // with a syntax error.
+  write('all.js', ["import { first } from './aaa.js'", 'export const all = [first]'])
+  write('types.ts', [
+    "import type { kept } from './helper.js'",
+    "import { kept as k } from './helper.js'",
+    'export const f: typeof kept = k',
+  ])
+  write('bad.js', ["import { plain } from './helper.js'", 'run(plain'])
+  p.ubq('convert', 'old')
+  assert.deepEqual(read('aaa.js'), [
+    "import { assert } from 'ubqtest'",
+    'export const first = (t, x) => {',
+    '  assert(x)',
+    '}',
+  ])
+  assert.deepEqual(read('helper.js'), [
+    "import { assert } from 'ubqtest'",
+    'export const val = (t, x) => {',
+    '  assert(x)',
+    '}',
+    'export const short = (x, t) => {',
+    '  assert(x)',
+    '}',
+    'export const plain = (x) => {',
+    '  assert(x)',
+    '}',
+    'export const kept = (t, x) => {',
+    '  assert(x)',
+    '}',
+  ])
+  const TODO = [
+    '  // TODO(ubq): ubq has no test object to pass to a function. Remove this',
+    '  // argument, and the parameter of the function. The function imports',
+    '  // assert from ubqtest.',
+  ]
+  const AGAIN = [
+    '  // TODO(ubq): ubq has no test object to pass to a function. The full text',
+    '  // is at the first TODO of this file with this sentence.',
+  ]
+  const full = (file: string): string[] =>
+    readFileSync(join(p.dir, 'old', file), 'utf8')
+      .trimEnd()
+      .split('\n')
+  assert.deepEqual(full('a.test.js'), [
+    "import { test } from 'ubqtest'",
+    "import { first } from './aaa.js'",
+    "import { plain, short, val as check } from './helper.js'",
+    "import { gone } from './gone.js'",
+    "test('a', async () => {",
+    ...TODO,
+    '  first(t, 1)',
+    ...AGAIN,
+    '  check(t, 1)',
+    ...AGAIN,
+    '  short(1, t)',
+    '  plain(1)',
+    '  list.forEach(check)',
+    '  const o = { short, plain: 1 }',
+    '  o.plain = o.check',
+    ...AGAIN,
+    '  gone(t)',
+    '})',
+  ])
+  assert.deepEqual(full('z.test.js'), [
+    "import { test } from 'ubqtest'",
+    "import { first } from './aaa.js'",
+    "import { kept, plain, val } from './helper.js'",
+    "test('a', async () => {",
+    ...TODO,
+    '  first(t, 1)',
+    ...AGAIN,
+    '  val(t, 1)',
+    '  plain(1)',
+    ...AGAIN,
+    '  kept(t, 1)',
+    '})',
+  ])
+})
+
 test('the next timer: the clock of vitest and jest, and a TODO for steps and for Bun', () => {
   const source = (tool: string, vi: string): string => `import { expect, it, ${vi} } from '${tool}'
 it('a', async () => {

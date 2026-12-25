@@ -22,6 +22,7 @@ import {
   reachesMock,
   resolveImport,
   restorePlan,
+  valueImports,
 } from './convert-restore.ts'
 import { addEntries, inlineEntries, inlineText, type SnapshotCall, staticText } from './convert-snapshots.ts'
 import type { Node } from './instrument.ts'
@@ -106,6 +107,8 @@ export interface Helpers {
   otherClock?: (() => boolean) | undefined
   /** Imported names whose value is an object literal of an other file of the run, with its text: see optionImports. */
   options?: Map<string, string> | undefined
+  /** The names of the exports of this file that a file of the run uses as a value: see valueImports. */
+  valued?: Set<string> | undefined
 }
 
 type Parse = (source: string, file: string) => Node
@@ -6842,7 +6845,10 @@ export const convertSource = (
       const name = nameOf(param)!
       // A TODO in the function is work for a person. A name of
       // ubqtest gets a new name below.
-      let good = !used.has(name) && ![...todos.keys()].some(at => at >= functionStart.get(fn)! && at < fn.end)
+      let good =
+        !used.has(name) &&
+        !helpers.valued?.has(nameOfFn.get(fn)!) &&
+        ![...todos.keys()].some(at => at >= functionStart.get(fn)! && at < fn.end)
       // Each use of the object has a new form, or is an argument.
       places(fn.body as Node, name, place => {
         good &&=
@@ -7699,6 +7705,11 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     /** For each file: the functions whose parameter for the object went away. */
     const freed = new Map<string, Map<string, number>>()
     let todo = files.filter(path => /['"](tap|tape|ava)['"]/.test(sources.get(path)!))
+    // A helper that a file of the run uses as a value keeps its
+    // parameter: code that the command does not see calls it.
+    if (todo.length)
+      for (const [path, valued] of valueImports(sources, parse, children))
+        helperArgs.set(path, { ...helperArgs.get(path), valued })
     for (let state = ''; todo.length;) {
       const next = new Set<string>()
       for (const path of todo) {

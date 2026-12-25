@@ -537,10 +537,10 @@ Things to check by hand:
   If one use has no form, such as a `t.end()` in a callback, the
   parameter and the arguments stay, with a TODO at that use and at
   each call: do the TODO, then remove them by hand. A function
-  of the test file that is also used as a value keeps its
-  parameter too. The command does not see a use as a value of an
-  imported helper: that helper loses its parameter. Code
-  outside the run that calls a changed helper must not pass `t`.
+  that a file of the run also uses as a value, such as
+  `list.forEach(check)`, keeps its parameter too, with a TODO at
+  each call. Code outside the run that calls a changed helper
+  must not pass `t`.
   A helper that calls `t.test` makes tests, and
   a test cannot make tests: the command writes a TODO. Call the
   helper at the top level of the file or in a `describe`.
