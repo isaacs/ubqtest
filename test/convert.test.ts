@@ -7755,3 +7755,26 @@ test('a', async () => {
     '  await assert.eventually(() => n, 1, { timeout: 180_000, interval: 5_000 })\n',
   )
 })
+
+test('Playwright Test: a note counts the calls of a test.extend result', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'fixtures.ts'),
+    "import { test as base } from '@playwright/test'\nexport const myTest = base.extend({})\nexport const test = base.extend({})\nexport const unused = base.extend({})\n",
+  )
+  writeFileSync(
+    join(p.dir, 'a.spec.ts'),
+    "import { expect } from '@playwright/test'\nimport { myTest } from './fixtures.ts'\nmyTest('a', async () => {\n  myTest.skip()\n  expect(1).toBe(1)\n})\nmyTest.describe.skip('g', () => {})\n",
+  )
+  writeFileSync(join(p.dir, 'b.spec.ts'), "import { expect } from '@playwright/test'\n// myTest\nexpect(1).toBe(1)\n")
+  assert.contains(
+    p.ubq('convert', '--dry', 'a.spec.ts', 'b.spec.ts', 'fixtures.ts').out,
+    '\nnote: 1 file has 3 calls of myTest, the result of test.extend() in fixtures.ts, and the command did not change them: myTest() 1, myTest.skip() 1, myTest.describe.skip() 1. Write myTest by hand',
+  )
+  writeFileSync(join(p.dir, 'c.spec.ts'), "import { myTest } from './fixtures.ts'\nmyTest('c', async () => {})\n")
+  assert.contains(
+    p.ubq('convert', '--dry', 'a.spec.ts', 'c.spec.ts', 'fixtures.ts').out,
+    '\nnote: 2 files have 4 calls of myTest, ',
+  )
+})

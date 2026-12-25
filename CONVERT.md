@@ -1739,6 +1739,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `expect.poll(fn, { timeout: 180_000, intervals: [5000] })` | `assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })`, also if the options are a constant of the file |
 | `expect.poll(fn).toEqual(expect.arrayContaining(['a']))`, `.toHaveLength(1)`, `.not.toBe(x)` | `assert.eventually(fn, any.arrayWith('a'))`, `assert.eventually(fn, value => value.length === 1)`, `value => !Object.is(value, x)` |
 | `expect.poll(fn).toEqual({ a: 1 })`, `expect.poll(fn).toContain(x)` | `assert.eventually(fn, value => isDeepEqual(value, { a: 1 }))`, `assert.eventually(fn, value => value.includes(x))`. An object in the pattern of `assert.eventually` is partial, so a function does the exact check |
+| `toHaveCSS(name, value)`, `toHaveJSProperty(name, value)` | no rule: `await assert.eventually(() => locator.evaluate(element => getComputedStyle(element).getPropertyValue('color')), value)`, `await assert.eventually(() => locator.evaluate(element => element.checked), value)` |
 | `toBeFocused()` | `await assert.eventually(() => locator.evaluate(element => element === document.activeElement), true)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
 | `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'`. A file with no test and with a name that the library does not have, such as `defineConfig` of a config, stays as it is |
@@ -1866,7 +1867,8 @@ Things to check by hand:
 - **Many files with one `test.extend`.** Before `ubq convert`,
   write the result of `test.extend` again by hand, as a function
   with the same name that calls `test` of ubq. Then the test files
-  do not change. If the local module of `test.extend` stays, the
+  do not change. The command prints a note with the count of
+  the calls of such a result, for each of its methods. If the local module of `test.extend` stays, the
   command converts each test file that imports `test` from it,
   and each fixture of the project has a TODO.
   Each fixture becomes a value that the function makes for the

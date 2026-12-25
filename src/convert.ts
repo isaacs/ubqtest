@@ -7933,6 +7933,34 @@ export const convertCommand = async (args: string[], out: (text: string) => void
     out(
       counted`note: ${deno.length} of these files was|were tests of Deno.test (${deno.slice(0, 5).join(', ')}${deno.length > 5 ? ', ...' : ''}). To run them on Deno: deno run -A node_modules/ubqtest/cli.js. Deno.test had no time limit, and a test of ubq has one, 5000 ms: for more, the "timeout" key, or test(name, { timeout: ms }, fn). ubq has no sanitize options: its own rules for a timer, a promise, or a process that a test leaves are in "Rules that fail a test" of GUIDE.md.`,
     )
+  // Playwright Test: the calls of a `test.extend()` result with a
+  // name of the project, which the command does not change.
+  for (const [path, source] of sources) {
+    if (!source.includes('@playwright/test')) continue
+    for (const [, name] of source.matchAll(/^(?:export )?const (\w+) = \w+\.extend\b/gm)) {
+      if (WRAPPED.has(name!)) continue
+      const calls = new Map<string, number>()
+      let users = 0
+      for (const [other, text] of sources) {
+        if (other === path || !text.includes(name!)) continue
+        const found = [...readFileSync(other, 'utf8').matchAll(new RegExp(`\\b${name}((?:\\.\\w+)*)\\(`, 'g'))]
+        for (const [, method] of found) calls.set(name + method!, (calls.get(name + method!) ?? 0) + 1)
+        if (found.length) users++
+      }
+      const total = [...calls.values()].reduce((sum, n) => sum + n, 0)
+      if (total)
+        out(
+          `note: ${users} ${users === 1 ? 'file has' : 'files have'} ${total} calls of ${name}, the result of test.extend() in ${rel(path)}, and the command did not change them: ${[
+            ...calls,
+          ]
+            .sort((a, b) => b[1] - a[1])
+            .map(([call, n]) => `${call}() ${n}`)
+            .join(
+              ', ',
+            )}. Write ${name} by hand as a function that calls test of ubq, with a function for each method: see "Many files with one test.extend" in ubq guide convert.`,
+        )
+    }
+  }
   // Vite puts each define value in the source. ubq sets it as a
   // global. vitest sets each value of `test.env` in the
   // environment of the tests, and so does ubq.

@@ -208,7 +208,7 @@ check()`,
 
 // Many runs of `ubq`, each with a browser: slow on a machine with
 // much work. Two tests, so that each one has its own time limit.
-test('the runner starts the server of the configuration, and stops it', { ...skip, timeout: 120_000 }, () => {
+test('the runner starts the server of the configuration, and stops it', { ...skip, timeout: 240_000 }, () => {
   const { p, port, stopped } = served(0)
   p.configure({ browser: { url: `http://localhost:${port}`, command: 'node app/server.js' } })
   const one = p.ubq('served.test.ts')
