@@ -26,9 +26,7 @@ eight cases.
   of the config, which took 42 seconds at the root of a large
   repository. A `declare global` or a `declare module` in a `.ts`
   file that no test file imports is not read, and a use of such a
-  name is a type error. Move the declaration to a `.d.ts` file.
-  If TypeScript 7.0 still gives the error after the move, remove
-  the `.ubq/types` folder: its incremental data is old. A
+  name is a type error. Move the declaration to a `.d.ts` file. A
   type error in a source file that no test file imports is not
   reported: `tsc --noEmit` reports it.
 

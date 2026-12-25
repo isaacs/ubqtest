@@ -1,7 +1,7 @@
 // Type checks next to the tests: the runner starts the type checker
 // of the project, and reports each error as an event.
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, globSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TypeCheckError } from './events.ts'
@@ -250,9 +250,31 @@ const check = (
   // Two runs at the same time have different test files.
   const made = join(stateDir(), 'types', `${name}-${process.pid}.json`)
   const text = runConfig(config, files)
+  const data = join(stateDir(), 'types', name)
   if (text !== undefined) {
     mkdirSync(dirname(made), { recursive: true })
     writeFileSync(made, text)
+    // The data of the checker is for one list of declaration files.
+    // TypeScript 7.0 keeps the error of a name that a new
+    // declaration file gives, so a different list starts with no
+    // data.
+    const { include } = JSON.parse(text) as { include: string[] }
+    const list = globSync(
+      include.map(pattern => relative(folder, pattern).split(sep).join('/')),
+      { cwd: folder, exclude: path => /(^|[\\/])node_modules$/.test(path) },
+    )
+      .sort()
+      .join('\n')
+    let before: string | undefined
+    try {
+      before = readFileSync(`${data}.files`, 'utf8')
+    } catch {
+      // The first check with this data.
+    }
+    if (before !== list) {
+      rmSync(data, { force: true })
+      writeFileSync(`${data}.files`, list)
+    }
   }
   const failed = (error: Error): TypeCheckError[] => [
     { type: 'type-error', code: 'ubq', message: `the type checker did not start: ${error.message}` },
@@ -268,7 +290,7 @@ const check = (
         'false',
         '--incremental',
         '--tsBuildInfoFile',
-        join(stateDir(), 'types', name),
+        data,
         '-p',
         text === undefined ? config : made,
       ],

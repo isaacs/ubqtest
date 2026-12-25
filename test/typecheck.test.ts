@@ -269,6 +269,13 @@ test('the checker reads the test files of the run, what they import, declaration
     readdirSync(join(p.dir, '.ubq/types')).filter(name => name.endsWith('.json')),
     [],
   )
+  // A new declaration file gives a name that was an error: the
+  // checker starts with no data of the run before.
+  writeFileSync(join(p.dir, 'src/used.ts'), 'export const used = (): string => BUILD + MORE\n')
+  assert.equal(p.ubq().last, 'fail: 0 failed, 2 passed, 1 type error')
+  writeFileSync(join(p.dir, 'src/deep/more.d.ts'), 'declare const MORE: string\n')
+  const more = p.ubq()
+  assert.equal(more.last, 'pass: 2 tests', more.out + more.err)
   // A file of type tests is not a test file of the run.
   writeFileSync(join(p.dir, 'src/shape.test-d.ts'), "export const shape: number = 'x'\n")
   const types = p.ubq()
@@ -279,7 +286,12 @@ test('the checker reads the test files of the run, what they import, declaration
   rmSync(join(p.dir, 'src/shape.test-d.ts'))
   // A run of a selection keeps its data in a different file.
   assert.equal(p.ubq('a.test.ts').last, 'pass: 1 test')
-  assert.deepEqual(readdirSync(join(p.dir, '.ubq/types')).sort(), ['tsbuildinfo', 'tsbuildinfo-part'])
+  assert.deepEqual(readdirSync(join(p.dir, '.ubq/types')).sort(), [
+    'tsbuildinfo',
+    'tsbuildinfo-part',
+    'tsbuildinfo-part.files',
+    'tsbuildinfo.files',
+  ])
   // A base config that ubq cannot read: the checker reads each file of the config.
   writeFileSync(
     join(p.dir, 'tsconfig.json'),
