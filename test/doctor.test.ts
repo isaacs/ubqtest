@@ -1077,7 +1077,7 @@ export const a = [page, style, data, more, () => require('node:fs'), () => impor
   writeFileSync(join(p.dir, 'deno.test.ts'), "Deno.test('a', () => {})\n")
   const fixes = (out: string) => out.split('\n').filter(line => line.startsWith('FIX'))
   assert.deepEqual(fixes(p.ubq('doctor').out), [
-    'FIX  1 test file calls Deno.test: deno.test.ts. ubq does not run a test of Deno.test, and "ubq convert" does not change it. Change each one by hand: test(name, fn) and assert from \'ubqtest\'. To keep these tests in "deno test", add the files to "ubq": { "exclude": [...] } in package.json.',
+    'FIX  1 test file calls Deno.test: deno.test.ts. ubq does not run a test of Deno.test. Change the files: ubq convert <files>. To keep these tests in "deno test", add the files to "ubq": { "exclude": [...] } in package.json.',
     "FIX  1 import of a JSON file has no attribute: src/a.ts imports './data.json'. Node loads a JSON file only with the attribute: import data from './data.json' with { type: 'json' }",
     "FIX  2 imports in the files that the tests load name a file that Node cannot load: src/a.ts imports './page.svelte', src/a.ts imports './style.css?inline'. Node loads JavaScript, TypeScript, JSON, and WebAssembly files. ubq has no plugins that make code from a file of a different type. Import a file that a build made, or give the test a mock of the module with mockImport.",
     "FIX  1 call of require() is in an ES module that the tests load: src/a.ts requires 'node:fs'. An ES module has no require: the call throws when it runs. Use import, or make the function: const require = createRequire(import.meta.url), with createRequire from 'node:module'.",

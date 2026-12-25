@@ -89,10 +89,10 @@ const USAGE = `usage:
   ubq --version              the version of ubq
   ubq guide [topic|all]      how to write and run tests, for the installed version: the core, and the list of topics. A topic prints one section
   ubq guide convert          how to move a project from a different test tool to ubq
-  ubq convert <files or folders>  changes the test files of tap, tape, ava, node:test, vitest, jest, bun:test, Deno.test, mocha, or Playwright Test to ubq, and writes a TODO(ubq) comment for each change that it cannot make
+  ubq convert [--dry] [--from <tool>] <files or folders>  changes the test files of tap, tape, ava, node:test, vitest, jest, bun:test, Deno.test, mocha, or Playwright Test to ubq, and writes a TODO(ubq) comment for each change that it cannot make
   ubq convert --undefined-keys [run]  adds each key with the value undefined that a failure of the run names to the expected value in the source (default: the last run)
   ubq convert --transform=<name>  sets up a compiler (typescript or swc) for source that Node cannot run with only its types removed
-  ubq browser install        downloads the browsers of the configuration (default: Chromium) for tests that use 'ubqtest/browser', if they are not there. Needs the playwright-core package
+  ubq browser install [--run <name>]  downloads the browsers of the configuration (default: Chromium) for tests that use 'ubqtest/browser', if they are not there. Needs the playwright-core package
   ubq doctor                 checks the setup of the project, and states the fix for each problem
   ubq check                  checks that the last result of each test is a pass, that it is the result of the code as it is now, and that each line that differs from the last git commit ran in a test (--diff=<commit>: from that commit). On a pass, it lists the changes to the tests to look at: put its output at the end of your last message. --hook: as the stop hook of a coding agent
   ubq review                 the changes to the tests that a person must look at: removed and skipped tests, fewer or changed assertions (and if the test runs changed code), changed snapshots, new "ubq: not measured:" comments, and changes to the configuration. From the last git commit (--diff=<commit>: from where the branch left that commit)

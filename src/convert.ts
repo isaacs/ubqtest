@@ -373,7 +373,7 @@ const ASSERT: Record<string, Rule> = {
   assertExists: 'assert(<$0> != null)',
   assertFalse: 'assert(!<$0>)',
   assertMatch: 'assert.match($0, $1)',
-  assertNotMatch: 'assert(!<$1>.test($0))',
+  assertNotMatch: 'assert.equal(<$0>.match($1), null)',
   assertStringIncludes: 'assert.contains($0, $1)',
   assertObjectMatch: 'assert.match($0, $1)',
   assertInstanceOf: 'assert(<$0> instanceof $1)',

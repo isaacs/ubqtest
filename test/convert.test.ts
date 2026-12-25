@@ -7417,7 +7417,7 @@ test('Deno.test: the forms of the call, the options, and the assertions of the s
     `import { assertEquals, assertNotEquals, assertStringIncludes } from 'https://deno.land/std@0.212.0/assert/mod.ts';
 import { assert } from 'https://deno.land/std@0.212.0/assert/assert.ts';
 import { assertExists } from 'jsr:@std/assert';
-import { assertAlmostEquals, assertArrayIncludes, assertMatch, assertObjectMatch, assertThrows, assertRejects, AssertionError, equal } from '@std/assert';
+import { assertAlmostEquals, assertArrayIncludes, assertMatch, assertNotMatch, assertObjectMatch, assertThrows, assertRejects, AssertionError, equal } from '@std/assert';
 import { assertSnapshot } from 'https://deno.land/std@0.202.0/testing/snapshot.ts';
 import { getClient } from '../build/esm/index.js';
 
@@ -7428,6 +7428,7 @@ Deno.test('plain', () => {
   assertNotEquals(a, b);
   assertStringIncludes(text, 'a');
   assertMatch(text, /a/);
+  assertNotMatch(text, /b/);
   assertObjectMatch(a, { b: 1 });
   assertArrayIncludes(list, ['a', 1]);
   assertArrayIncludes(list, [{ a: 1 }]);
@@ -7499,6 +7500,7 @@ Deno.test('more', () => {
     '  assert(!isDeepEqual(a, b));',
     "  assert.contains(text, 'a');",
     '  assert.match(text, /a/);',
+    '  assert.equal(text.match(/b/), null);',
     '  assert.match(a, { b: 1 });',
     "  assert.contains(list, 'a');",
     '  assert.contains(list, 1);',

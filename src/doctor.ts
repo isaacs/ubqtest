@@ -259,7 +259,7 @@ export const doctor = (out: (text: string) => void): number => {
   const denoTests = tests.filter((_, i) => /^\s*Deno\.test\s*\(/m.test(sources[i]!))
   if (denoTests.length)
     fix(
-      counted`${denoTests.length} test file|files calls|call Deno.test: ${some(denoTests)}. ubq does not run a test of Deno.test, and "ubq convert" does not change it. Change each one by hand: test(name, fn) and assert from 'ubqtest'. To keep these tests in "deno test", add the files to "ubq": { "exclude": [...] } in package.json.`,
+      counted`${denoTests.length} test file|files calls|call Deno.test: ${some(denoTests)}. ubq does not run a test of Deno.test. Change the files: ubq convert <files>. To keep these tests in "deno test", add the files to "ubq": { "exclude": [...] } in package.json.`,
     )
 
   // A file with no import can have no tests, such as a snapshot file
