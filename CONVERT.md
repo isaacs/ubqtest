@@ -967,13 +967,11 @@ Things to check by hand:
   export that reads a value of its file with a matcher is a pattern
   too: `export const event = () => ({ ...BASE })`. This is for a named
   import from a relative path. Convert the helper files and the test
-  files in one run. A call of such an imported function can have a
-  matcher in an object or an array of its arguments:
-  `expect(a).toEqual(make({ id: expect.any(String) }))` becomes
-  `assert.matchOnly(a, make({ id: any.string }))`. For a function
-  of the test file, the call stays, with a TODO, and the function
-  keeps its matchers. A matcher outside an `expect()` call is a value
-  for code that the command does not see: the argument of a helper
+  files in one run. A call of such a function, of the test file or
+  imported, can have a matcher in an object or an array of its
+  arguments: `expect(a).toEqual(make({ id: expect.any(String) }))`
+  becomes `assert.matchOnly(a, make({ id: any.string }))`. A matcher
+  outside an `expect()` call is a value for code that the command does not see: the argument of a helper
   (`runner.expect({ id: expect.any(String) })`), or a constant that
   the file gives to a helper or exports. It gets the form that is
   correct in `assert.match` and in `assert.matchOnly`:

@@ -7806,6 +7806,50 @@ test('a', () => {
   assert.equal(r?.todos.length, 3)
 })
 
+test('vitest: a matcher in the argument of a pattern function of the test file', () => {
+  const r = convert(
+    `import { expect, test } from 'vitest'
+const local = (o: object) => ({ ...o, t: expect.any(Number) })
+function other(o: object) {
+  return { ...o, t: expect.any(Number) }
+}
+const kept = (o: object) => ({ ...o, t: expect.any(Number) })
+test('a', () => {
+  expect(a).toEqual(local({ id: expect.any(String) }))
+  expect(a).toEqual(local({ id: 1 }))
+  expect(a).toStrictEqual(other({ ids: [expect.any(String)] }))
+  expect(a).toMatchObject(other({ id: expect.any(String) }))
+  expect(s).toHaveBeenCalledWith(local({ id: expect.any(String) }))
+  expect(a).toEqual(kept(expect.any(String)))
+})
+`,
+    'a.test.ts',
+  )
+  assert.deepEqual(
+    r?.code.filter(line => !line.trimStart().startsWith('//')),
+    [
+      "import { any, assert, isMatchOnly, test } from 'ubqtest'",
+      "import { expect } from 'vitest'",
+      'const local = (o: object) => ({ ...o, t: any.number })',
+      'function other(o: object) {',
+      '  return { ...o, t: any.number }',
+      '}',
+      'const kept = (o: object) => ({ ...o, t: expect.any(Number) })',
+      "test('a', () => {",
+      '  assert.matchOnly(a, local({ id: any.string }))',
+      '  assert.matchOnly(a, local({ id: 1 }))',
+      '  assert.matchOnly(a, other({ ids: [any.string] }))',
+      '  assert.match(a, other({ id: any.string }))',
+      '  assert(s.calls.some(call => isMatchOnly(call.args, [local({ id: any.string })])))',
+      '  assert.deepEqual(a, kept(expect.any(String)))',
+      '})',
+    ],
+  )
+  // A matcher that is an argument itself has no pattern form, so
+  // its function keeps its matchers.
+  assert.equal(r?.todos.length, 2)
+})
+
 test('Playwright Test: expect.poll forms that stay, and a test with testInfo', () => {
   const r = convert(
     `import { expect, test } from '@playwright/test'

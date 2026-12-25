@@ -2982,12 +2982,16 @@ export const convertSource = (
       name &&
       /^\w+$/.test(name) &&
       values?.every(onlyPattern) &&
-      text(scope).match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length === 1 &&
-      patternUses(name, scope, at!)
+      text(scope).match(new RegExp(`\\b(const|let|var|function|class)\\s+${name}\\b`, 'g'))?.length === 1
     ) {
-      constants.set(name, [...(constants.get(name) ?? []), scope])
-      patterns.add(node)
-      onlyPatterns.add(node)
+      // A use can have a matcher in an argument of a call of the
+      // name: the check of the uses reads the name as a pattern.
+      const before = constants.get(name) ?? []
+      constants.set(name, [...before, scope])
+      if (patternUses(name, scope, at!)) {
+        patterns.add(node)
+        onlyPatterns.add(node)
+      } else constants.set(name, before)
     }
     for (const child of children(node))
       findPatterns(child, within, node.type === 'VariableDeclaration' && node.kind === 'const')
