@@ -7872,6 +7872,11 @@ test('b', async () => {
   await expect.poll(() => n).not.toContain(value)
   await expect.poll(() => n).not.toEqual([value, actual])
   await expect.poll(() => n).toEqual([value, actual, polled])
+  await expect.poll(() => n).toBe(first)
+  await expect.poll(() => n, { timeout: 100 }).toBe(a.b)
+  await expect.poll(() => n).toBe(value + actual + polled)
+  await expect.poll(() => n).toBe(...list)
+  await expect.poll(() => n).toEqual(first)
   const [a] = await Promise.all([test.step('one', load)])
   test.setTimeout(LIMIT)
 })
@@ -7903,6 +7908,11 @@ test('c', async () => {
     '  await assert.eventually(() => n, actual => !actual.includes(value), { timeout: 5000 })',
     '  await assert.eventually(() => n, polled => !isDeepEqual(polled, [value, actual]), { timeout: 5000 })',
     '  await expect.poll(() => n).toEqual([value, actual, polled])',
+    '  await assert.eventually(() => n, value => Object.is(value, first), { timeout: 5000 })',
+    '  await assert.eventually(() => n, value => Object.is(value, a.b), { timeout: 100 })',
+    '  await expect.poll(() => n).toBe(value + actual + polled)',
+    '  await expect.poll(() => n).toBe(...list)',
+    '  await assert.eventually(() => n, value => isDeepEqual(value, first), { timeout: 5000 })',
     '  const [a] = await Promise.all([load()])',
     '  test.setTimeout(LIMIT)',
     '})',

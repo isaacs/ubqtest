@@ -5071,8 +5071,8 @@ export const convertSource = (
             ? `${param} !== undefined`
             : method === 'toBe' && not && value
               ? `${param} !== ${text(want!)}`
-              : method === 'toBe' && not && one
-                ? `!Object.is(${param}, ${text(want)})`
+              : method === 'toBe' && one
+                ? `${not ? '!' : ''}Object.is(${param}, ${text(want)})`
                 : method === 'toHaveLength' && !not && one && typeof want.value === 'number'
                   ? `${param}.length === ${text(want)}`
                   : one && /^(toEqual|toStrictEqual)$/.test(method)

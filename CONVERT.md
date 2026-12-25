@@ -1750,7 +1750,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `not.toBeVisible()` and the others of that row | `await assert.eventually(() => locator.isVisible(), false)` |
 | `toHaveCount(n)`, `toHaveValue(v)`, `toHaveAttribute(name, v)` | `assert.eventually` with `locator.count()`, `locator.inputValue()`, `locator.getAttribute(name)` |
 | `await expect(page).toHaveTitle(t)`, `toHaveURL(u)` | `await assert.eventually(() => page.title(), t)`, `() => page.url(), u` (for a full URL: a path gets a TODO) |
-| `await expect.poll(fn).toBe('done')`, `.toEqual(3)` (a literal) | `await assert.eventually(fn, 'done')`. For a name (`toBe(expected)`), a TODO stays: the command cannot see if the value is an object, and an object in a pattern is partial. Write `assert.eventually(fn, expected)` for a plain value, or `value => Object.is(value, expected)` |
+| `await expect.poll(fn).toBe('done')`, `.toEqual(3)` (a literal) | `await assert.eventually(fn, 'done')`. For a value that is not a literal (`toBe(expected)`): `assert.eventually(fn, value => Object.is(value, expected))`. The command cannot see if the value is an object, and an object in a pattern is partial, so a function does the check |
 | `expect.poll(fn).toMatchObject({ ... })` | `assert.eventually(fn, { ... })` |
 | `expect.poll(fn).toBeDefined()`, `expect.poll(fn).not.toBe(value)` | `assert.eventually(fn, value => value !== undefined)`, `assert.eventually(fn, v => v !== value)` |
 | `expect.poll(fn, { timeout: 180_000, intervals: [5000] })` | `assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })`, also if the options are a constant of the file |
