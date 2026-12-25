@@ -7738,13 +7738,13 @@ test('Playwright Test: the options of expect.poll from a file of the run', () =>
   cleanup(() => rmSync(p.dir, { recursive: true }))
   writeFileSync(
     join(p.dir, 'options.ts'),
-    'export const OPTIONS = { timeout: 180_000, intervals: [5_000] }\nexport const [other] = [1]\nexport const n = 1\n',
+    'const local = 1\nexport function f() {}\nexport const OPTIONS = { timeout: 180_000, intervals: [5_000] }\nexport const [other] = [local]\nexport const n = 1\n',
   )
   writeFileSync(
     join(p.dir, 'a.spec.ts'),
     `import { expect, test } from '@playwright/test'
 import { OPTIONS, n } from './options.ts'
-import './options.ts'
+import * as all from './options.ts'
 test('a', async () => {
   await expect.poll(() => n, OPTIONS).toBe(1)
 })
