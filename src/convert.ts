@@ -1553,6 +1553,20 @@ export const convertSource = (
     replace(parts.at(-1)!.end, node.end, pieces.at(-1)!)
     return parts
   }
+  /**
+   * Makes the arguments of a call a list: `open` in place of the
+   * code from `from` to the first of `args`, and `close` after
+   * the last one. A comment before the first argument or after
+   * the last one stays. `after` is the end of the code before
+   * the `(` or the `,` that the arguments come after.
+   */
+  const listArgs = (node: Node, from: number, after: number, args: Node[], open: string, close: string): void => {
+    const first = args[0]?.start ?? node.end - 1
+    const last = args.at(-1)?.end ?? first
+    const rest = source.slice(after, first).replace(/^(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*[(,][ \t]*/, '')
+    replace(from, rest.includes('/') ? first - rest.length : first, open)
+    replace(source.slice(last, node.end).includes('/') ? node.end - 1 : last, node.end, close)
+  }
   const pick = (rule: Rule, argc: number): string | undefined =>
     typeof rule === 'string'
       ? argc >= (rule.match(/\$\d/g)?.length ?? 0) // ubq: not measured: each rule of string form has a $ place
@@ -5397,11 +5411,7 @@ export const convertSource = (
       used.add('assert')
       const index = name ? `${text(n)} - 1` : (n.value as number) - 1
       replace(node.start, subject.start, `assert.${patternArgs(node, args.slice(1)) ?? 'deepEqual'}(`)
-      if (args.length === 1) replace(subject.end, node.end, said(`.calls[${index}]?.args, [])`))
-      else {
-        replace(subject.end, args[1]!.start, `.calls[${index}]?.args, [`)
-        replace(args.at(-1)!.end, node.end, said('])'))
-      }
+      listArgs(node, subject.end, n.end, args.slice(1), `.calls[${index}]?.args, [`, said('])'))
       return [subject, ...args.slice(1)]
     }
     if (
@@ -5423,11 +5433,7 @@ export const convertSource = (
       const head = `${said(`assert.wasCalledTimes(${text(subject)}, 1)`)}\n${indentAt(node.start)}assert.${check}`
       const calls = safe ? '' : '.calls[0]?.args'
       replace(node.start, subject.start, head)
-      if (!args.length) replace(subject.end, node.end, said(`${calls}, [])`))
-      else {
-        replace(subject.end, args[0]!.start, `${calls}, [`)
-        replace(args.at(-1)!.end, node.end, said('])'))
-      }
+      listArgs(node, subject.end, (node.callee as Node).end, args, `${calls}, [`, said('])'))
       return all
     }
     const parts = method === 'toHaveBeenCalledWith' && !not && !promise && args.map(arg => valueParts(arg))
@@ -5439,11 +5445,7 @@ export const convertSource = (
       if (patternArgs(node, args)) onlyPatterns.add(node)
       wrapValues(values)
       replace(node.start, subject.start, 'assert.wasCalledWith(')
-      if (!args.length) replace(subject.end, node.end, said(', [])'))
-      else {
-        replace(subject.end, args[0]!.start, ', [')
-        replace(args.at(-1)!.end, node.end, said('])'))
-      }
+      listArgs(node, subject.end, (node.callee as Node).end, args, ', [', said('])'))
       return all
     }
     if (method === 'toHaveBeenCalledWith' && !promise) {
@@ -5457,11 +5459,7 @@ export const convertSource = (
       changes++
       used.add('assert').add(compare)
       replace(node.start, subject.start, (not ? 'assert(!' : 'assert(') + (wrap ? '(' : ''))
-      if (!args.length) replace(subject.end, node.end, said(`${head}])))`))
-      else {
-        replace(subject.end, args[0]!.start, head)
-        replace(args.at(-1)!.end, node.end, said('])))'))
-      }
+      listArgs(node, subject.end, (node.callee as Node).end, args, head, said('])))'))
       return all
     }
     if (method === 'toHaveBeenLastCalledWith' && !not && !promise) {
@@ -5469,11 +5467,7 @@ export const convertSource = (
       changes++
       used.add('assert')
       replace(node.start, subject.start, `assert.${patternArgs(node, args) ?? 'deepEqual'}(`)
-      if (!args.length) replace(subject.end, node.end, said('.calls.at(-1)?.args, [])'))
-      else {
-        replace(subject.end, args[0]!.start, '.calls.at(-1)?.args, [')
-        replace(args.at(-1)!.end, node.end, said('])'))
-      }
+      listArgs(node, subject.end, (node.callee as Node).end, args, '.calls.at(-1)?.args, [', said('])'))
       return all
     }
     if (promise === 'rejects' && /^toThrow(Error)?$/.test(method) && !not) {

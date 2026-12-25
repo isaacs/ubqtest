@@ -120,10 +120,12 @@ count of type errors in other files: those are not yours.
   can have a name of the old tool: `const expect = chai.expect`
   in a test. Code that uses that name there does not change.
 - A comment between the arguments of a call stays, next to its
-  argument, but not in the arguments of `toHaveBeenCalledWith`
-  and the other checks of the arguments of a spy call. A `//`
-  comment becomes a `/* */` comment if the new
-  call is on one line.
+  argument. A `//` comment becomes a `/* */` comment if the new
+  call is on one line. In `toHaveBeenCalledWith` and the other
+  checks of the arguments of a spy call, a comment and the lines
+  of the arguments stay as they are. A comment before the number
+  of `toHaveBeenNthCalledWith`, or between the number and its
+  comma, goes away.
 - `it` becomes `test`. `describe` stays.
 - An assertion with a certain form in ubq gets that form. The
   tables below list them.
