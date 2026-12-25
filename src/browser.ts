@@ -237,7 +237,13 @@ export const browser = async ({
   if (browserName === 'chromium') {
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
     state.cleanups.push(async () => {
-      if (!page.isClosed()) moreCoverage.push(...pageCoverage(await page.coverage.stopJSCoverage(), url ?? STATIC))
+      if (page.isClosed()) return
+      // The page reads a source map that is in a file of its own.
+      const load = (map: string): Promise<string | undefined> =>
+        page
+          .evaluate<string | undefined>(`fetch(${JSON.stringify(map)}).then(r => (r.ok ? r.text() : undefined))`)
+          .catch(() => undefined)
+      moreCoverage.push(...(await pageCoverage(await page.coverage.stopJSCoverage(), url ?? STATIC, load)))
     })
   }
   if (!pageErrors)

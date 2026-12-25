@@ -243,10 +243,20 @@ that arrive after the test ended, it sends a second event for the
 test, with `late: true`, and the store adds it to the first.
 
 **Browser.** A page from `browser()` of `'ubqtest/browser'`
-records coverage in Chromium. The ranges of a script go to the
-file that the script came from, through a source map if a server
-made the script from the file. Playwright has no coverage for
-Firefox and WebKit, so a test there gives none for its page.
+records coverage in Chromium. The ranges of a script with no
+source map go to the project file at its URL path. The ranges of
+a script with a source map go to the sources of the map: a range
+of a source starts at the first token that the range of the
+script has of that source, and ends at the last one. No parser
+reads the script. A source that has a map of its own gives the
+sources of that map, so a bundle of built files is coverage of
+the files that a person wrote. A source in a different package of
+the same git repository counts, for `ubq --changed` and `ubq
+covers`. A source that changed after the build has no places in
+the script: all of that file counts, and all of each built file
+between it and the script, so that the change and the new build
+select the test. Playwright has no coverage for Firefox and
+WebKit, so a test there gives none for its page.
 
 **Built files.** If a loaded file has a source map that names
 source files of the project, its counts go to those source files.

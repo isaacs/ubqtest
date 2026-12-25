@@ -608,3 +608,144 @@ test('with no call', { timeout: 30_000 }, async () => {
     assert.equal(r.out, 'pass: 2 tests (run 1)\n')
   },
 )
+
+test(
+  'a bundle is coverage of its sources: a chain of maps, a different package, and a script of page.route',
+  { ...skip, timeout: 240_000 },
+  () => {
+    // A repository with two packages: the tests are in `app`, and the
+    // code is in `lib`, which has a build with a map next to each file.
+    const p = project()
+    cleanup(() => remove(p.dir))
+    const app = join(p.dir, 'app')
+    const lib = join(p.dir, 'lib')
+    spawnSync('git', ['init', '-q'], { cwd: p.dir })
+    for (const dir of ['app/test', 'app/node_modules', 'lib/src']) mkdirSync(join(p.dir, dir), { recursive: true })
+    symlinkSync(join(p.dir, 'node_modules/ubqtest'), join(app, 'node_modules/ubqtest'), 'junction')
+    writeFileSync(join(app, 'package.json'), '{"type":"module"}')
+    const math = `export const add = (a: number, b: number): number => a + b
+// A comment, so that the lines of the build are not the lines of the source.
+export const sign = (n: number): string => (n < 0 ? 'minus' : 'plus')
+export const never = (): string =>
+  'never'
+`
+    writeFileSync(join(lib, 'src/math.ts'), math)
+    writeFileSync(
+      join(app, 'init.js'),
+      "import { add, never, sign } from '../lib/build/math.js'\ndocument.title = location.hash ? never() : String(add(1, 2)) + sign(1)\n",
+    )
+    const esbuild = pathToFileURL(createRequire(import.meta.url).resolve('esbuild')).href
+    writeFileSync(
+      join(app, 'build.mjs'),
+      `import { build, transformSync } from ${JSON.stringify(esbuild)}
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+mkdirSync('../lib/build', { recursive: true })
+const made = transformSync(readFileSync('../lib/src/math.ts', 'utf8'), { loader: 'ts', sourcemap: 'external', sourcefile: '../src/math.ts' })
+writeFileSync('../lib/build/math.js', made.code)
+writeFileSync('../lib/build/math.js.map', made.map)
+const bundle = sourcemap => build({ entryPoints: ['init.js'], bundle: true, sourcemap, outfile: 'dist/' + sourcemap + '.js', format: 'iife' })
+await bundle('inline')
+await bundle('linked')
+// The names of webpack, and a source that is not a file.
+const text = readFileSync('dist/inline.js', 'utf8')
+const at = text.lastIndexOf('base64,') + 7
+const map = JSON.parse(Buffer.from(text.slice(at), 'base64').toString())
+// The built file of \`lib\` has a name that lost its folder.
+map.sources = map.sources.map(name => 'webpack://@scope/app/' + (name.includes('math') ? '../../../../build/math.js' : './init.js'))
+map.sources.push('http://other.test/x.js', 'webpack://@scope/app/./no-such-file.js')
+writeFileSync('dist/inline.js', text.slice(0, at) + Buffer.from(JSON.stringify(map)).toString('base64') + '\\n')
+`,
+    )
+    writeFileSync(
+      join(app, 'test/a.test.ts'),
+      `import { assert, test } from 'ubqtest'
+import { browser } from 'ubqtest/browser'
+const served = async (name: string) => {
+  const page = await browser()
+  await page.route('http://bundle.test/**', route => {
+    const path = new URL(route.request().url()).pathname
+    return path === '/'
+      ? route.fulfill({ contentType: 'text/html', body: '<script src="/' + name + '.js"></script>' })
+      : route.fulfill({ path: 'dist' + path })
+  })
+  await page.goto('http://bundle.test/')
+  await assert.eventually(() => page.title(), '3plus', { timeout: 20_000 })
+}
+test('inline', { timeout: 30_000 }, () => served('inline'))
+test('linked', { timeout: 30_000 }, () => served('linked'))
+// The same script in a second test.
+test('linked again', { timeout: 30_000 }, () => served('linked'))
+`,
+    )
+    // A script of the project folder: its map is a file on the disk.
+    writeFileSync(
+      join(app, 'test/b.test.ts'),
+      `import { assert, test } from 'ubqtest'
+import { browser } from 'ubqtest/browser'
+test('static', { timeout: 30_000 }, async () => {
+  const page = await browser()
+  await page.goto('/page.html')
+  await assert.eventually(() => page.title(), '3plus', { timeout: 20_000 })
+})
+`,
+    )
+    writeFileSync(join(app, 'page.html'), '<script src="/dist/linked.js"></script>')
+    const cli = join(p.dir, 'node_modules/ubqtest/src/cli.ts')
+    const run = (...args: string[]) => {
+      const r = spawnSync('node', [cli, ...args], { cwd: app, encoding: 'utf8', env: { ...process.env, CI: '' } })
+      return (r.stdout + r.stderr)
+        .replace(/ \(run \d+[^)]*\)/, '')
+        .trimEnd()
+        .split('\n')
+    }
+    const build = () => assert.equal(spawnSync('node', ['build.mjs'], { cwd: app, encoding: 'utf8' }).stderr, '')
+    build()
+    assert.deepEqual(run(), ['pass: 4 tests'])
+    const all = [
+      'test/a.test.ts > inline',
+      'test/a.test.ts > linked',
+      'test/a.test.ts > linked again',
+      'test/b.test.ts > static',
+    ]
+    assert.deepEqual(run('covers', '../lib/src/math.ts:1'), all)
+    assert.deepEqual(run('covers', 'init.js:2'), all)
+    // The function that no page ran.
+    assert.deepEqual(run('covers', '../lib/src/math.ts:5'), ['no test ran ../lib/src/math.ts:5'])
+    // A source that is newer than the build: the change selects the
+    // tests, and then the new build does.
+    writeFileSync(join(lib, 'src/math.ts'), math.replace('a + b', 'b + a'))
+    assert.deepEqual(run('--changed'), ['changed: ../lib/src/math.ts', 'pass: 4 tests'])
+    assert.deepEqual(run('--changed'), ['ubq: no changes, no new tests, no failed tests'])
+    build()
+    assert.deepEqual(run('--changed').slice(-1), ['pass: 4 tests'])
+    assert.deepEqual(run('--changed'), ['ubq: no changes, no new tests, no failed tests'])
+    assert.deepEqual(run('covers', '../lib/src/math.ts:5'), ['no test ran ../lib/src/math.ts:5'])
+    // A change to code that no page ran selects no test.
+    writeFileSync(join(lib, 'src/math.ts'), math.replace('a + b', 'b + a').replace("'never'", "'not one time'"))
+    build()
+    assert.deepEqual(run('--changed'), ['ubq: no tests for changes in ../lib/src/math.ts'])
+    // With no repository, only the files of the project have coverage.
+    rmSync(join(p.dir, '.git'), { recursive: true })
+    assert.deepEqual(run('test/b.test.ts'), ['pass: 1 test'])
+    assert.deepEqual(run('covers', '../lib/src/math.ts:1'), all.slice(0, 3))
+    assert.deepEqual(run('covers', 'init.js:2'), all)
+  },
+)
+
+test('a map that the server does not give, and a page that the test closed', { ...skip, timeout: 60_000 }, async () => {
+  const page = await browser()
+  await page.route('http://map.test/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<script src="/a.js"></script>' })
+    if (path === '/a.js')
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: 'document.title = "ran"\n//# sourceMappingURL=a.js.map\n',
+      })
+    return route.abort()
+  })
+  await page.goto('http://map.test/')
+  await assert.eventually(() => page.title(), 'ran')
+  const closed = await browser()
+  await closed.close()
+})

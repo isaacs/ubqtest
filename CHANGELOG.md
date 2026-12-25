@@ -113,7 +113,12 @@ New:
   the time that the server of `"command"` has to answer.
   `apiRequest()` of `'ubqtest/browser'` gives a request context
   of Playwright with the `browser.url` address, and starts no
-  browser.
+  browser. A script with a source map is coverage of each source
+  of the map: a bundle of many files, a script that `page.route`
+  answers, a map in a file of its own, a bundle of built files
+  that have their own maps, the names of webpack, and a source in
+  a different package of the same repository. So `ubq --changed`
+  and `ubq covers` work for a test of a bundle.
 
 - Failures say more. For "the tests ended, but the process did
   not exit", ubq runs the file one more time on Node and Deno,

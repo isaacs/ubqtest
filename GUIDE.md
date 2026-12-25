@@ -1495,12 +1495,51 @@ Coverage: only Chromium records it. A test in Firefox or WebKit
 gives no coverage of the code that its page runs. So `ubq
 --changed` does not select that test for a change to that code,
 and a line that only Firefox runs shows as not run. In Chromium,
-the code of the project that a page runs is coverage of the test, as the code that the test process runs. So `ubq
---changed`, `ubq uncovered`, and `ubq covers` work for it. This
-needs a script whose URL path is the path of a project file. The
-script is the file as it is, or a server made it from that one
-file and put a source map at its end (Vite in development does
-this). A bundle of many files has no coverage.
+the code of the project that a page runs is coverage of the
+test, as the code that the test process runs. So `ubq
+--changed`, `ubq uncovered`, and `ubq covers` work for it.
+
+Which files a script of a page is coverage of:
+
+- With no source map: the project file at the URL path of the
+  script. The script is the file as it is.
+- With a source map: each source of the map that is a file. The
+  script can be a bundle of many files, and its URL can be any
+  URL, such as one that `page.route` answers. The map is at the
+  end of the script, or in the file that the last line of the
+  script names. ubq reads that file from the disk, or asks the
+  server of the script for it.
+- A source that is a built file with a map of its own, or with a
+  `.map` file next to it: the sources of that map. So a bundle
+  of the output of a compiler is coverage of the source of the
+  compiler. ubq follows 4 such steps.
+- A name of webpack (`webpack://name/./src/a.ts`) is a path from
+  the project root.
+- A source in a different package of the same git repository
+  counts for `ubq --changed` and `ubq covers`, as a file of an
+  `include` pattern that starts with `../`. A file in
+  `node_modules` does not count.
+
+A bundler can write the name of a source with the wrong folder.
+webpack does this for a source that a loader read from the map
+of a built file. ubq then looks for the files of the repository
+that have the same end of the path. The source is the file with
+the text that the map has for it (`sourcesContent`). If the map
+has no text, the source is the file that has the names of the
+script at the places that the map gives.
+
+Limits:
+
+- A bundle with no source map gives no coverage. Build with
+  source maps for the tests.
+- Code that the bundler left out of the bundle shows as code
+  that ran, if the bundle has code of that file before and after
+  it.
+- Build before the run. If a source is not the text that the map
+  has for it, ubq cannot find its places in the script. It
+  counts all of that file as code that ran, so a later change to
+  it selects the test. A map with no `sourcesContent` does not
+  always show this.
 
 Which page `page.goto('/path')` loads:
 
