@@ -1655,7 +1655,8 @@ const runTests = async (args: string[], ends: (() => unknown)[]): Promise<number
   const count = (s: string): number => [...status.values()].filter(v => v === s).length
   const fail = count('fail')
   const full = fullCheck && !!uncovered
-  // A run with no test file or no selected test ended above, with 2.
+  // A run with no test file ended above, with 2. Here, a file of the
+  // command with no test that matches is an error of that file.
   const code = fail || errors || typeErrors.some(error => !error.warn) || full ? 1 : 0
   send({
     type: 'run-end',
