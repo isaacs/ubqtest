@@ -61,7 +61,7 @@ const USAGE = `usage:
   ubq <file>:<line>          run the test at that line
   ubq '<test id>'            run one test, or all tests of a group
   ubq --failed               run the tests that failed in their last run
-  ubq --changed              run the tests that ran code that has changed, and new test files
+  ubq --changed              run the tests that ran code that has changed, new and changed test files, and the tests that failed in their last run
   ubq --changed <file or folder>...  the same, and only in these test files (also with --failed)
   ubq --watch [file or folder]...  run ubq --changed now, and again after each change to a file of the project, until Ctrl-C
   ubq --exclude <pattern> ...  leave these test files out of the run: a file, a folder, or a glob pattern from the current folder. More than one --exclude is permitted

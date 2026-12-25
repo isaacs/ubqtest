@@ -386,7 +386,7 @@ knows.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | no selected test failed (a skip is not a failure) |
-| 1 | a failure, a file error, a type error (not with `"typecheck": "warn"`), or uncovered code with `"coverage": "full"` |
+| 1 | a failure, a file error, a type error (with `"typecheck": "warn"`, only one in a file of type tests), or uncovered code with `"coverage": "full"` |
 | 2 | no test file or no test matched |
 | 4 | an error in the command or the configuration |
 
@@ -430,7 +430,8 @@ reads those and what they import, not each file of a large
 repository. A run of a selection fails only for the type
 errors of the files that it used, and counts the others in its
 summary. The `typecheck` key makes type errors warnings
-(`"warn"`), or turns the check off (`false`). There is no list of
+(`"warn"`), but not those of a file of type tests, or turns the
+check off (`false`). There is no list of
 known type errors: in `.ubq/` it would be different on each
 machine.
 
@@ -571,10 +572,11 @@ A tool that starts a process for each file cannot be as fast as
   --junit` or the `junit` key.
 - **No config file, and no CLI flag for a policy.** JSON in
   `package.json` has no logic, and each tool can read it.
-- **No plugins, no transform of the source, and no alias key.**
-  ubq tests the code that is in the repository. The `transform`
-  key is only for syntax that Node cannot run. For an alias, ubq
-  names the forms that the runtime finds itself.
+- **No plugins, and no bundler.** ubq tests the code that is in
+  the repository. The `transform` key is only for syntax that
+  Node cannot run. The `compile` key is for a file that no
+  runtime can load, such as a `.svelte` file. The `alias` key is
+  for an import name that only the bundler of the project knows.
 - **No download in a test run.** `ubq browser install` is a
   separate command.
 - **No check of globals or listeners after a test.** Libraries

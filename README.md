@@ -156,8 +156,9 @@ with 0.
   what they import. A type error
   fails the run. A run of a selection fails only for the type
   errors of the files that it used. The `typecheck` key of the
-  configuration makes type errors warnings (`"warn"`), or turns
-  the check off (`false`).
+  configuration makes type errors warnings (`"warn"`), but not
+  those of a file of type tests (`*.test-d.ts`), or turns the
+  check off (`false`).
 - A test that goes over its time limit fails, and the report
   names what it left open. On Node and Deno, a rerun also names
   the line that opened it.
@@ -256,7 +257,8 @@ person or an agent must decide (subtests, module mocks), it writes a
   `exclude`, `helpers`, `build`, `timeout`, `dom`, `browser`,
   `workers`, `define`, `env`, `transform`, `coverage`,
   `baseline`, `pretest`, `service`, `posttest`, `junit`, `runs`,
-  and four switches.
+  `alias`, `conditions`, `compile`, `restoreEnv`, `retries`, and
+  some switches.
   Most projects need none.
   See [docs/config.md](docs/config.md).
 

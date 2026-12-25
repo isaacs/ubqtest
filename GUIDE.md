@@ -300,13 +300,14 @@ cleanup(() => server.close())                        // runs when the test ends
 onTestFailed(() => console.error(child.output))      // runs when the test ends, if the test has a failure
 timersMayStay('the router starts an interval')       // at the top of the file: a timer can be open when the tests end
 markSource('test/fixtures')                          // a file or a folder that the test reads as data: a change to it selects the test for ubq --changed
-const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), await clock.next(), clock.tickSync(ms), clock.set(time)
+const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), await clock.runAll(), await clock.runPending(), await clock.next(), clock.set(time), and clock.tickSync(ms), runAllSync(), runPendingSync(), nextSync()
 ```
 
 - `await clock.next()` moves the clock to the next timer, runs each
   timer that is due at that time, and returns their count: 0 if no
   timer waits. A timer that starts in the call, such as a
-  `setImmediate` in a timer callback, runs in a later call. A
+  `setImmediate` in a timer callback, runs in a later call.
+  `clock.nextSync()` has the same rule. A
   `setTimeout(fn, 0)` is due after 1 ms, as in
   Node. With `fakeClock({ runZeroSync: true })` it is due at
   the current time, as in vitest, jest, and sinon.
@@ -1921,7 +1922,8 @@ Most projects need none. The keys of the `ubq` key of
 | `compile` | A module of the project whose function makes the code of a file from its source, such as a `.svelte` file: `ubq guide requirements`. |
 | `decoratorVersion` | With `"transform": "swc"`, the version of the decorators proposal: `"2023-11"` (the default, as `tsc`) or `"2022-03"`. |
 | `junit` | A path from the project root, such as `"results.xml"`: each run writes its JUnit XML there. See `ubq guide ci`. |
-| `runs` | Runs of the tests, each with its own files, `env`, `timeout`, and `browser`. See below. |
+| `retries` | How many times a test that failed runs again, at most. See "Run". |
+| `runs` | Runs of the tests, each with its own files, `env`, `timeout`, `retries`, `conditions`, and `browser`. See below. |
 
 A variable of the environment replaces a key for one run, such
 as in one job of CI: `UBQ_<KEY>`, for each key whose value is not
@@ -1950,7 +1952,8 @@ if (process.env.UBQ_TEST) (await import('ubqtest')).cleanup(stop)
 
 `runs`: a list of runs of the tests, as the `projects` of vitest.
 Each entry has a `name`, and `include`, `exclude`, `env`,
-`timeout`, and `browser` that replace the top-level keys. Its
+`timeout`, `retries`, `conditions`, and `browser` that replace
+the top-level keys. Its
 `env` and `browser` add to the top-level ones:
 
 ```json
@@ -1962,7 +1965,8 @@ Each entry has a `name`, and `include`, `exclude`, `env`,
 
 `ubq` runs each entry, one after the other, with the same
 arguments: `ubq --failed` runs the failed tests of each entry.
-`ubq --run bun` runs one entry, and a rerun line names it. Each
+`ubq --run bun` runs one entry, and a rerun line names it. The
+last line has the sum of the test counts of the entries. Each
 entry has its own results and snapshot files, and `"coverage": "full"` checks the
 coverage of all entries. With no run number, `ubq failures` shows
 the last run of each entry. `ubq show` and `ubq history` name the

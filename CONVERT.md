@@ -297,6 +297,10 @@ the scripts of `package.json` give to vitest (`vitest run
 - A setup file of a vitest config (`test.setupFiles`) gets a
   note: ubq has no setup files. See "A setup file" in "Hooks"
   below.
+- `globalSetup`, `reporters`, `fakeTimers`, and `typecheck` of a
+  vitest config each get a note with the form of ubq: the
+  `pretest`, `service`, and `posttest` keys, the `junit` key,
+  `fakeClock()`, and the `typecheck` key.
 - A JUnit reporter of the old tool (`reporters: ['junit']` of
   vitest, `jest-junit`) is the `junit` key: `"ubq": { "junit":
   "results.xml" }`. The command does not write the key.
@@ -991,7 +995,8 @@ Things to check by hand:
   `matchOnly`, and `wasCalledWith` or `isMatch`, where a RegExp
   tests a string.
 - **`toContainEqual(b)`.** The command writes
-  `assert(list.some(item => isDeepEqual(item, b)))`.
+  `assert(list.some(item => isDeepEqual(item, b)))`, with `?.some`
+  for a property, which can be undefined.
   `isDeepEqual` gives true or false by the rules of
   `assert.deepEqual`. With a matcher in `b`, the command writes
   `isMatch`, or `isMatchOnly` for an object that is not in

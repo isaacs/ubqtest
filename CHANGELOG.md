@@ -58,195 +58,97 @@ eight cases.
 
 New:
 
-- A mock of `mockImport` for a name that the runtime cannot
-  resolve or cannot load, such as `$app/stores` of a framework or
-  `cloudflare:workers` on Node, is the full module. An import of a
-  name that the mock does not have is an error that names it. See
-  "A name that the runtime cannot find" in GUIDE.md.
+- Mocks. `mockImport(subject, mocks, { fresh: true })` gives a new
+  instance of the modules under test and of each module of the
+  project that they import, with their own state. A mock for a
+  name that the runtime cannot resolve or cannot load, such as
+  `$app/stores` of a framework or `cloudflare:workers` on Node,
+  is the full module. See "A name that the runtime cannot find"
+  in GUIDE.md.
 
-- For "the tests ended, but the process did not exit", ubq runs
-  the file one more time on Node and Deno, and a `HANG` block
-  names the line that opened each timer, server, or socket, and
-  its test. A timer with `unref()` is not in a `HANG` block.
+- Assertions and spies. `assert.containsMatch(list, pattern)`
+  passes if an element of the iterable matches the pattern.
+  `assert.rejects(promise)` with no expected value passes for
+  each rejection, and resolves to the reason as `unknown`.
+  `assert.wasCalledWith` takes an array literal for an array
+  parameter, and its type check is much faster. The spy of
+  `spyOn` has `restore()`, which puts the method back before the
+  test ends, and its type is `MethodSpy`. A call of `passes(fn)`
+  that gives true is one assertion of the test, if `fn` ran an
+  assertion.
 
-- `assert.wasCalledWith` takes an array literal for an array
-  parameter, and more values than the spy has parameters. The
-  type check of such a call is much faster.
+- Rules of a test. The `restoreEnv` key names environment
+  variables that a test can leave changed: the old value comes
+  back after each test, with no failure. `timersMayStay(reason)`
+  at the top of a test file permits a timer that the test cannot
+  stop, such as an interval of a package. The name of a test or
+  of a group can have ` > ` in it. Each process that runs tests
+  of ubq, and each process that a test starts, has `UBQ_TEST=1`
+  in its environment.
 
-- A path with `--changed` or `--failed` is a filter: `ubq
-  --changed test/api` runs only the tests of that folder that the
-  option selects. `ubq --exclude <pattern>` leaves a file, a
-  folder, or the files of a glob pattern out of a run. `ubq
-  --watch` runs `ubq --changed` now, and again after each change
-  to a file, until Ctrl-C. A change only in comments selects no
-  test. The last
-  line of a project with the `runs` key has the sum of the test
-  counts of its entries.
+- Selection of tests. A path with `--changed` or `--failed` is a
+  filter: `ubq --changed test/api` runs only the tests of that
+  folder that the option selects. `ubq --exclude <pattern>`
+  leaves a file, a folder, or the files of a glob pattern out of
+  a run. `ubq --watch` runs `ubq --changed` now, and again after
+  each change to a file, until Ctrl-C. `markSource(path)` says
+  that a file or a folder is data that the test reads, so a
+  change to it selects the test for `ubq --changed`. A change
+  only in comments selects no test.
 
-- The `restoreEnv` key names environment variables that a test
-  can leave changed, such as one that the code under test sets.
-  The old value comes back after each test, with no failure.
-
-- `timersMayStay(reason)` at the top of a test file: a timer
-  that the test cannot stop, such as an interval of a package,
-  can be open when the tests end.
-
-- The name of a test or of a group can have ` > ` in it. In the
-  ID of the test it has a backslash: `x.test.ts > a \> b`. It was
-  an error before.
-
-- Configuration: `UBQ_<KEY>` in the environment replaces a key
+- Configuration. `UBQ_<KEY>` in the environment replaces a key
   for one run, such as `UBQ_TYPECHECK=false` in one job of CI.
   The `conditions` key gives export conditions to each test
-  process, on each runtime. The `alias` key gives the module
-  that an import name loads, as `resolve.alias` of vite and the
-  `paths` of a tsconfig do, and `ubq doctor` reads it. The
-  `compile` key names a module of the project whose function
-  makes the code of a file from its source, such as a `.svelte`
-  file. The value of `runs` can be the path of a module whose
-  default export is the list.
+  process. The `alias` key gives the module that an import name
+  loads, as `resolve.alias` of vite does. The `compile` key names
+  a module of the project that makes the code of a file from its
+  source, such as a `.svelte` file. The value of `runs` can be
+  the path of a module whose default export is the list.
 
-- `ubq review` and `ubq check` read through `as` casts and `!`,
-  count a call of an assertion helper as an assertion, give one
-  note with a count for new `undefined` keys, show at most 200
-  characters of an assertion, and do not list a test that moved
-  into a loop as removed. `ubq check` prints the review notes on a
-  pass.
+- Browser tests. The `browser` key has three more parts:
+  `"trace": true` keeps a Playwright trace of each page of a
+  failed test in `.ubq/traces`, `"pageErrors": "allow"` lets a
+  page have an error that it does not catch, and `"timeout"` is
+  the time that the server of `"command"` has to answer.
+  `apiRequest()` of `'ubqtest/browser'` gives a request context
+  of Playwright with the `browser.url` address, and starts no
+  browser.
+
+- Failures say more. For "the tests ended, but the process did
+  not exit", ubq runs the file one more time on Node and Deno,
+  and a `HANG` block names the line that opened each timer,
+  server, or socket, and its test. `still open:` has the address
+  of a socket and the port of a server. A test that changed an
+  environment variable gets the old and the new value. A failure
+  of `assert.deepEqual` for two lists, where one is the other
+  with more elements, shows only those elements.
+
+- `ubq convert` changes the tests of `Deno.test`, with the
+  assertions of the standard library of Deno, and more forms of
+  Playwright Test. It makes a loop for most forms of `it.each`,
+  and for `it.for` and `describe.for`. It does many more forms of
+  spies, mocks, matchers, and types of vitest and jest, and
+  prints notes for more keys of an old config. It prints the
+  count of type errors before and after the conversion. See
+  CONVERT.md.
+
+- `ubq review` compares more tests of a conversion: a test of a
+  callback that gets the test function as a parameter, a test of
+  a `test.extend()` result, and a test with a new name and the
+  body that `ubq convert` makes. It
+  reads through `as` casts and `!`. A note names the test files
+  in which a hook, a mock, or a fake clock changed. `ubq check`
+  prints the review notes on a pass, and names the entry of the
+  `runs` key of a failed test.
 
 - `ubq doctor` has a FIX for a test file that imports `ubqtest`
   and a different test tool, for an import of a module that is
   not there, and for a test file with `Deno.test` calls. On Node,
   it has a FIX for a JSON import with no attribute, an import of
   a file that Node cannot load, and `require()` in an ES module.
-  It has a note for test files in a folder with a `package.json`
-  of its own, and for a project with no `tsconfig.json`. The
-  class field note names the files.
-
-- Messages say more. `still open:` has the address of a socket
-  and the port of a server. A test that changed an environment
-  variable gets the old and the new value. A named import that a
-  CommonJS package does not have gets the fix of Node.
-
-- `ubq convert` does more forms: the types `Mock` and
-  `MockInstance`, `vi.mocked(spy)`, `process.env['NAME']`, a
-  getter spy that returns a value, `vi.mock` above an import, and
-  more. It keeps the import of a local function with the name of
-  a test function, gives a TODO for an assertion in `waitFor`, and
-  for two tests with one name. A type import of `@playwright/test`
-  comes from `playwright-core`. `mockReset()` and
-  `vi.resetAllMocks()` write the first implementation of each spy
-  that the file shows. `mockRestore()` in the middle of a test is
-  `s.restore()`. A `vi.fn()` in an object with a cast gets a
-  variable, so that `assert.wasCalledTimes` has a typed spy.
-  `rejects.toBe(x)` is `assert.equal(await assert.rejects(p), x)`.
-  See CONVERT.md.
-
-- A call of `passes(fn)` that gives true is one assertion of the
-  test, if `fn` ran an assertion. A test whose only check is a
-  search with `passes` no longer fails with "the test ran no
-  assertions". `ubq convert` gives a TODO that names a spy and
-  `assert.wasCalledTimes` for `expect.assertions(n)` with a count
-  of more than one.
-
-- The spy of `spyOn` has `restore()`, which puts the method back
-  before the test ends. Its type is `MethodSpy`.
-
-- `assert.rejects(promise)` with no expected value passes for
-  each rejection, and resolves to the reason as `unknown`. It is
-  for a reason that is not an Error.
-
-- A failed test has a hint if its file has an
-  import statement for a linked package of the workspace that
-  `mockImport` made a new instance of. The guide has the form for
-  an import that must fail, and the rule for `import.meta.url`.
-
-- `mockImport(subject, mocks, { fresh: true })` gives a new
-  instance of the modules under test and of each module of the
-  project that they import, with their own state. `ubq convert`
-  writes it for `t.mockImport` of tap with no mocks, and names it
-  for `vi.resetModules()`.
-
-- `assert.containsMatch(list, pattern)` passes if an element of
-  the iterable matches the pattern, by the rules of
-  `assert.match`. A failure shows the differences of the element
-  with the fewest differences. `ubq convert` writes it for
-  `toContainEqual` with a matcher.
-
-- `markSource(path)` says that a file or a folder is data that the
-  test reads, with `readFileSync` or in a child process. A change
-  to it then selects the test for `ubq --changed`, and `ubq check`
-  asks for a new run. A call in a test or in a helper is for that
-  test. A call at the top level is for each test of the file. See
-  "After a change" in GUIDE.md.
-
-- A failure of `assert.deepEqual` for two lists, where one is the
-  other with more elements at the start or in the middle, shows
-  only those elements. Before, one more element at the start gave a
-  difference for each index.
-
-- `ubq review` compares more tests of a conversion: a test of a
-  callback that gets the test function as a parameter, a test of
-  a `test.extend()` result of the old tool, and a test with a new
-  name and the body that `ubq convert` makes. A note names the
-  test files in which a hook, a mock, or a fake clock changed,
-  and a second note counts the `expect.assertions` calls of the
-  old files.
 
 - `ubq uncovered` does not list a file that git ignores, such as
-  build output that a child process of a test runs. The last
-  line names the files that the list leaves out.
-
-- `ubq check` names the entry of the `runs` key of a failed test.
-  `ubq convert` names the snapshot files of the old tool that
-  stay.
-
-- `ubq convert` prints the count of type errors that are left,
-  and the count before the conversion. It writes `s.restore()`
-  for a helper that gives `{ restore: () => spy.mockRestore() }`.
-
-- The `browser` key has three more parts. `"trace": true`: a
-  failed test keeps a Playwright trace of each page in
-  `.ubq/traces`, and the failure names the file. `"pageErrors":
-  "allow"`: an error that a page does not catch fails no test.
-  `"timeout"`: the time that the server of `"command"` has to
-  answer, in milliseconds. The default is 60 seconds.
-
-- `apiRequest()` of `'ubqtest/browser'` gives a request context of
-  Playwright with the `browser.url` address, and starts no
-  browser. `ubq convert` writes it for a test of Playwright Test
-  that has only the `request` fixture.
-
-- Each process that runs tests of ubq has `UBQ_TEST=1` in its
-  environment, and so does a process that a test starts. A helper
-  that a different test tool also loads reads it before it
-  imports `ubqtest`.
-
-- `ubq convert`: for `mockReturnValue(make())`, a `const` above
-  the statement has the value. A `vi.useRealTimers()` call that is
-  the first statement of a test goes, if nothing else of the
-  project makes a fake clock. `toMatchObject` with a function in
-  its pattern gets a TODO. A check that keeps its `expect` and a
-  TODO keeps its matchers too. A file with `__dirname` that a
-  converted test imports is not changed: a note names it.
-  `toContainEqual` on a property writes `?.some(...)`, for a
-  property that can be undefined. Playwright Test: a hook with no
-  fixture becomes the hook of ubq, `test.fail(true, 'reason')` in
-  a test becomes the `fails` option, one test with the `browser`
-  fixture does not stop the other tests of its file, and a
-  config with `defineConfig` stays as it is. Notes for more keys
-  of an old config: `globalSetup`, `reporters`, `fakeTimers`,
-  `typecheck`, and `trace` and the server `timeout` of a
-  Playwright config.
-
-- `ubq convert` makes a loop for more forms of `it.each`: a rest
-  parameter, a default, a time limit, a template name, a table
-  from an expression, a tagged table, a table that reads a name
-  of the loop, and `it.for` and `describe.for` of vitest. A name
-  with `%j` or `%o` has the JSON text of the value. A TODO for
-  `it.each` says its cause.
-
-- `ubq convert` changes the tests of `Deno.test`, with the
-  assertions of the standard library of Deno (`@std/assert`).
+  build output that a child process of a test runs.
 
 Fixed:
 
