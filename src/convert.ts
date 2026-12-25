@@ -361,7 +361,36 @@ const ASSERT: Record<string, Rule> = {
   rejects: { 1: 'assert.rejects($0, Error)', 2: 'assert.rejects($0, $1)' },
   fail: { 0: "assert.fail('fail')", 1: 'assert.fail($0)' },
   ifError: 'assert(!<$0>)',
+  // The assertions of the standard library of Deno.
+  assertEquals: 'assert.deepEqual($0, $1)',
+  assertNotEquals: 'assert(!isDeepEqual($0, $1))',
+  assertStrictEquals: 'assert.equal($0, $1)',
+  assertNotStrictEquals: 'assert.notEqual($0, $1)',
+  assertExists: 'assert(<$0> != null)',
+  assertFalse: 'assert(!<$0>)',
+  assertMatch: 'assert.match($0, $1)',
+  assertNotMatch: 'assert(!<$1>.test($0))',
+  assertStringIncludes: 'assert.contains($0, $1)',
+  assertObjectMatch: 'assert.match($0, $1)',
+  assertInstanceOf: 'assert(<$0> instanceof $1)',
+  assertNotInstanceOf: 'assert(!(<$0> instanceof $1))',
+  assertGreater: 'assert.greaterThan($0, $1)',
+  assertGreaterOrEqual: 'assert.greaterThanOrEqual($0, $1)',
+  assertLess: 'assert.lessThan($0, $1)',
+  assertLessOrEqual: 'assert.lessThanOrEqual($0, $1)',
+  assertThrows: {
+    1: 'assert.throws($0, Error)',
+    2: 'assert.throws($0, $1)',
+    3: 'assert.contains(assert.throws($0, $1).message, $2)',
+  },
+  assertRejects: { 1: 'assert.rejects($0, Error)', 2: 'assert.rejects($0, $1)' },
+  assertSnapshot: { 2: 'assert.snapshot($1)' },
+  // One call for each value: see assertCall.
+  assertArrayIncludes: {},
+  unreachable: { 0: "assert.fail('unreachable')", 1: 'assert.fail($0)' },
 }
+/** The modules of the standard library of Deno with assertions, and with `describe` and `it`. */
+const DENO_STD = /^(https:\/\/deno\.land\/std(@[^/]+)?\/|jsr:@std\/|@std\/)(assert|testing|expect)\b/
 
 const TODO = {
   hookArgs:
@@ -494,6 +523,11 @@ const TODO = {
     'assert.snapshot takes no property matchers. Replace each part of the value that changes between runs with a fixed value, then: assert.snapshot(value), and ubq --update <file>.',
   path: "toHaveProperty('a.b') passes for one key with the name 'a.b', and for the key b of the object at the key a. Look at the value to see which one it has. For one key with a dot in its name: assert('a.b' in x). For a path of keys: assert('b' in x.a). Use assert(!(...)) for not.",
   only: 'ubq has no .only. Run one test with: ubq <file>:<line>.',
+  denoTest: 'The command cannot read this call of Deno.test. Write test(name, fn), with test of ubqtest.',
+  denoStep:
+    'ubq has no test in a test, and no test object. Make this test a describe(), and each step a test() in it. Or make each step a block of this test, with its name in a comment.',
+  arrayIncludes:
+    'Use assert.contains(list, value) for each value. It compares with ===. For a value that is not a literal: assert(list.some(item => isDeepEqual(item, value))).',
   resolves: 'A test needs an assertion. Await the promise and assert on its value.',
   rejects:
     'assert.rejects gives the value that the promise rejects with: const error = await assert.rejects(promise). Then assert on it: assert.equal(error, expected). With a second argument, the value must also match it: an error class, a RegExp for the message, or a partial object.',
@@ -554,6 +588,7 @@ const RUN_PENDING_SYNC =
 
 /** The TODO text for a function that a file imports from the old test tool. */
 const LEFT: Record<string, string> = {
+  equal: 'Use isDeepEqual(a, b) of ubqtest.',
   onTestFailed:
     'Use onTestFailed(fn) of ubqtest. The function runs when the test ends, if the test has a failure. It gets no argument.',
   onTestFinished:
@@ -882,6 +917,14 @@ export const convertSource = (
       roles.set('t', 'tap')
       return
     }
+    if (DENO_STD.test(module)) {
+      if (imported === 'assert') return void roles.set(local, 'assert')
+      if (/^(assert[A-Z]\w*|unreachable|fail)$/.test(imported) && imported in ASSERT)
+        return void roles.set(local, `assert.${imported}`)
+      // equal() of the library gives true or false, as isDeepEqual
+      // does. A type or a class of the library: AssertionError.
+      if (imported === 'equal' || /^[A-Z]/.test(imported)) return void leftNames.set(local, imported)
+    }
     // node:test, vitest, @jest/globals, bun:test
     if (imported === 'default' || imported === 'test' || imported === 'it') roles.set(local, 'test')
     else if (imported === 'describe' || imported === 'suite') roles.set(local, 'describe')
@@ -950,7 +993,7 @@ export const convertSource = (
     changes += members.length
     return members.length
   }
-  const known = (module: string): boolean => module in FRAMEWORKS || ASSERT_MODULES.has(module)
+  const known = (module: string): boolean => module in FRAMEWORKS || ASSERT_MODULES.has(module) || DENO_STD.test(module)
   /** True for an import of only values with the name of a test function. */
   const wraps = (node: Node): boolean =>
     node.importKind !== 'type' &&
@@ -1038,6 +1081,7 @@ export const convertSource = (
         continue
       }
       if (FRAMEWORKS[module]) framework = FRAMEWORKS[module]
+      else if (DENO_STD.test(module)) framework ??= 'deno'
       if (module !== '@playwright/test') otherTool = true
       else if (node.importKind !== 'type')
         for (const s of node.specifiers as Node[]) {
@@ -1205,6 +1249,9 @@ export const convertSource = (
   if (playwrightOther && !playwrightTool && !otherTool) return undefined
   // `chromium.launch()` in a test: `browser()` starts the browser.
   if (playwrightTool || otherTool) for (const name of testLaunchers) launchers.add(name)
+  // Deno.test is a global of Deno.
+  if (!framework && /(?<![\w$.])Deno\.test\b/.test(source) && !/\b(const|let|var|function)\s+Deno\b/.test(source))
+    framework = 'deno'
   if (!framework) {
     // jest and mocha give their functions as globals. mocha has no
     // assertions of its own: a file can use node:assert with it.
@@ -3579,6 +3626,73 @@ export const convertSource = (
   }
 
   /**
+   * `Deno.test(name, fn)`, `Deno.test(name, options, fn)`,
+   * `Deno.test({ name, fn })`, `Deno.test(options, fn)`, and
+   * `Deno.test(function name() {})` become `test(name, fn)`. The
+   * option `ignore` becomes `skip`. ubq has no check for open
+   * resources, so the `sanitize` options go.
+   */
+  const denoTest = (node: Node, path: Node[]): Node[] | undefined => {
+    const args = node.arguments as Node[]
+    const mode = /\.(only|ignore)$/.exec(text(node.callee as Node))?.[1]
+    const options = args.find(a => a.type === 'ObjectExpression')
+    const props = (options?.properties ?? []) as Node[]
+    const prop = (key: string): Node | undefined =>
+      props.find(p => p.type === 'Property' && !p.computed && nameOf(p.key as Node) === key)
+    const title = args[0] !== options && !FUNCTION.has(args[0]!.type) ? args[0] : undefined
+    const fn = args.find(a => FUNCTION.has(a.type)) ?? (prop('fn')?.value as Node | undefined)
+    const name = title
+      ? text(title)
+      : prop('name')
+        ? text(prop('name')!.value as Node)
+        : nameOf(fn?.id as Node | undefined) && `'${nameOf(fn!.id as Node)}'`
+    if (!fn || !FUNCTION.has(fn.type) || !name || props.some(p => p.type !== 'Property' || p.computed)) {
+      todo(path, TODO.denoTest)
+      return undefined
+    }
+    const out: string[] = mode === 'ignore' ? ["skip: 'ignore'"] : []
+    if (mode === 'only') todo(path, TODO.only)
+    for (const p of props) {
+      const key = nameOf(p.key as Node) ?? String((p.key as Node).value)
+      const value = p.value as Node
+      const off = value.type === 'Literal' && value.value === false
+      if (key === 'name' || key === 'fn' || /^sanitize(Ops|Resources|Exit)$/.test(key)) continue
+      if (key === 'only') {
+        if (!off) todo(path, TODO.only)
+      } else if (key === 'ignore') {
+        const words = text(value)
+        const reason = words.replace(/\s+/g, ' ').replace(/[\\']/g, '\\$&')
+        if (value.type === 'Literal' && value.value === true) out.push("skip: 'ignore'")
+        else if (!off) out.push(`skip: ${/^[\w.$]+$/.test(words) ? words : `(${words})`} ? '${reason}' : false`)
+      } else
+        todo(path, `ubq has no "${key}" option of a test. Remove it, or give the test what it needs in an other way.`)
+    }
+    // { fn() {} }: the method becomes an arrow function.
+    const method = !!prop('fn')?.method
+    replace(
+      node.start,
+      fn.start,
+      `test(${name}, ${out.length ? `{ ${out.join(', ')} }, ` : ''}${method && fn.async ? 'async ' : ''}`,
+    )
+    if (method) edits.push({ start: (fn.body as Node).start, end: (fn.body as Node).start, text: '=> ' })
+    replace(fn.end, node.end, ')')
+    used.add('test')
+    changes++
+    // The test object of Deno: only assertSnapshot(t, value) needs it.
+    const param = (fn.params as Node[])[0]
+    if (param) {
+      const body = text(fn.body as Node)
+      const word = nameOf(param)?.replace(/\$/g, '\\$')
+      const count = (pattern: string): number => body.match(new RegExp(pattern, 'g'))?.length ?? 0
+      if (word && count(`(?<![\\w$.])${word}(?![\\w$])`) === count(`\\bassertSnapshot\\(\\s*${word}\\s*,`)) {
+        const span = paramSpan(fn)!
+        replace(span[0], span[1], '()')
+      } else todo(path, /\.step\(/.test(body) ? TODO.denoStep : TODO.context)
+    }
+    return [fn]
+  }
+
+  /**
    * True if the innermost function of the path is the function of a
    * test, also of `it.each(table)`, or of a `beforeEach` hook, and
    * not of a group.
@@ -3594,6 +3708,7 @@ export const convertSource = (
       root = (root.type === 'CallExpression' ? root.callee : root.object) as Node
     return (
       roleOf(root) === 'test' ||
+      (framework === 'deno' && /^Deno\.test\b/.test(text(callee))) ||
       (roleOf(callee) === 'hook' && nameOf(callee) === 'beforeEach') ||
       tapTests.has(nameOf(callee) ?? '') ||
       (roleOf(root) === 'tap' && nameOf((callee as { property?: Node }).property) === 'test')
@@ -3900,6 +4015,7 @@ export const convertSource = (
       definition(node, path, role, tapTests.has(nameOf(callee)!))
       return args
     }
+    if (framework === 'deno' && /^Deno\.test(\.(only|ignore))?$/.test(text(callee))) return denoTest(node, path)
     // spyOn(object, key) and mock(fn) of bun:test
     if (role === 'spyOn') {
       const real = namespaceSpy(node)
@@ -5317,18 +5433,55 @@ export const convertSource = (
 
   const assertCall = (node: Node, path: Node[], method: string): Node[] | undefined => {
     const args = node.arguments as Node[]
-    const rule = ASSERT[method] && pick(ASSERT[method], args.length)
+    // assertArrayIncludes(list, ['a', 1]) of Deno: one call for each value.
+    if (method === 'assertArrayIncludes') {
+      const [list, values] = args
+      const items = values?.type === 'ArrayExpression' ? (values.elements as (Node | null)[]) : []
+      if (args.length !== 2 || !items.length || !items.every(item => item?.type === 'Literal')) {
+        todo(path, TODO.arrayIncludes)
+        return undefined
+      }
+      used.add('assert')
+      changes++
+      // A list that is not a name must run one time: one pattern
+      // has each value.
+      if (items.length > 1 && (path.at(-2)?.type !== 'ExpressionStatement' || !/^[\w$.]+$/.test(text(list!)))) {
+        used.add('any')
+        replace(node.start, list!.start, 'assert.match(')
+        replace(list!.end, node.end, `, any.arrayWith(${items.map(item => text(item!)).join(', ')}))`)
+        return [list!]
+      }
+      const semi = source[node.end] === ';' ? ';' : ''
+      replace(node.start, list!.start, 'assert.contains(')
+      replace(
+        list!.end,
+        node.end,
+        items.map(item => `, ${text(item!)})`).join(`${semi}\n${indentAt(node.start)}assert.contains(${text(list!)}`),
+      )
+      return [list!]
+    }
+    // assertThrows(fn, 'text') of Deno: the text is the message of a failure.
+    const text2 =
+      /^assert(Throws|Rejects)$/.test(method) &&
+      args.length === 2 &&
+      (args[1]!.type === 'TemplateLiteral' || typeof args[1]!.value === 'string')
+    const rule = text2
+      ? `assert.${method === 'assertThrows' ? 'throws' : 'rejects'}($0, Error, $1)`
+      : ASSERT[method] && pick(ASSERT[method], args.length)
     if (!rule) {
       todo(
         path,
-        `ubq has no assert.${method}. Write an assertion with assert, assert.equal, assert.deepEqual, assert.match, or assert.throws.`,
+        `ubq has no ${method.startsWith('assert') ? '' : 'assert.'}${method}. Write an assertion with assert, assert.equal, assert.deepEqual, assert.match, or assert.throws.`,
       )
       return undefined
     }
-    if (method === 'rejects') awaited(node, path)
+    if (method === 'rejects' || method === 'assertRejects') awaited(node, path)
+    // await assertSnapshot(t, value): assert.snapshot gives no promise.
+    const outer = path.at(-2)!
+    if (method === 'assertSnapshot' && outer.type === 'AwaitExpression') replace(outer.start, node.start, '')
     const count = rule.match(/\$\d/g)?.length ?? 0
     // A message is the argument after the last one of the rule.
-    const use = method === 'fail' ? rule : withMessage(rule, count, args)
+    const use = method === 'fail' || method === 'assertSnapshot' || text2 ? rule : withMessage(rule, count, args)
     if (method === 'fail' && inLoop(path)) todo(path, TODO.failLoop)
     if (!path.some(n => FUNCTION.has(n.type))) rootAssert(path)
     return rewrite(node, use, args)
@@ -7348,6 +7501,8 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   const unnamed: string[] = []
   /** The converted files with tests that import from `cloudflare:` or `ubqtest/workers`. */
   const workers: string[] = []
+  /** The converted files with tests of `Deno.test`. */
+  const deno: string[] = []
   /** True if a file had tests of Playwright Test. */
   let playwright = false
   const written: string[] = []
@@ -7538,6 +7693,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       unnamed.push(file)
     // A file with no test in it does not run: only the type check reads it.
     if (workersTest(result.code, file) && /^\s*(test|describe)\(/m.test(result.code)) workers.push(file)
+    if (result.framework === 'deno' && /^\s*test\(/m.test(result.code)) deno.push(file)
     out(
       counted`${dry ? 'to convert' : 'converted'} ${file} (${result.framework}): ${result.changes} change|changes, ${result.todos.length} TODO`,
     )
@@ -7662,6 +7818,10 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   } else if (workers.length && !config().workers)
     out(
       counted`note: ${workers.length} of these files is|are tests of a Cloudflare Worker (${workers.slice(0, 5).join(', ')}${workers.length > 5 ? ', ...' : ''}). Such a file must run in the Workers runtime. Add to package.json: "ubq": { "workers": [{ "config": "wrangler.jsonc", "include": ["test/**/*.test.ts"] }] }, with the path of the wrangler config and the globs of these files.`,
+    )
+  if (deno.length)
+    out(
+      counted`note: ${deno.length} of these files was|were tests of Deno.test (${deno.slice(0, 5).join(', ')}${deno.length > 5 ? ', ...' : ''}). To run them on Deno: deno run -A node_modules/ubqtest/cli.js. Deno.test had no time limit, and a test of ubq has one, 5000 ms: for more, the "timeout" key, or test(name, { timeout: ms }, fn). ubq has no sanitize options: its own rules for a timer, a promise, or a process that a test leaves are in "Rules that fail a test" of GUIDE.md.`,
     )
   // Vite puts each define value in the source. ubq sets it as a
   // global. vitest sets each value of `test.env` in the

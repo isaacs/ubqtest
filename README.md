@@ -130,7 +130,7 @@ A test file is also a plain program: `node test/parse.test.ts`,
 | `ubq status` | The runs in progress: the files that run now, the test that runs in each, and for how long. |
 | `ubq merge <store>...` | Adds the coverage of other stores, such as those of CI jobs on other runtimes and systems. |
 | `ubq mutate <file>`, `ubq mutate --diff` | A mutation check: small changes to the source, one at a time, and the list of changes that no test fails for. |
-| `ubq convert <folder>` | Changes the tests of tap, tape, ava, `node:test`, vitest, jest, `bun:test`, mocha, or Playwright Test to ubq. |
+| `ubq convert <folder>` | Changes the tests of tap, tape, ava, `node:test`, vitest, jest, `bun:test`, `Deno.test`, mocha, or Playwright Test to ubq. |
 | `ubq convert --undefined-keys [run]` | Adds each key with the value `undefined` that a failure of the run names to the expected value in the source. A converted `toEqual` call can need them. |
 | `ubq convert --transform=<name>` | Sets up a compiler (`typescript` or `swc`) for source that Node cannot run with only its types removed. |
 | `ubq browser install` | Downloads the browsers of the configuration for tests that use `'ubqtest/browser'`. |
@@ -212,7 +212,7 @@ npx ubq convert test    # the certain changes, and a TODO for each of the others
 ```
 
 `ubq convert` knows tap, tape, ava, `node:test` with `node:assert`,
-vitest, jest, `bun:test`, mocha with `node:assert`, and Playwright
+vitest, jest, `bun:test`, `Deno.test`, mocha with `node:assert`, and Playwright
 Test. It changes imports, test definitions, and assertions. Where a
 person or an agent must decide (subtests, module mocks), it writes a
 `TODO(ubq)` comment with the instruction.

@@ -1,7 +1,7 @@
 # ubq guide: convert
 
 How to move the tests of a project from tap, tape, ava, `node:test`, vitest,
-jest, `bun:test`, mocha, or Playwright Test to `ubqtest`. This text comes from the installed
+jest, `bun:test`, `Deno.test`, mocha, or Playwright Test to `ubqtest`. This text comes from the installed
 package. `ubq guide convert` prints it. Read `ubq guide` first: it
 has the API and the rules of ubq.
 
@@ -1629,6 +1629,68 @@ Things to check by hand:
   at the top level only in the test file itself. For D1
   migrations, the line is `await migrate('DB')` in each test
   file.
+
+## Deno.test
+
+`ubq convert` changes a file that calls `Deno.test`, and a file
+that imports the assertions of the standard library of Deno
+(`@std/assert`, `jsr:@std/assert`, `https://deno.land/std/assert/`).
+
+| Deno | ubq |
+| --- | --- |
+| `Deno.test(name, fn)`, `Deno.test(name, options, fn)` | `test(name, fn)` |
+| `Deno.test({ name, fn })`, `Deno.test(options, fn)` | `test(name, fn)` |
+| `Deno.test(function name() {})` | `test('name', function name() {})` |
+| `ignore: condition` | `{ skip: condition ? 'condition' : false }` |
+| `ignore: true`, `Deno.test.ignore(name, fn)` | `{ skip: 'ignore' }` |
+| `sanitizeOps`, `sanitizeResources`, `sanitizeExit` | removed |
+| `assertEquals(a, b)` | `assert.deepEqual(a, b)` |
+| `assertNotEquals(a, b)` | `assert(!isDeepEqual(a, b))` |
+| `assertStrictEquals`, `assertNotStrictEquals` | `assert.equal`, `assert.notEqual` |
+| `assertExists(a)` | `assert(a != null)` |
+| `assertFalse(a)` | `assert(!a)` |
+| `assertMatch(text, re)`, `assertNotMatch(text, re)` | `assert.match(text, re)`, `assert(!re.test(text))` |
+| `assertStringIncludes(text, part)` | `assert.contains(text, part)` |
+| `assertArrayIncludes(list, ['a', 1])` | `assert.contains(list, 'a')` and `assert.contains(list, 1)`. If `list` is not a name: `assert.match(list, any.arrayWith('a', 1))` |
+| `assertObjectMatch(a, part)` | `assert.match(a, part)` |
+| `assertInstanceOf(a, Class)` | `assert(a instanceof Class)` |
+| `assertGreater`, `assertGreaterOrEqual`, `assertLess`, `assertLessOrEqual` | `assert.greaterThan`, `assert.greaterThanOrEqual`, `assert.lessThan`, `assert.lessThanOrEqual` |
+| `assertThrows(fn)`, `assertThrows(fn, Class)` | `assert.throws(fn, Error)`, `assert.throws(fn, Class)` |
+| `assertThrows(fn, Class, 'part')` | `assert.contains(assert.throws(fn, Class).message, 'part')` |
+| `await assertRejects(fn, Class)` | `await assert.rejects(fn, Class)` |
+| `await assertSnapshot(t, value)` | `assert.snapshot(value)` |
+| `unreachable()`, `fail(text)` | `assert.fail('unreachable')`, `assert.fail(text)` |
+| `describe`, `it`, and the hooks of `@std/testing/bdd` | `describe`, `test`, and the hooks of ubq |
+
+The message of an assertion, its last argument, stays.
+
+Things to check by hand:
+
+- **How to run.** `deno run -A node_modules/ubqtest/cli.js` runs
+  the tests on Deno. `npx ubq` runs them on Node, where the `Deno`
+  global does not exist. The command prints a note with the files.
+- **The time limit.** `Deno.test` had none. A test of ubq has
+  5000 ms: for more, set the `timeout` key, or `test(name, {
+  timeout: ms }, fn)`.
+- **The sanitizers.** ubq has no `sanitize` options. Its own rules
+  for a timer, a promise, or a process that a test leaves are in
+  "Rules that fail a test" of GUIDE.md.
+- **`permissions`** and each other option have a TODO. The flags
+  of the `deno run` command give the permissions for all tests.
+- **`t.step(name, fn)`** has a TODO: ubq has no test in a test.
+  Make the test a `describe()`, and each step a `test()`. A test
+  function that only passes `t` to `assertSnapshot` loses the
+  parameter.
+- **`assertArrayIncludes` with a value that is not a literal**
+  has a TODO. `assert.contains` compares with `===`. For an
+  object: `assert(list.some(item => isDeepEqual(item, value)))`.
+- **`assertAlmostEquals`, `assertIsError`, `equal`, and
+  `AssertionError`** have a TODO. `equal(a, b)` is `isDeepEqual(a,
+  b)`. `assert.close(value, target, digits)` takes a count of
+  digits, not a tolerance.
+- **Snapshots.** ubq does not read the `__snapshots__` files of
+  Deno. Run `ubq --update`, compare the new entries with the old
+  text, and delete the old files.
 
 ## mocha
 

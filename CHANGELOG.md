@@ -245,6 +245,9 @@ New:
   with `%j` or `%o` has the JSON text of the value. A TODO for
   `it.each` says its cause.
 
+- `ubq convert` changes the tests of `Deno.test`, with the
+  assertions of the standard library of Deno (`@std/assert`).
+
 Fixed:
 
 - The code that a child process runs after its test ended is

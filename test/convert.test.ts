@@ -7414,3 +7414,217 @@ it.each([[, 1]])('%j', a => {});
   ])
   assert.equal(r?.todos.length, 20)
 })
+
+test('Deno.test: the forms of the call, the options, and the assertions of the standard library', () => {
+  const r = convert(
+    `import { assertEquals, assertNotEquals, assertStringIncludes } from 'https://deno.land/std@0.212.0/assert/mod.ts';
+import { assert } from 'https://deno.land/std@0.212.0/assert/assert.ts';
+import { assertExists } from 'jsr:@std/assert';
+import { assertAlmostEquals, assertArrayIncludes, assertMatch, assertObjectMatch, assertThrows, assertRejects, AssertionError, equal } from '@std/assert';
+import { assertSnapshot } from 'https://deno.land/std@0.202.0/testing/snapshot.ts';
+import { getClient } from '../build/esm/index.js';
+
+Deno.test('plain', () => {
+  assertEquals(getClient(), undefined, 'no client');
+  assert(getClient() === undefined);
+  assertExists(a.b);
+  assertNotEquals(a, b);
+  assertStringIncludes(text, 'a');
+  assertMatch(text, /a/);
+  assertObjectMatch(a, { b: 1 });
+  assertArrayIncludes(list, ['a', 1]);
+  assertArrayIncludes(list, [{ a: 1 }]);
+  assertThrows(() => f(), TypeError, 'bad');
+  assertThrows(() => f(), 'must throw');
+  assertThrows(() => f());
+  if (equal(a, b)) throw new AssertionError('x');
+});
+Deno.test('async', async t => {
+  await assertRejects(() => f(), Error);
+  await assertSnapshot(t, ev);
+});
+Deno.test('steps', async t => {
+  await t.step('one', () => {});
+});
+Deno.test('unused', async _ => {
+  assertEquals(1, 1);
+});
+Deno.test({
+  name: 'object form',
+  ignore: Deno.build.os === 'windows',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  permissions: { net: true },
+  async fn() {
+    assertEquals(1, 1);
+  },
+});
+Deno.test({ name: 'arrow', only: true, fn: () => { assertEquals(1, 1); } });
+Deno.test('with options', { ignore: true }, () => {
+  assertEquals(1, 1);
+});
+Deno.test(function named() {
+  assertEquals(1, 1);
+});
+Deno.test.ignore('ignored', () => {});
+Deno.test.only(\`only \${x}\`, () => {});
+Deno.test(name);
+Deno.test({ name: 'off', ignore: false, only: false, fn: () => {} });
+Deno.test({ name: 'short', ignore, fn: () => {} });
+Deno.test({ ['name']: 'x', fn: () => {} });
+Deno.test('pattern', ({ step }) => {});
+Deno.test('more', () => {
+  assertArrayIncludes(
+    list.map(i => i.name),
+    ['x'],
+  );
+  assertArrayIncludes(f(a), ['a', 'b']);
+  assertArrayIncludes(a.b, ['a', 2]);
+  assertArrayIncludes(a.b, ['a'], 'message');
+  assertRejects(() => f(), \`text\`);
+  assertAlmostEquals(a, b);
+  const s = assertSnapshot(t, ev);
+});
+`,
+    'a_test.ts',
+  )
+  assert.equal(r?.framework, 'deno')
+  const code = (r?.code ?? []).filter(line => !line.trimStart().startsWith('//'))
+  assert.deepEqual(code, [
+    "import { any, assert, isDeepEqual, test } from 'ubqtest';",
+    "import { assertAlmostEquals, assertArrayIncludes, AssertionError, equal } from '@std/assert';",
+    "import { getClient } from '../build/esm/index.js';",
+    '',
+    "test('plain', () => {",
+    "  assert.deepEqual(getClient(), undefined, 'no client');",
+    '  assert(getClient() === undefined);',
+    '  assert(a.b != null);',
+    '  assert(!isDeepEqual(a, b));',
+    "  assert.contains(text, 'a');",
+    '  assert.match(text, /a/);',
+    '  assert.match(a, { b: 1 });',
+    "  assert.contains(list, 'a');",
+    '  assert.contains(list, 1);',
+    '  assertArrayIncludes(list, [{ a: 1 }]);',
+    "  assert.contains(assert.throws(() => f(), TypeError).message, 'bad');",
+    "  assert.throws(() => f(), Error, 'must throw');",
+    '  assert.throws(() => f(), Error);',
+    "  if (equal(a, b)) throw new AssertionError('x');",
+    '});',
+    "test('async', async () => {",
+    '  await assert.rejects(() => f(), Error);',
+    '  assert.snapshot(ev);',
+    '});',
+    "test('steps', async t => {",
+    "  await t.step('one', () => {});",
+    '});',
+    "test('unused', async () => {",
+    '  assert.deepEqual(1, 1);',
+    '});',
+    "test('object form', { skip: (Deno.build.os === 'windows') ? 'Deno.build.os === \\'windows\\'' : false }, async () => {",
+    '    assert.deepEqual(1, 1);',
+    '  });',
+    "test('arrow', () => { assert.deepEqual(1, 1); });",
+    "test('with options', { skip: 'ignore' }, () => {",
+    '  assert.deepEqual(1, 1);',
+    '});',
+    "test('named', function named() {",
+    '  assert.deepEqual(1, 1);',
+    '});',
+    "test('ignored', { skip: 'ignore' }, () => {});",
+    'test(`only ${x}`, () => {});',
+    'Deno.test(name);',
+    "test('off', () => {});",
+    "test('short', { skip: ignore ? 'ignore' : false }, () => {});",
+    "Deno.test({ ['name']: 'x', fn: () => {} });",
+    "test('pattern', ({ step }) => {});",
+    "test('more', async () => {",
+    "  assert.contains(list.map(i => i.name), 'x');",
+    "  assert.match(f(a), any.arrayWith('a', 'b'));",
+    "  assert.contains(a.b, 'a');",
+    '  assert.contains(a.b, 2);',
+    "  assertArrayIncludes(a.b, ['a'], 'message');",
+    '  await assert.rejects(() => f(), Error, `text`);',
+    '  assertAlmostEquals(a, b);',
+    '  const s = assert.snapshot(ev);',
+    '});',
+  ])
+  assert.equal(r?.todos.length, 12)
+  // A helper with the assertions, and no test.
+  const helper = convert(
+    "import { assertEquals } from 'jsr:@std/assert@1';\nexport const check = (a: number) => assertEquals(a, 1);\n",
+    'helper.ts',
+  )
+  assert.deepEqual(helper?.code, [
+    "import { assert } from 'ubqtest';",
+    'export const check = (a: number) => assert.deepEqual(a, 1);',
+  ])
+  // describe and it of the library, with its expect.
+  const bdd = convert(
+    "import { describe, it, beforeEach } from '@std/testing/bdd';\nimport { fail, unreachable } from '@std/assert';\nimport { expect } from '@std/expect';\nbeforeEach(() => {});\ndescribe('g', () => {\n  it('a', () => {\n    expect(1).toBe(1);\n    if (x) fail('no');\n    unreachable();\n  });\n});\n",
+    'b_test.ts',
+  )
+  assert.deepEqual(bdd?.code, [
+    "import { assert, beforeEach, describe, test } from 'ubqtest';",
+    'beforeEach(() => {});',
+    "describe('g', () => {",
+    "  test('a', () => {",
+    '    assert.equal(1, 1);',
+    "    if (x) assert.fail('no');",
+    "    assert.fail('unreachable');",
+    '  });',
+    '});',
+  ])
+  // A file with its own Deno is not a file of Deno tests.
+  assert.equal(convert("const Deno = { test: (a: string) => a }\nDeno.test('a')\n"), undefined)
+})
+
+test('Deno.test: a file with no import of the library, and the note of the command', () => {
+  const source = `import { assertArrayIncludes, assertRejects, assertThrows } from '@std/assert'
+Deno.test({ name: 'q', 'sanitizeOps': false, fn() {
+  assertArrayIncludes(a.b, ['a', 2])
+  assertArrayIncludes(a.b, other)
+  assertRejects(a, b, c)
+  assertThrows()
+} })
+Deno.test()
+`
+  const r = convert(source, 'a_test.ts')
+  assert.deepEqual(
+    r?.code.filter(line => !line.trimStart().startsWith('//')),
+    [
+      "import { assert, test } from 'ubqtest'",
+      "import { assertArrayIncludes, assertThrows } from '@std/assert'",
+      "test('q', async () => {",
+      "  assert.contains(a.b, 'a')",
+      '  assert.contains(a.b, 2)',
+      '  assertArrayIncludes(a.b, other)',
+      '  await assert.rejects(a, b, c)',
+      '  assertThrows()',
+      '})',
+      'Deno.test()',
+    ],
+  )
+  assert.equal(r?.todos.length, 3)
+  assert.equal(
+    convert("Deno.test('a', () => {})\n", 'b_test.ts')?.code.join('\n'),
+    "import { test } from 'ubqtest'\ntest('a', () => {})",
+  )
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(join(p.dir, 'a.test.ts'), "Deno.test('a', () => {})\n")
+  writeFileSync(
+    join(p.dir, 'helper.ts'),
+    "import { assertEquals } from '@std/assert'\nexport const one = (a: number) => assertEquals(a, 1)\n",
+  )
+  assert.match(
+    p.ubq('convert', '--dry', 'a.test.ts', 'helper.ts').out,
+    /\nnote: 1 of these files was tests of Deno\.test \(a\.test\.ts\)\. To run them on Deno: deno run -A node_modules\/ubqtest\/cli\.js\. /,
+  )
+  // The note names five files at most.
+  for (const n of [1, 2, 3, 4, 5]) writeFileSync(join(p.dir, `b${n}.test.ts`), "Deno.test('a', () => {})\n")
+  assert.match(
+    p.ubq('convert', '--dry', 'a.test.ts', ...[1, 2, 3, 4, 5].map(n => `b${n}.test.ts`)).out,
+    /\nnote: 6 of these files were tests of Deno\.test \(.*, \.\.\.\)\. /,
+  )
+})

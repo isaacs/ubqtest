@@ -89,7 +89,7 @@ const USAGE = `usage:
   ubq --version              the version of ubq
   ubq guide [topic|all]      how to write and run tests, for the installed version: the core, and the list of topics. A topic prints one section
   ubq guide convert          how to move a project from a different test tool to ubq
-  ubq convert <files or folders>  changes the test files of tap, tape, ava, node:test, vitest, jest, bun:test, mocha, or Playwright Test to ubq, and writes a TODO(ubq) comment for each change that it cannot make
+  ubq convert <files or folders>  changes the test files of tap, tape, ava, node:test, vitest, jest, bun:test, Deno.test, mocha, or Playwright Test to ubq, and writes a TODO(ubq) comment for each change that it cannot make
   ubq convert --undefined-keys [run]  adds each key with the value undefined that a failure of the run names to the expected value in the source (default: the last run)
   ubq convert --transform=<name>  sets up a compiler (typescript or swc) for source that Node cannot run with only its types removed
   ubq browser install        downloads the browsers of the configuration (default: Chromium) for tests that use 'ubqtest/browser', if they are not there. Needs the playwright-core package
