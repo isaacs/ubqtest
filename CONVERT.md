@@ -1760,7 +1760,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `toBeFocused()` | `await assert.eventually(() => locator.evaluate(element => element === document.activeElement), true)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
 | `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'`. A file with no test and with a name that the library does not have, such as `defineConfig` of a config, stays as it is |
-| `import type { Page } from '@playwright/test'` | `import type { Page } from 'playwright-core'`, if each name is a type of the library. A type of the test tool, such as `TestInfo`, keeps the import, with a TODO |
+| `import type { Page } from '@playwright/test'` | `import type { Page } from 'playwright-core'`, for each name that is a type of the library. A type of the test tool, such as `TestInfo`, stays in the import from `'@playwright/test'`, with a TODO: ubq has no test object. The same for `type TestInfo` in an import of values |
 
 Things to check by hand:
 

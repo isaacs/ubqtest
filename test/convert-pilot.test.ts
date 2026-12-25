@@ -1167,17 +1167,53 @@ test('a type import of library types of @playwright/test comes from playwright-c
       'export const title = (page: Page, at: Locator): Promise<string> => page.title()',
     ],
   )
-  // `TestInfo` is a type of the test tool: the import stays, with a TODO.
+  // `TestInfo` is a type of the test tool: it stays, with a TODO.
+  const TODO = [
+    '// TODO(ubq): ubq has no types of Playwright Test. TestInfo has no equal:',
+    '// ubq has no test object. A type of the Playwright library, such as Page,',
+    "// Locator, or BrowserContext, comes from 'playwright-core'.",
+  ]
   const kept = convert(
     [
-      "import type { Page, TestInfo } from '@playwright/test'",
-      'export const name = (page: Page, info: TestInfo) => info.title',
+      "import type { Page, TestInfo, Locator as L } from '@playwright/test'",
+      'export const name = (page: Page, at: L, info: TestInfo) => info.title',
     ],
     'helper.ts',
   )
-  assert.deepEqual(code(kept), [
-    "import type { Page, TestInfo } from '@playwright/test'",
-    'export const name = (page: Page, info: TestInfo) => info.title',
+  assert.deepEqual(kept, [
+    ...TODO,
+    "import type { TestInfo } from '@playwright/test'",
+    "import type { Page, Locator as L } from 'playwright-core'",
+    'export const name = (page: Page, at: L, info: TestInfo) => info.title',
   ])
-  assert.notEqual(kept?.length, 2)
+  const only = convert(
+    ["import type { TestInfo } from '@playwright/test'", 'export const name = (info: TestInfo) => info.title'],
+    'helper.ts',
+  )
+  assert.deepEqual(only, [
+    ...TODO,
+    "import type { TestInfo } from '@playwright/test'",
+    'export const name = (info: TestInfo) => info.title',
+  ])
+  // The same for a type in an import of values. Each statement that
+  // uses the type has a TODO too.
+  const mixed = convert(
+    [
+      "import { test, type Page, type TestInfo, type Fixtures } from '@playwright/test'",
+      'const name = (page: Page, info: TestInfo) => info.title',
+      "test('a', () => {})",
+    ],
+    'a.spec.ts',
+  )
+  assert.deepEqual(mixed, [
+    ...TODO,
+    "import { test } from 'ubqtest'",
+    "import type { Page } from 'playwright-core'",
+    "import { type TestInfo } from '@playwright/test'",
+    '// TODO(ubq): This statement uses TestInfo of playwright, and the command',
+    '// has no rule for this form. Write it with the functions of ubqtest: ubq',
+    '// guide convert has the forms.',
+    'const name = (page: Page, info: TestInfo) => info.title',
+    "test('a', () => {})",
+  ])
 })

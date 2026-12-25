@@ -456,6 +456,8 @@ const TODO = {
     'mockImport reads a getter of the mock object one time, when it loads the module. Use a plain key, and change its value in the test: stub(mock, key, value).',
   functionValue:
     'A function in the pattern of assert.match is a check: assert.match calls it with the value. toMatchObject compared the value with the function. Write any.deepEqual(fn) at that key.',
+  playwrightType:
+    "ubq has no types of Playwright Test. TestInfo has no equal: ubq has no test object. A type of the Playwright library, such as Page, Locator, or BrowserContext, comes from 'playwright-core'.",
   testInfo:
     'ubq has no test object. For a unique ID in place of testInfo.testId: crypto.randomUUID(). For testInfo.title, use the text of the name. For a file of the test: testdir(). Then remove the parameter.',
   fixture:
@@ -1111,6 +1113,24 @@ export const convertSource = (
           one => source.split(new RegExp(`\\b${(one.local as { name: string }).name}\\b`)).length > 2,
         )
       ) {
+        if (module === '@playwright/test') {
+          // The types of the library come from `playwright-core`.
+          // A type of the test tool stays.
+          const specifiers = node.specifiers as Node[]
+          const tool = specifiers.filter(one => !LIBRARY_TYPES.has(String((one.imported as { name?: string }).name)))
+          todos.set(node.start, new Set([TODO.playwrightType]))
+          if (tool.length < specifiers.length) {
+            const [start, end] = [specifiers[0]!.start, specifiers.at(-1)!.end]
+            const library = specifiers.filter(one => !tool.includes(one)).map(text)
+            replace(start, end, tool.map(text).join(', '))
+            edits.push({
+              start: node.end,
+              end: node.end,
+              text: `\n${source.slice(node.start, start)}${library.join(', ')}${source.slice(end, node.end).replace('@playwright/test', 'playwright-core')}`,
+            })
+          }
+          continue
+        }
         const context = (node.specifiers as Node[]).some(
           one => (one.imported as { name?: string }).name === 'TestContext',
         )
@@ -1131,10 +1151,13 @@ export const convertSource = (
         // The other names are in the library: `Page`, `devices`.
         for (const s of node.specifiers as Node[]) {
           const name = (s.imported as { name?: string } | undefined)?.name
-          if (name && name !== 'test' && name !== 'expect')
-            (node.importKind === 'type' || s.importKind === 'type' ? libraryTypes : libraryValues).push(
-              text(s).replace(/^type\s+/, ''),
-            )
+          const type = node.importKind === 'type' || s.importKind === 'type'
+          if (type && !LIBRARY_TYPES.has(String(name))) {
+            // A type of the test tool stays while the file uses it.
+            if (source.split(new RegExp(`\\b${(s.local as { name: string }).name}\\b`)).length > 2)
+              todos.set(node.start, new Set([TODO.playwrightType]))
+          } else if (name && name !== 'test' && name !== 'expect')
+            (type ? libraryTypes : libraryValues).push(text(s).replace(/^type\s+/, ''))
         }
       for (const s of node.specifiers as Node[]) {
         const local = (s.local as { name: string }).name
