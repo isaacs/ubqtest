@@ -162,8 +162,9 @@ after the last one.
 A run of one file usually does not start a child process. The
 runner loads the test file into its own process. This is the
 common case in an edit loop. A Workers file, `--repeat`,
-`--shard`, a `service` or `posttest`, and `NODE_OPTIONS` from
-the `env` key still use a child.
+`--shard`, `--baseline`, the `retries` key, a `service` or
+`posttest`, the `conditions` key, and `NODE_OPTIONS` from the
+`env` key still use a child.
 
 Each test process leads its own process group. When a file ends,
 the runner kills the group, so a process that a test started and
@@ -317,7 +318,7 @@ content.
 
 Some files change each test, and no test loads them as code: the
 dependencies and the configuration in `package.json`, `tsconfig.json`,
-and the lock file. The store has a hash of them for each test file. If
+the lock file, and the module of the `compile` key. The store has a hash of them for each test file. If
 one differs, `--changed` runs the test file whole. A JSON module that
 a test process loads gets a coverage row for all of the file, on Node
 and Deno: a change to it is a change to code that ran. The store has
@@ -339,7 +340,7 @@ changed, no command names an old failure.
 | A test with zero assertions | the test fails |
 | An assertion, a timer, or a rejection after the test ended | that test fails |
 | The promise of a test never settles, and nothing is pending | the test fails |
-| `process.env` or the working directory differs at the end | the test fails, and ubq puts the old values back |
+| `process.env` or the working directory differs at the end | the test fails, and ubq puts the old values back. A variable of the `restoreEnv` key gets its old value with no failure |
 | A module mock that replaced no import | the test fails |
 | A duplicate test name | an error of the file; the other tests run |
 | No test matches the selection | an error |
@@ -397,7 +398,7 @@ knows.
 | --- | --- |
 | 0 | no selected test failed (a skip is not a failure) |
 | 1 | a failure, a file error, a type error (with `"typecheck": "warn"`, only one in a file of type tests), or uncovered code with `"coverage": "full"` |
-| 2 | no test file or no test matched |
+| 2 | no test file or no test matched (in a run of more than one file, a file with no test that matches is an error: 1) |
 | 4 | an error in the command or the configuration |
 
 ### Module mocks
@@ -410,7 +411,8 @@ each export that it does not name is the real one. The mock of a
 name that the runtime cannot resolve or load is the full module.
 Only the
 mocked modules and the modules on a path of imports to a mock are
-new instances. A module under test that imports no mock is the
+new instances. With `{ fresh: true }`, each module of the project
+that the modules under test import is new. A module under test that imports no mock is the
 one that the test file has. ubq finds those paths from the text
 of the imports, which is fast. An import statement that starts a
 line counts as it is. Each other text that looks like an import,
@@ -569,9 +571,10 @@ A tool that starts a process for each file cannot be as fast as
   file at the same time.** Each of these is faster and isolates
   less. Coverage for each test also needs the tests of a process
   to run one at a time.
-- **No watch mode.** The server does not run tests before a
-  command asks. A result from before the command is a cached
-  result.
+- **No tests before a command asks.** The server does not run
+  tests by itself. A result from before the command is a cached
+  result. `ubq --watch` is a command of a person: it runs `ubq
+  --changed` now, and again after each change to a file.
 - **No server that starts by itself.** A test run that leaves a
   process behind is a surprise, and in CI it is an error.
 - **No MCP interface and no HTTP interface.** A command needs no

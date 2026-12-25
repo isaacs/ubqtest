@@ -23,8 +23,9 @@ that loop.
   that one test again. A person at a terminal also gets one line
   of progress while the run goes on. An agent does not.
 - **Rules that catch a test that passes for the wrong reason.** A
-  test with no assertion fails. A promise that nothing waits for
-  fails. Work that goes on after the test ended fails. A test
+  test with no assertion fails. An `assert.rejects` with no
+  `await` fails. An assertion or an error after the test ended
+  fails that test. A test
   that leaves `process.env` changed fails. A failed assertion
   fails the test, also if code catches its error.
 - **A simple API.** `test`, `describe`, `assert`, the four hooks of
@@ -94,6 +95,7 @@ FAIL test/parse.test.ts > parse > circle
   > assert.equal(shape.kind, 'circle')
   actual:   'square'
   expected: 'circle'
+  since run 1, where it passed, these lines that it runs changed: src/parse.ts:2
   rerun: ubq test/parse.test.ts:6
 
 fail: 1 failed, 1 passed (run 2: ubq failures 2)
@@ -142,14 +144,17 @@ A test file is also a plain program: `node test/parse.test.ts`,
 the lines of one command.
 
 Exit codes: 0 pass (also if each test skipped), 1 failure, 2 no
-tests matched, 4 wrong command or configuration. `ubq --failed`
+tests matched, 4 wrong command or configuration. In a run of more
+than one file, a file of the command with no test that matches
+is an error of that file: 1. `ubq --failed`
 with no failed test, and `ubq --changed` with no change, exit
 with 0.
 
 ## What a run does
 
 - Each test file runs in its own process. Files run in parallel,
-  in a random order. A run with a failure prints the seed.
+  in a random order. A run of more than one file with a failure
+  prints the seed.
 - The type checker of the project (`tsc --noEmit`) runs at the
   same time, if the project has `tsconfig.json` and the
   `typescript` package. It reads the test files of the run and

@@ -178,7 +178,8 @@ export type MethodSpy<F extends AnyFn = AnyFn> = Spy<F> & { restore: () => void 
 /**
  * Replaces the method `key` of `object` with a spy. The spy calls
  * `impl`, or the original method. The original comes back when the
- * test ends. A second `spyOn` on the same key replaces the first.
+ * test ends. A second `spyOn` on the same key wraps the first: with no `impl`,
+ * the first spy also records the call.
  *
  * ```ts
  * const log = spyOn(console, 'log', () => {})

@@ -37,7 +37,9 @@ describe('parse', () => {
 
 - The name of a test file ends in `.test.ts` (or `.test.js`,
   `.test.mts`, `.test.tsx`, and so on). The file can be in any
-  folder of the project.
+  folder of the project, but not in `node_modules`, in a folder
+  whose name starts with a dot, in a folder with its own
+  `package.json`, or in `dist` at the root.
 - Import each function from `'ubqtest'`. ubq adds no globals,
   except the hooks in a test file with a DOM (`ubq guide dom`).
 - Import source files with their extension: `'../src/parse.ts'`.
@@ -104,7 +106,9 @@ fewer than 5 ranges. `ubq uncovered` also exits with 1 if it
 lists code.
 
 Exit codes: 0 pass (also if each test skipped), 1 failure, 2 no
-tests matched, 4 wrong command or configuration. `ubq --failed`
+tests matched, 4 wrong command or configuration. In a run of more
+than one file, a file of the command with no test that matches
+is an error of that file: 1. `ubq --failed`
 with no failed test, and `ubq --changed` with no change, exit
 with 0.
 
@@ -197,20 +201,24 @@ with the `ubq show` command.
   for a library that checks with it. A call of the module itself
   (`assert(value)`) does not.
 - `assert.rejects` or `assert.eventually` with no `await` fails.
-- An assertion, a timer callback, or a promise of a test that runs
-  after the test ended fails that test.
+- An assertion or an error that comes after the test ended, such
+  as in a timer callback or in a promise with no `await`, fails
+  that test.
 - A test that ends with a timer that waits on its `fakeClock`
   fails. Clear the timer, or run it with `clock.runAll()`. To drop
   each timer, call `clock.restore()`. A timer with `unref()` and
   the timer of `AbortSignal.timeout` do not count.
 - A test that changes `process.env` or the working directory and
   does not put the change back fails. Use `env()` and `cleanup()`.
+  A variable that the `restoreEnv` key names is not a failure: its
+  old value comes back (`ubq guide config`).
 - A test that takes more than its time limit fails (default 5000 ms),
   also a test that does not await: it fails when it ends. The message
   lists what the test left open. On Node, a socket has its address:
   `still open: TCPSocketWrap (localhost:3031)`. Then, on Node and Deno, ubq runs
   that test one more time, and a `HANG` block names the line that opened each thing:
-  `Timeout opened at test/a.test.ts:18:32`.
+  `Timeout opened at test/a.test.ts:18:32`. A run makes 3 such
+  reruns at most.
 - A test file whose process stays alive after its tests is an
   error: "the tests ended, but the process did not exit". A timer,
   a server, or a socket is still open. On Node and Deno, ubq runs
@@ -314,7 +322,7 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   the current time, as in vitest, jest, and sinon.
 - `expected` of `throws` and `rejects` is a `RegExp` for the
   message, an error class, or a partial object. An Error instance
-  is not permitted: use `{ message: error.message }`. `rejects`
+  is a type error: use `{ message: error.message }`. `rejects`
   with no `expected` passes for each rejection, and gives the
   reason as `unknown`. Use it only for a reason that is not an
   Error, and assert on the reason: `assert.equal(await
@@ -362,8 +370,11 @@ const clock = fakeClock({ now: 0 })                  // await clock.tick(ms), aw
   in the test that needs the original method before that:
   `s.restore()`. The spy keeps its calls. A spy of `spy()` has no
   `restore`, and `stub` has no such call.
-- "The list has an element of this shape": `assert(list.some(item
-  => isMatch(item, pattern)))`. `isDeepEqual` and `isMatchOnly` are
+- "The list has an element of this shape":
+  `assert.containsMatch(list, pattern)`. For a condition that no
+  assertion states, such as "no element has this shape":
+  `assert(!list.some(item => isMatch(item, pattern)))`.
+  `isDeepEqual` and `isMatchOnly` are
   the same with the rules of `deepEqual` and of `matchOnly`. If the
   assertion fails, the report shows each call, with the place of
   its first difference.
@@ -625,8 +636,10 @@ folders, `--exclude`, and `--run`, as `ubq --changed` does. An
 agent knows when its change is ready: it runs `ubq --changed` at
 that time, such as in a stop hook, and does not use `--watch`.
 
-A change only in comments and in white space selects no test (not
-with the `transform` key, and not in a JSX file).
+A change only in comments and in white space of a source file
+selects no test (not with the `transform` or the `compile` key,
+and not in a JSX file). Such a change in a test file runs the
+tests of that file.
 
 `ubq --changed` also runs each test again after a change to the
 dependencies or the `ubq` key in `package.json`, to
@@ -1956,7 +1969,7 @@ Most projects need none. The keys of the `ubq` key of
 | `restoreEnv` | Names of environment variables that a test can leave changed, such as one that the code under test sets: `"restoreEnv": ["NODE_ENV"]`. The old value comes back after each test, with no failure. |
 | `conditions` | Export conditions for the imports of each test process: `"conditions": ["browser"]`. See below. |
 | `alias` | Import names and the module that each one loads: `"alias": { "$lib/*": "./src/lib/*" }`. See below. |
-| `typecheck` | `"warn"`: a type error does not fail the run. `false`: no type check. See `ubq guide types`. |
+| `typecheck` | `"warn"`: a type error does not fail the run, but one in a file of type tests (`*.test-d.ts`) does. `false`: no type check. See `ubq guide types`. |
 | `coverage` | `"full"` fails a run of all tests if code ran in no test. See below. |
 | `transform` | A compiler for source that Node cannot run: `ubq guide requirements`. |
 | `compile` | A module of the project whose function makes the code of a file from its source, such as a `.svelte` file: `ubq guide requirements`. |
@@ -2023,7 +2036,9 @@ must give the same list each time.
 
 ```ts
 // ubq-runs.ts
-const skipped: string[] = [/* each with the reason, in a comment */]
+const skipped: string[] = [
+  'test/node-only/**', // the reason
+]
 export default ['node', 'bun'].map(name => ({ name, env: { RUNTIME: name }, exclude: skipped }))
 ```
 

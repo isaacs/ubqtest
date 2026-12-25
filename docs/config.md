@@ -59,7 +59,7 @@ that are in it. A folder that is a different project is an error.
 | `conditions` | list of names | none | Export conditions for the imports of each test process, such as `["browser"]` or `["workerd", "worker"]`, as `resolve.conditions` of vite. A Node test process gets each one as `--conditions=<name>` in `NODE_OPTIONS`, after the value of the `env` key. A Bun test process gets them in `BUN_OPTIONS`, and a Deno test process in `DENO_CONDITIONS`. A process that a test starts gets them too. A test file that runs as a plain program does not: give it the option on the command line. |
 | `alias` | object | none | Import names, and the module that each one loads, as `resolve.alias` of vite and the `paths` of a tsconfig give them: `{ "$lib/*": "./src/lib/*", "solid-js": "solid-js-2" }`. A name has one `*` at most, and its target has the text of the `*` in the place of its own `*`. A target that starts with `./` is a path from the project root. A different target is a name that the runtime finds, such as a package. The first entry that matches wins. On Node and Deno, a resolve hook of the test process applies the key to each import, also in a package. On Bun, ubq writes the target into each import of a project file, and a name with no `*` also works in a package. `mockImport` replaces a module that an import with such a name loads. `ubq doctor` reads the key to find the files that the tests import. The type checker does not read it. A test file that runs as a plain program does not get it. |
 | `restoreEnv` | list of names | none | Environment variables that a test can leave changed. A test that changes a different variable and does not put it back fails. For a variable of this list, the old value comes back after each test, with no failure. It is for a variable that the code under test sets, such as `NODE_ENV` in a build. For a variable that the test sets, use `env()`. |
-| `coverage` | `"full"` | none | A run of all tests fails if code ran in no test: the ranges that `ubq uncovered` lists, with no test helper, no build file, and no range with a `ubq: not measured:` comment. The summary has the count, and the exit code is 1. The output lists the ranges if there are fewer than 5. A longer list is only in `ubq uncovered`. A run of some tests (files, test IDs, `--failed`, `--changed`, `--shard`) does not check. `UBQ_COVERAGE=null` in the environment turns the check off for one run. It is the full coverage of tap. |
+| `coverage` | `"full"` | none | A run of all tests fails if code ran in no test: the ranges that `ubq uncovered` lists, with no test helper, no build file, and no range with a `ubq: not measured:` comment. The summary has the count, and the exit code is 1. The output lists the ranges if there are fewer than 5. A longer list is only in `ubq uncovered`. A run of some tests (files, test IDs, `--failed`, `--changed`, `--exclude`, `--shard`) does not check. `UBQ_COVERAGE=null` in the environment turns the check off for one run. It is the full coverage of tap. |
 | `dom` | object | none | The DOM of test files, as `environment` of vitest gives it. `package` (required): `"jsdom"` or `"happy-dom"`, a package of the project. `include` (optional): glob patterns of the test files that get the DOM, from the project root. With none, each test file gets it. `url` (optional): the address of the page. The default is `http://localhost:3000/`. A test process of Node or Bun makes the DOM before the test file loads, and puts each name of the window on `globalThis`. A name that the runtime has stays, but for the names that an element needs from its own window, such as `Event` and `AbortController`. In such a file the four hooks are also globals: Testing Library gives its cleanup to a global `afterEach`. Not on Deno, and not for a file of the `workers` key. `ubq guide dom` has the rules. |
 | `junit` | string | none | A path from the project root, such as `"results.xml"`. After each run, ubq writes the JUnit XML of the run to the file, as `ubq show --junit` prints it. The file has only the tests of the last run: a run of one file gives a report of one file. |
 | `pretest` | string | none | A command that runs to its end before the tests of a run start. It runs in a shell, in the project root. If it fails, no test runs: the run shows its output, and the exit code is 4. A run with no test to run does not run it. |
@@ -70,14 +70,14 @@ that are in it. A folder that is a different project is an error.
 
 Rules:
 
-- A key that is not in the table is an error (exit code 4). The
+- A key that is not in the table is an error (exit code 4), but for the old `skipTypecheck` key. The
   message lists the keys.
 - A value of the wrong type is an error (exit code 4). The message
   gives an example of a correct value.
 - The three always-left-out folders above stay left out with
   `include`.
 - Patterns have no `!` negation. Use `exclude`.
-- There is no config file and no config module. JSON has no
+- There is no config file. Only `runs` and `compile` can name a module. JSON has no
   logic, each tool can read it, and ubq reads `package.json` in
   any case.
 
@@ -96,7 +96,9 @@ The keys are those whose value is not a list or an object:
 `timeout`, `retries`, `hangRerun`, `bunInspectorCoverage`,
 `baseline`, `transform`, `compile`, `decoratorVersion`,
 `typecheck`, `skipTypecheck`, `coverage`, `junit`, `pretest`,
-`posttest`, `service`, and `parallel`.
+`posttest`, `service`, and `parallel`. `UBQ_PARALLEL` takes only
+the values of the `parallel` row: `null` and a value in quotes
+are errors.
 
 The value is JSON (`false`, `30000`, `"warn"`), or text if it is
 not JSON or if the key does not take that JSON value (`warn`,

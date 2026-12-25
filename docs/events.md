@@ -91,11 +91,11 @@ writes. `RunEvent` is the set that the runner role writes.
 | `test-end` | test process | `id`, `status` (`pass`, `fail`, or `skip`), `ms`, `asserts`, `failure?`, `reason?` (for `skip`), `kept?`, `repeat?` (`runs`, `fails`) |
 | `late-failure` | test process | `id`, `failure` |
 | `output` | test process, runner role | `file`, `id?`, `stream` (`stdout` or `stderr`), `text`, `print?` |
-| `coverage` | test process | `tfile` (the test file), `id?`, `files` (each: `file`, `ranges`) |
+| `coverage` | test process | `tfile` (the test file), `id?`, `late?`, `files` (each: `file`, `ranges`) |
 | `file-error` | test process, runner role | `file`, `failure`, `repeat?`, `flaky?` |
 | `file-end` | test process | `file`, `unselected`, `ids?`, `updated?` |
 | `exit` | runner role | `file`, `code`, `signal` |
-| `hang` | runner role | `id`, `opened` (each: `type`, `at`) |
+| `hang` | runner role | `id` (the test that timed out, or the file whose process did not exit), `opened` (each: `type`, `at`, `test?`) |
 | `type-error` | runner role | `code`, `message`, `at?`, `other?`, `warn?` (`true` with `"typecheck": "warn"`: the error does not change `code` of `run-end`) |
 | `run-end` | runner role | `ms`, `pass`, `fail`, `errors`, `skip`, `unselected`, `flaky?`, `types?`, `otherTypes?`, `uncovered?`, `full?`, `ranges?`, `code` |
 
@@ -144,7 +144,10 @@ not overlap. A count of 0 marks code that did not run.
    `coverage` event of that process.** One with no `id` is for
    code that ran outside a test, such as while the file loaded.
    One with an `id` comes after the `test-end` of that test. A
-   process sends no `coverage` event if no code is in it.
+   process sends no `coverage` event if no code is in it. A test
+   can have a second event, with `late: true`: the code that a
+   child process of the test ran after the test ended. A reader
+   adds it to the first.
 9. **An `output` event with no `id` is text from outside a
    test.** It can come at any place in the file stream, also
    before `file-start`.
@@ -192,7 +195,8 @@ test/parse.ts > parse > circle
 
 - The file is the path from the project root, with `/`
   separators.
-- A test name or a group name that contains ` > ` is an error.
+- A ` > ` in a test name or a group name is ` \> ` in the ID:
+  `test/a.test.ts > a \> b > x \> y`.
 - A name must be unique in its group. For a second test with the
   same ID, the file has a `file-error`.
 

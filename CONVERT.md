@@ -120,13 +120,17 @@ count of type errors in other files: those are not yours.
   can have a name of the old tool: `const expect = chai.expect`
   in a test. Code that uses that name there does not change.
 - A comment between the arguments of a call stays, next to its
-  argument. A `//` comment becomes a `/* */` comment if the new
+  argument, but not in the arguments of `toHaveBeenCalledWith`
+  and the other checks of the arguments of a spy call. A `//`
+  comment becomes a `/* */` comment if the new
   call is on one line.
 - `it` becomes `test`. `describe` stays.
 - An assertion with a certain form in ubq gets that form. The
   tables below list them.
-- A message of an assertion stays, as the last argument: each
-  assertion of ubq takes one.
+- A message of an assertion of tap, tape, ava, or `node:assert`
+  stays, as the last argument: each assertion of ubq takes one.
+  The message of `expect(value, 'message')` of vitest, and of
+  `t.type` of tap, does not stay: add it by hand.
 - `t.end()` and `t.plan(n)` go away. A test of ubq ends when its
   function ends.
 - A promise that an assertion needs gets `await`, and its
@@ -142,8 +146,11 @@ It does not change the name of a file or the source of the
 project. It changes `package.json` in these cases:
 
 - From a vitest or jest config, it writes the `define`, `env`,
-  and `dom` keys of the ubq configuration (see "The old
-  configuration" below).
+  `dom`, `retries`, `parallel`, and `runs` keys of the ubq
+  configuration (see "The old configuration" below).
+- If the type checker finds more than 5 errors after the
+  conversion, it writes `"typecheck": "warn"` (see "The type
+  check" below).
 - For a project of the vitest plugin for Workers, it writes the
   `workers` key of the ubq configuration, if the key is not there.
 - If the scripts are `"test": "tap"` and `"snap": "tap"` (or
@@ -332,7 +339,8 @@ the scripts of `package.json` give to vitest (`vitest run
   type checker finds more than 5 errors after the conversion,
   `ubq convert` writes `"typecheck": "warn"` in the `ubq` key: a
   run prints the type errors on stderr, and does not fail for
-  them. It does not change a `typecheck` key that is there. Make
+  them. A type error in a file of type tests (`*.test-d.ts`,
+  `*.spec-d.ts`) still fails the run. It does not change a `typecheck` key that is there. Make
   the tests pass, then correct the types and remove the key. Tell
   the user if the key stays. If errors are left, the command
   prints their count, and the count that the type checker found
@@ -358,8 +366,8 @@ the scripts of `package.json` give to vitest (`vitest run
   type of an argument before you use it, then remove the cast and
   the TODO.
 - The type check of ubq reads the `tsconfig.json` of each folder
-  from a test file up to the project root, and no other file
-  name. If the project has the options of its tests in a file
+  from a test file up to the project root (`tsconfig.ubq.json`,
+  if the folder has one), and no other file name. If the project has the options of its tests in a file
   such as `tsconfig.test.json`, `ubq doctor` gives the
   `test/tsconfig.json` to add. Do not add the test files to the
   `tsconfig.json` of the source.
@@ -529,7 +537,9 @@ Things to check by hand:
   If one use has no form, such as a `t.end()` in a callback, the
   parameter and the arguments stay, with a TODO at that use and at
   each call: do the TODO, then remove them by hand. A function
-  that is also used as a value keeps its parameter too. Code
+  of the test file that is also used as a value keeps its
+  parameter too. The command does not see a use as a value of an
+  imported helper: that helper loses its parameter. Code
   outside the run that calls a changed helper must not pass `t`.
   A helper that calls `t.test` makes tests, and
   a test cannot make tests: the command writes a TODO. Call the
@@ -867,6 +877,12 @@ Things to check by hand:
   or with a second import of the module of the namespace, if the
   module is a project module, or if that import has a spied
   export. There, the command leaves the call with a TODO.
+  Use `mockImport` (see `vi.mock` below), with only that export
+  in the mock: `{ name: spy(impl) }`. The other exports are the
+  real ones. A converted assertion
+  on a name of such a module (`assert(name.calls.length > 0)`)
+  gets a TODO too: the name is the real export, not a spy. Assert
+  on the spy that the mock has.
 
   A name of a module under test that is a type and a value, such
   as a class, gets the two: the `const` of `mockImport` is the
@@ -881,12 +897,6 @@ Things to check by hand:
 
   For a type with type parameters, add them by hand: `type
   Box<T> = BoxType<T>`. The type check shows each such place.
-  Use `mockImport` (see `vi.mock` below), with only that export
-  in the mock: `{ name: spy(impl) }`. The other exports are the
-  real ones. A converted assertion
-  on a name of such a module (`assert(name.calls.length > 0)`)
-  gets a TODO too: the name is the real export, not a spy. Assert
-  on the spy that the mock has.
 - **`expect.any`, `expect.objectContaining`, `expect.anything`,
   `expect.arrayContaining`.** `assert.match` with a partial object
   does the work of `objectContaining`. The object `any` of ubqtest has
@@ -894,7 +904,7 @@ Things to check by hand:
   object for `toThrow`), the command writes them: `expect.any(Number)`
   becomes `any.number`, `expect.any(URL)` becomes
   `any.instanceOf(URL)`, `expect.anything()` becomes `any.defined`,
-  and `expect.arrayContaining([a, b])` becomes `any.arrayWith(a, b)`.
+  and `expect.arrayContaining(['a', 'b'])` becomes `any.arrayWith('a', 'b')`.
   As with `expect.any(String)`, `any.string` also takes a boxed value
   (`new String('a')`). For `typeof` only, use `any.typeof('string')`.
   `any.object` is not `null`, and `expect.any(Object)` took `null`. An
@@ -957,10 +967,12 @@ Things to check by hand:
   export that reads a value of its file with a matcher is a pattern
   too: `export const event = () => ({ ...BASE })`. This is for a named
   import from a relative path. Convert the helper files and the test
-  files in one run. A call of such a function can have a matcher in
-  an object or an array of its arguments: `expect(a).toEqual(make({
-  id: expect.any(String) }))` becomes `assert.matchOnly(a, make({ id:
-  any.string }))`. A matcher outside an `expect()` call is a value
+  files in one run. A call of such an imported function can have a
+  matcher in an object or an array of its arguments:
+  `expect(a).toEqual(make({ id: expect.any(String) }))` becomes
+  `assert.matchOnly(a, make({ id: any.string }))`. For a function
+  of the test file, the call stays, with a TODO, and the function
+  keeps its matchers. A matcher outside an `expect()` call is a value
   for code that the command does not see: the argument of a helper
   (`runner.expect({ id: expect.any(String) })`), or a constant that
   the file gives to a helper or exports. It gets the form that is
@@ -995,7 +1007,7 @@ Things to check by hand:
   `matchOnly`, and `wasCalledWith` or `isMatch`, where a RegExp
   tests a string.
 - **`toContainEqual(b)`.** The command writes
-  `assert(list.some(item => isDeepEqual(item, b)))`, with `?.some`
+  `assert(list.some((item: unknown) => isDeepEqual(item, b)))`, with `?.some`
   for a property, which can be undefined.
   `isDeepEqual` gives true or false by the rules of
   `assert.deepEqual`. With a matcher in `b`, the command writes
@@ -1053,7 +1065,8 @@ Things to check by hand:
     parameter with a type becomes a `const` of the test: `const n =
     n_ as number`. The type argument of `it.each<[Row, number]>`
     goes on the table in the same way, if the parameters have no
-    types. With no types, a table of plain values gets `as const`,
+    types. With no types, in a TypeScript file, a table whose rows
+    are arrays of plain values gets `as const`,
     and a table of rows with other values gets `satisfies [unknown,
     unknown][]`: each name of the loop then has the type of its
     place in the row.
@@ -1066,8 +1079,8 @@ Things to check by hand:
     a check of the arguments of a spy, and in no other place of an
     `expect()` call.
 
-  For each other form, the command writes a TODO, and the TODO says
-  the cause after the word "Here:". Then each test name must be
+  For each other form, the command writes a TODO. For some causes,
+  the TODO says the cause after the word "Here:". Then each test name must be
   different: put the value in the name. `%s` of an object is `[object
   Object]`, and `%j` of `NaN` and of `null` are both `null`: use
   `JSON.stringify(value)`, or the index.
@@ -1245,7 +1258,7 @@ Things to check by hand:
   - The mock replaces the dependency in each project module that
     the new instance imports, at each depth. It does not replace
     it in a package of `node_modules`: see "A dependency of a
-    dependency" in `ubq guide`.
+    dependency" in `ubq guide mock`.
   - Only the project modules that import a mock, directly or
     through other project modules, are new in the instance. Each
     other module, also a module under test, is the one that the
@@ -1407,7 +1420,9 @@ Things to check by hand:
   that is the first statement of a test, if each
   `vi.useFakeTimers()` of the file becomes the clock of a test or
   of a hook, and no config of the old tool and no other file of
-  the project makes a fake clock.
+  the project makes a fake clock. The command reads the list of
+  files from git: in a folder that is not a git repository, the
+  TODO stays.
 
   | vitest | ubq |
   | --- | --- |
@@ -1657,7 +1672,7 @@ that imports the assertions of the standard library of Deno
 | `assertStrictEquals`, `assertNotStrictEquals` | `assert.equal`, `assert.notEqual` |
 | `assertExists(a)` | `assert(a != null)` |
 | `assertFalse(a)` | `assert(!a)` |
-| `assertMatch(text, re)`, `assertNotMatch(text, re)` | `assert.match(text, re)`, `assert(!re.test(text))` |
+| `assertMatch(text, re)`, `assertNotMatch(text, re)` | `assert.match(text, re)`, `assert.equal(text.match(re), null)` |
 | `assertStringIncludes(text, part)` | `assert.contains(text, part)` |
 | `assertArrayIncludes(list, ['a', 1])` | `assert.contains(list, 'a')` and `assert.contains(list, 1)`. If `list` is not a name: `assert.match(list, any.arrayWith('a', 1))` |
 | `assertObjectMatch(a, part)` | `assert.match(a, part)` |
@@ -1702,9 +1717,13 @@ Things to check by hand:
 
 ## mocha
 
-The command converts `describe` and `it` with `node:assert`. It
-does not convert `chai` or `sinon`. Write those assertions by hand
-with the tables above. The command does not change
+The command converts a file that uses the globals of mocha
+(`describe`, `it`, the hooks) with `node:assert`. It does not
+change a file that imports `chai`, `sinon`, or `mocha`: the report
+counts it as a file "with no known test tool". Convert such a file
+by hand with the tables above. For a file that imports only
+`mocha`, remove that import first: the functions are globals. The
+command does not change
 `this.timeout(ms)`, and writes no TODO for it. Change it by hand
 to `test(name, { timeout: ms }, fn)`.
 
@@ -1733,7 +1752,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `not.toBeVisible()` and the others of that row | `await assert.eventually(() => locator.isVisible(), false)` |
 | `toHaveCount(n)`, `toHaveValue(v)`, `toHaveAttribute(name, v)` | `assert.eventually` with `locator.count()`, `locator.inputValue()`, `locator.getAttribute(name)` |
 | `await expect(page).toHaveTitle(t)`, `toHaveURL(u)` | `await assert.eventually(() => page.title(), t)`, `() => page.url(), u` (for a full URL: a path gets a TODO) |
-| `await expect.poll(fn).toBe(value)` | `await assert.eventually(fn, value)` |
+| `await expect.poll(fn).toBe('done')`, `.toEqual(3)` (a literal) | `await assert.eventually(fn, 'done')`. For a name (`toBe(expected)`), a TODO stays: the command cannot see if the value is an object, and an object in a pattern is partial. Write `assert.eventually(fn, expected)` for a plain value, or `value => Object.is(value, expected)` |
 | `expect.poll(fn).toMatchObject({ ... })` | `assert.eventually(fn, { ... })` |
 | `expect.poll(fn).toBeDefined()`, `expect.poll(fn).not.toBe(value)` | `assert.eventually(fn, value => value !== undefined)`, `assert.eventually(fn, v => v !== value)` |
 | `expect.poll(fn, { timeout: 180_000, intervals: [5000] })` | `assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })`, also if the options are a constant of the file |

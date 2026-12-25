@@ -70,7 +70,7 @@ export interface Failure {
    * the process alive, such as `Timeout x2` or `TCPServerWrap`.
    */
   pending?: string[]
-  /** For `timeout`, after a hang rerun: the places that opened what is in `pending`. */
+  /** After a hang rerun: the places that opened what is in `pending`. */
   opened?: Opened[]
   /** The last run where the test passed, and what changed after it. The runner adds it from the store. */
   since?: Since

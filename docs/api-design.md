@@ -206,8 +206,8 @@ In a pattern:
 - Each other value is compared with `Object.is`.
 
 **A function in a pattern must have the type `(value: unknown) =>
-boolean`.** Each other function is a type error that names
-`any.deepEqual`. So a function that the test wants to compare as
+boolean`.** Each other function is a type error. Where the value
+is a function, the error names `any.deepEqual`. So a function that the test wants to compare as
 a value is not called by accident.
 
 **`any` has the frequent functions.** `any.number`, `any.string`,
@@ -268,7 +268,8 @@ normal values in normal scope.
 
 - The two loaders have the form `() => import('...')`. The types
   come from them: a mock with a wrong signature, or with a key that
-  the real module does not export, is a type error.
+  the real module does not export, is a type error. Such a key is
+  also an error at run time, for a file with no type check.
 - A mock gives only the exports to replace. Each other export is the
   real one.
 - Only the modules that must be new are new: each mocked module,
@@ -411,18 +412,19 @@ the same text.
 ## Rules at run time
 
 Each rule fails a test, or its file, that would pass for a wrong
-reason. None has an opt-out.
+reason. Two have an exception that the project must name: the
+`restoreEnv` key, and `timersMayStay(reason)`.
 
 | Rule | Reason |
 | --- | --- |
 | A test with zero assertions fails. A call of a function of `node:assert` counts, and so does a call of `passes(fn)` that gives true. An assertion in a hook does not, and a test that calls `skip()` needs none. | A test with no check passes for each behavior of the code. |
 | `assert.rejects` or `assert.eventually` with no `await` fails the test. | The check did not end before the test ended. |
 | An assertion or an error that comes after its test ended fails that test. A fixture call after the test ended throws. | The test did not await its work. |
-| A test that changes `process.env` or the working directory and does not put the change back fails. ubq puts the old values back. | The next test must not depend on this test. |
+| A test that changes `process.env` or the working directory and does not put the change back fails. ubq puts the old values back. A variable of the `restoreEnv` key gets its old value with no failure. | The next test must not depend on this test. |
 | A failed assertion fails the test, also if code catches its error. `passes(fn)` tries assertions and gives true or false. | A `catch` in a helper must not hide a failure. |
 | A test that takes more than its time limit fails, also a test that does not await. | A test that hangs must not stop the run. |
 | A test whose promise can never settle fails. | The event that the test waits for cannot come. |
-| If the tests ended and the process does not exit, the file has an error. | A test or the file left something open. |
+| If the tests ended and the process does not exit, the file has an error. `timersMayStay(reason)` at the top of the file permits a timer, not a server or a socket. | A test or the file left something open. |
 | Two tests with the same name in one group are an error of the file. The other tests run. | The name is the ID of the test. |
 | A ` > ` in a name of a test or a group is ` \> ` in the ID. | ` > ` separates the parts of an ID, and a name can have each text. |
 | `test()`, `describe()`, or a hook in a running test throws, and so does an async function of `describe`. | Each test of a file is known before the first one runs. |

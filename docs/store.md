@@ -158,7 +158,7 @@ last run.
 | `run` | integer | The last run of the file. |
 | `coverage` | text | `full`: coverage started before the file loaded. `partial`: it started later, so functions that never ran, and the top-level code of modules, are not known. `none`: the runtime has no coverage. |
 | `hash` | text | The content hash of the test file. |
-| `inputs` | text | JSON: a hash for each file that can change the result of each test and that no test loads as code. The names are `package.json` (its dependencies and its configuration), `tsconfig.json`, and the lock file. `ubq --changed` runs the test file again if one is different. |
+| `inputs` | text | JSON: a hash for each file that can change the result of each test and that no test loads as code. The names are `package.json` (its dependencies and its configuration), `tsconfig.json`, the path of the lock file, and the path of the module of the `compile` key. `ubq --changed` runs the test file again if one is different. |
 
 ## Failures
 
@@ -172,9 +172,9 @@ The `failure` columns hold JSON with these fields:
 | `stack` | The places in user code, the innermost first. |
 | `assertion` | For `assert`: the function, such as `equal`. |
 | `actual`, `expected`, `diff` | For `assert`: the two values and the difference, as text. |
-| `pending` | For `timeout`: what kept the test open, such as `Timeout x2`. |
-| `opened` | For `timeout`, after a rerun: the places that opened what is in `pending`. |
-| `undefinedKeys` | For `assert` (`deepEqual`, `matchOnly`, `wasCalledWith`): the path of each key with the value `undefined` that the expected value does not have. |
+| `pending` | For `timeout`, and for the error of a file whose process did not exit: what stayed open, such as `Timeout x2`. |
+| `opened` | After a rerun: the places that opened what is in `pending`. Each has `type`, `at`, and, in the rerun of a file, `test`: the test that opened it. |
+| `undefinedKeys` | For `deepEqual`, `matchOnly`, `wasCalledWith`, and an `assert` with a call of `isDeepEqual` or `isMatchOnly`: the path of each key with the value `undefined` that the expected value does not have. |
 | `since` | For a test that passed in an earlier run: `run`, the last run where it passed, and `changed`, the lines that it ran then and that are different now, such as `src/a.ts:12-14`. If `changed` is empty: `loaded`, the changed lines that ran while the test file loaded. If both are empty and the version of ubq changed: `ubq`, with `then` and `now`. |
 
 ## Examples

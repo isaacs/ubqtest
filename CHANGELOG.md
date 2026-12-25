@@ -26,7 +26,9 @@ eight cases.
   of the config, which took 42 seconds at the root of a large
   repository. A `declare global` or a `declare module` in a `.ts`
   file that no test file imports is not read, and a use of such a
-  name is a type error. Move the declaration to a `.d.ts` file. A
+  name is a type error. Move the declaration to a `.d.ts` file.
+  If TypeScript 7.0 still gives the error after the move, remove
+  the `.ubq/types` folder: its incremental data is old. A
   type error in a source file that no test file imports is not
   reported: `tsc --noEmit` reports it.
 
@@ -95,7 +97,8 @@ New:
   each change to a file, until Ctrl-C. `markSource(path)` says
   that a file or a folder is data that the test reads, so a
   change to it selects the test for `ubq --changed`. A change
-  only in comments selects no test.
+  only in comments selects no test (not with the `transform` or
+  the `compile` key, and not in a JSX file).
 
 - Configuration. `UBQ_<KEY>` in the environment replaces a key
   for one run, such as `UBQ_TYPECHECK=false` in one job of CI.
@@ -127,7 +130,8 @@ New:
   of a socket and the port of a server. A test that changed an
   environment variable gets the old and the new value. A failure
   of `assert.deepEqual` for two lists, where one is the other
-  with more elements, shows only those elements.
+  with more elements at the start or in the middle, shows those
+  elements and the two lengths, not a difference for each index.
 
 - `ubq convert` changes the tests of `Deno.test`, with the
   assertions of the standard library of Deno, and more forms of

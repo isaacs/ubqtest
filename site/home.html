@@ -87,7 +87,7 @@ NOTE: the failure line is actually a tiny bit longer, but trimmed
 to fit nicely on the web page without a scroll bar in normal size
 -->
 <pre class="plain"><code>$ npx ubq test/parse.test.ts:6
-pass: 0 failed, 1 passed (run 3)</code></pre>
+pass: 1 test, 1 not selected (run 3)</code></pre>
 <pre class="plain"><code>$ npx ubq check
 pass: 286 tests pass on the code as it
 is now, and each change ran in a test.</code></pre>
@@ -121,9 +121,9 @@ describe('parse', () =&gt; {
       <h3>Wrong forms are type errors that teach</h3>
       <p>An agent that learned a different test tool writes <code>assert.ok</code> or <code>test.only</code> from habit. In ubq, each of those is a type error, and the message gives the form to use.</p>
       <h3>Moving from a different tool</h3>
-      <p><code>ubq convert</code> changes the tests of tap, tape, ava, <code>node:test</code>, vitest, jest, <code>bun:test</code>, mocha, and Playwright Test. It makes the changes that are certain. Where a decision is necessary, it writes a <code>TODO(ubq)</code> comment with the instruction. <a href="convert/">The steps are in the guide.</a></p>
+      <p><code>ubq convert</code> changes the tests of tap, tape, ava, <code>node:test</code>, vitest, jest, <code>bun:test</code>, <code>Deno.test</code>, mocha, and Playwright Test. It makes the changes that are certain. Where a decision is necessary, it writes a <code>TODO(ubq)</code> comment with the instruction. <a href="convert/">The steps are in the guide.</a></p>
       <pre class="plain"><code>$ node test/parse.test.ts
-pass: 0 failed, 2 passed (run 195)</code></pre>
+pass: 2 tests (run 195)</code></pre>
     </div>
   </div>
 </div>
