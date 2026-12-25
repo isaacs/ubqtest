@@ -7628,3 +7628,44 @@ Deno.test()
     /\nnote: 6 of these files were tests of Deno\.test \(.*, \.\.\.\)\. /,
   )
 })
+
+test('vitest: a matcher in the argument of a helper that gives a pattern', () => {
+  const source = `import { expect, expectTypeOf, test } from 'vitest'
+import { make } from './helpers'
+test('a', () => {
+  expect(event).toEqual(
+    make({
+      // @ts-expect-error this is fine
+      urls: [expect.stringContaining('page-0.html')],
+      id: expect.any(String),
+    }),
+  )
+  expect(event).toEqual(make(...[expect.any(String)]))
+  expect(event).toEqual(make(expect.any(String)))
+  expectTypeOf(event).toBeAny()
+  expectTypeOf(event).toBeAny(1)
+})
+`
+  const r = fullTodos(convertSource(source, 'a.test.ts', parse, children, [], new Set(), undefined, new Set(['make'])))
+  assert.deepEqual(r?.code.split('\n').slice(4, 12), [
+    '  assert.matchOnly(',
+    '    event,',
+    '    make({',
+    '      // @ts-expect-error this is fine',
+    '      urls: [/page-0\\.html/],',
+    '      id: any.string,',
+    '    }),',
+    '  )',
+  ])
+  // A spread argument keeps the old form, and so does a matcher
+  // that is an argument itself.
+  const rest = r?.code.split('\n').filter(line => /^  (assert|expect)/.test(line))
+  assert.deepEqual(rest, [
+    '  assert.matchOnly(',
+    '  assert.deepEqual(event, make(...[expect.any(String)]))',
+    '  assert.deepEqual(event, make(expect.any(String)))',
+    '  assert.type<typeof event, any>()',
+    '  expectTypeOf(event).toBeAny(1)',
+  ])
+  assert.equal(r?.todos.length, 3)
+})

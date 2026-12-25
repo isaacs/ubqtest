@@ -2701,6 +2701,16 @@ export const convertSource = (
       return (
         !usesExpect(node.test as Node) && onlyPattern(node.consequent as Node) && onlyPattern(node.alternate as Node)
       )
+    // makeExpected({ id: expect.any(String) }): a function that
+    // gives a pattern puts the matchers of its arguments in it.
+    if (
+      node.type === 'CallExpression' &&
+      constants.get(nameOf(node.callee as Node)!)?.some(scope => scope.start <= node.start && node.end <= scope.end)
+    )
+      // A matcher that is an argument itself has no pattern form there.
+      return (node.arguments as Node[]).every(
+        arg => !usesExpect(arg) || (/^(ObjectExpression|ArrayExpression)$/.test(arg.type) && onlyPattern(arg)),
+      )
     return !usesExpect(node)
   }
   /**
@@ -3735,13 +3745,14 @@ export const convertSource = (
   const typeAssertion = (node: Node): string | undefined => {
     if (node.type !== 'CallExpression') return undefined
     const callee = node.callee as Node
-    if (callee.type !== 'MemberExpression' || callee.computed || nameOf(callee.property as Node) !== 'toEqualTypeOf')
-      return undefined
+    const check = callee.type === 'MemberExpression' && !callee.computed ? nameOf(callee.property as Node) : undefined
+    if (check !== 'toEqualTypeOf' && check !== 'toBeAny') return undefined
     const inner = callee.object as Node
     if (inner.type !== 'CallExpression' || leftNames.get(nameOf(inner.callee as Node)!) !== 'expectTypeOf')
       return undefined
     const actual = typeText(inner)
-    const expected = typeText(node)
+    // expectTypeOf(value).toBeAny()
+    const expected = check === 'toBeAny' ? ((node.arguments as Node[]).length ? undefined : 'any') : typeText(node)
     return actual && expected && `assert.type<${actual}, ${expected}>()`
   }
 

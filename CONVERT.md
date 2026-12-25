@@ -758,7 +758,7 @@ gets a TODO too.
 | `toBeTypeOf('string')` | `assert.equal(typeof a, 'string')` |
 | `toMatchSnapshot()` | `assert.snapshot(a)` |
 | `toMatchInlineSnapshot(text)` | `assert.snapshot(a)`, with the text in the snapshot file |
-| `expectTypeOf(a).toEqualTypeOf<T>()` | `assert.type<typeof a, T>()` (other matchers of `expectTypeOf` get a TODO, and so does an expression that is not a name: put it in a `const` first) |
+| `expectTypeOf(a).toEqualTypeOf<T>()`, `expectTypeOf(a).toBeAny()` | `assert.type<typeof a, T>()`, `assert.type<typeof a, any>()` (other matchers of `expectTypeOf` get a TODO, and so does an expression that is not a name: put it in a `const` first) |
 | `vi.fn(impl)`, `jest.fn(impl)` | `spy(impl)` |
 | `vi.spyOn(object, key)` | `spyOn(object, key)` |
 | `vi.spyOn(object, key, 'get').mockReturnValue(v)` as a statement | `stub(object, key, v)` (each other spy on a getter or a setter gets a TODO) |
@@ -953,7 +953,10 @@ Things to check by hand:
   export that reads a value of its file with a matcher is a pattern
   too: `export const event = () => ({ ...BASE })`. This is for a named
   import from a relative path. Convert the helper files and the test
-  files in one run. A matcher outside an `expect()` call is a value
+  files in one run. A call of such a function can have a matcher in
+  an object or an array of its arguments: `expect(a).toEqual(make({
+  id: expect.any(String) }))` becomes `assert.matchOnly(a, make({ id:
+  any.string }))`. A matcher outside an `expect()` call is a value
   for code that the command does not see: the argument of a helper
   (`runner.expect({ id: expect.any(String) })`), or a constant that
   the file gives to a helper or exports. It gets the form that is
@@ -2030,6 +2033,11 @@ compare a test with a name that is not plain text (`it.each`, a
 loop), or a test of a wrapper function that it cannot follow (see
 "Before you say that the work is done" in `ubq guide`): count those
 by hand.
+
+Then run the linter of the project with its fix option (`eslint
+--fix`, `oxlint --fix`). The command can leave an import or a
+variable that nothing uses, and an empty block. A linter removes
+them: ubq does not.
 
 Report to the user:
 
