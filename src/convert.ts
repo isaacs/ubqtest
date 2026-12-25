@@ -442,7 +442,7 @@ const TODO = {
   asyncGroup:
     'The function of describe must not be async in ubq. Await at the top level of the file, before describe().',
   eventually:
-    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). The options are { timeout: ms, interval: ms }: for the options of expect.poll from a package, { timeout: OPTIONS.timeout, interval: OPTIONS.intervals[0] }. A check with a different option, or with not, has no certain form.",
+    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). The options are { timeout: ms, interval: ms }. A check with a different option, or with not, has no certain form.",
   caught:
     'In ubq, a failed assertion fails the test also if a catch runs. To try assertions and get true or false: passes(() => check(value)). To test a value with no assertion: isMatch(value, pattern).',
   polled:
@@ -5008,7 +5008,8 @@ export const convertSource = (
     // text to add as its third argument, or undefined for other
     // options. A check of Playwright with no time limit waits 5000
     // ms. The options of expect.poll can be a constant of the file,
-    // or of a file of the run that the file imports it from.
+    // or of a file of the run that the file imports it from, or a
+    // name.
     const timeoutOf = (options: Node | undefined, poll = false): string | undefined => {
       const shared = poll && options ? helpers.options?.get(nameOf(options)!) : undefined
       const value = shared
@@ -5016,6 +5017,10 @@ export const convertSource = (
         : options && poll
           ? constantOf(options)
           : options
+      // A name with a value that the command cannot read, such as
+      // an import from a package: the first interval of its list.
+      if (poll && value?.type === 'Identifier')
+        return `, { timeout: ${value.name}.timeout, interval: ${value.name}.intervals[0] }`
       if (value && value.type !== 'ObjectExpression') return undefined
       const out: Record<string, string> = { timeout: '5000' }
       for (const p of (value?.properties ?? []) as Node[]) {
@@ -5041,7 +5046,12 @@ export const convertSource = (
       // A pattern of assert.eventually that is an object is partial,
       // as the pattern of toMatchObject is. For toBe and toEqual,
       // only a plain value has the same check.
-      const partial = method === 'toMatchObject' && !not && want?.type === 'ObjectExpression'
+      // A matcher that is the whole expected value of toEqual is
+      // the same check in a pattern.
+      const partial =
+        !not &&
+        ((method === 'toMatchObject' && want?.type === 'ObjectExpression') ||
+          (/^(toEqual|toStrictEqual)$/.test(method) && !!want && !!matcherOf(want) && exactPattern(want)))
       const plain = !not && value && /^(toBe|toEqual|toStrictEqual)$/.test(method)
       // A function tests the value for the other checks. Its
       // parameter has a name that the expected value does not read.
@@ -5054,11 +5064,15 @@ export const convertSource = (
             ? `${param} !== undefined`
             : method === 'toBe' && not && value
               ? `${param} !== ${text(want!)}`
-              : one && /^(toEqual|toStrictEqual)$/.test(method)
-                ? `${not ? '!' : ''}isDeepEqual(${param}, ${text(want)})`
-                : one && method === 'toContain'
-                  ? `${not ? '!' : ''}${param}.includes(${text(want)})`
-                  : undefined
+              : method === 'toBe' && not && one
+                ? `!Object.is(${param}, ${text(want)})`
+                : method === 'toHaveLength' && !not && one && typeof want.value === 'number'
+                  ? `${param}.length === ${text(want)}`
+                  : one && /^(toEqual|toStrictEqual)$/.test(method)
+                    ? `${not ? '!' : ''}isDeepEqual(${param}, ${text(want)})`
+                    : one && method === 'toContain'
+                      ? `${not ? '!' : ''}${param}.includes(${text(want)})`
+                      : undefined
       if (promise || !fn || timed === undefined || !(test || (args.length === 1 && (partial || plain)))) {
         todo(path, TODO.eventually)
         return [...(base.arguments as Node[]), ...args]

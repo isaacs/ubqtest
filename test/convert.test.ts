@@ -2935,10 +2935,8 @@ describe('the counter', () => {
     await assert.eventually(() => page.url(), 'https://example.com/count.html', { timeout: 5000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }: for the
-    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
-    // interval: OPTIONS.intervals[0] }. A check with a different option,
-    // or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page).toHaveURL('/count.html');
     await assert.eventually(() => page.getByRole('button').isVisible(), true, { timeout: 5000 });
     await assert.eventually(() => page.getByRole('dialog').isVisible(), false, { timeout: 5000 });
@@ -2948,18 +2946,14 @@ describe('the counter', () => {
     await assert.eventually(() => page.locator('a').getAttribute('href'), /count/, { timeout: 5000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }: for the
-    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
-    // interval: OPTIONS.intervals[0] }. A check with a different option,
-    // or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('a')).toHaveClass(/active/);
     await assert.eventually(() => page.locator('#total').textContent(), '2', { timeout: 10_000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }: for the
-    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
-    // interval: OPTIONS.intervals[0] }. A check with a different option,
-    // or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('li')).not.toHaveCount(3);
     assert.equal(await page.title(), 'Count');
     assert.contains(await page.title(), 'Count');
@@ -2968,17 +2962,13 @@ describe('the counter', () => {
     await assert.eventually(() => (a || b).isVisible(), true, { timeout: 5000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }: for the
-    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
-    // interval: OPTIONS.intervals[0] }. A check with a different option,
-    // or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('a')).toHaveAttribute('href');
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }: for the
-    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
-    // interval: OPTIONS.intervals[0] }. A check with a different option,
-    // or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }. A check
+    // with a different option, or with not, has no certain form.
     await expect(page.locator('#note')).toContainText(note);
   });
 
@@ -7688,10 +7678,14 @@ test('b', async () => {
   await expect.poll(() => n, { intervals: [1, 2] }).toBe(1)
   await expect.poll(() => n, { timeout: 0 }).toBe(1)
   await expect.poll(() => n, OPTIONS).toBe(1)
+  await expect.poll(() => n, options()).toBe(1)
   await expect.poll(() => n, { message: 'm' }).toBe(1)
   await expect.poll(() => n).not.toBeDefined()
   await expect.poll(() => n).toMatchObject(shape)
   await expect.poll(() => n).toContain('a')
+  await expect.poll(() => n).toEqual(expect.arrayContaining(['a', 'b']))
+  await expect.poll(() => n).not.toBe(first)
+  await expect.poll(() => n).toHaveLength(1)
   await expect.poll(() => n).not.toContain(value)
   await expect.poll(() => n).not.toEqual([value, actual])
   await expect.poll(() => n).toEqual([value, actual, polled])
@@ -7714,11 +7708,15 @@ test('c', async () => {
     "test('b', async () => {",
     '  await expect.poll(() => n, { intervals: [1, 2] }).toBe(1)',
     '  await expect.poll(() => n, { timeout: 0 }).toBe(1)',
-    '  await expect.poll(() => n, OPTIONS).toBe(1)',
+    '  await assert.eventually(() => n, 1, { timeout: OPTIONS.timeout, interval: OPTIONS.intervals[0] })',
+    '  await expect.poll(() => n, options()).toBe(1)',
     "  await expect.poll(() => n, { message: 'm' }).toBe(1)",
     '  await expect.poll(() => n).not.toBeDefined()',
     '  await expect.poll(() => n).toMatchObject(shape)',
     "  await assert.eventually(() => n, value => value.includes('a'), { timeout: 5000 })",
+    "  await assert.eventually(() => n, any.arrayWith('a', 'b'), { timeout: 5000 })",
+    '  await assert.eventually(() => n, value => !Object.is(value, first), { timeout: 5000 })',
+    '  await assert.eventually(() => n, value => value.length === 1, { timeout: 5000 })',
     '  await assert.eventually(() => n, actual => !actual.includes(value), { timeout: 5000 })',
     '  await assert.eventually(() => n, polled => !isDeepEqual(polled, [value, actual]), { timeout: 5000 })',
     '  await expect.poll(() => n).toEqual([value, actual, polled])',

@@ -1737,6 +1737,7 @@ install`. After the conversion, remove `@playwright/test`.
 | `expect.poll(fn).toMatchObject({ ... })` | `assert.eventually(fn, { ... })` |
 | `expect.poll(fn).toBeDefined()`, `expect.poll(fn).not.toBe(value)` | `assert.eventually(fn, value => value !== undefined)`, `assert.eventually(fn, v => v !== value)` |
 | `expect.poll(fn, { timeout: 180_000, intervals: [5000] })` | `assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })`, also if the options are a constant of the file |
+| `expect.poll(fn).toEqual(expect.arrayContaining(['a']))`, `.toHaveLength(1)`, `.not.toBe(x)` | `assert.eventually(fn, any.arrayWith('a'))`, `assert.eventually(fn, value => value.length === 1)`, `value => !Object.is(value, x)` |
 | `expect.poll(fn).toEqual({ a: 1 })`, `expect.poll(fn).toContain(x)` | `assert.eventually(fn, value => isDeepEqual(value, { a: 1 }))`, `assert.eventually(fn, value => value.includes(x))`. An object in the pattern of `assert.eventually` is partial, so a function does the exact check |
 | `toBeFocused()` | `await assert.eventually(() => locator.evaluate(element => element === document.activeElement), true)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
@@ -1764,8 +1765,12 @@ Things to check by hand:
   `expect.poll` with more than one interval. The options of
   `expect.poll` can be a constant of the file, or of a file that
   the file imports with a relative path, if both are in one run
-  of `ubq convert`. For options from a package, write `{ timeout:
-  OPTIONS.timeout, interval: OPTIONS.intervals[0] }`.
+  of `ubq convert`. For a name that the command cannot read,
+  such as an import from a package, it writes `{ timeout:
+  OPTIONS.timeout, interval: OPTIONS.intervals[0] }`. If that
+  list has more than one interval, the check waits the first
+  one between each two calls. If the object has no `timeout` or
+  no `intervals`, the call throws: write the options by hand.
 - **`testInfo`.** A test with a second parameter has a TODO: ubq
   has no test object. For a unique ID in place of
   `testInfo.testId`: `crypto.randomUUID()`.
