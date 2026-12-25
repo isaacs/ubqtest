@@ -2901,8 +2901,8 @@ test.describe.parallel('at the same time', () => {
     [r?.framework, r?.todos.length, r?.code.join('\n')],
     [
       'playwright',
-      15,
-      `import { assert, describe, test } from 'ubqtest';
+      13,
+      `import { assert, describe, isDeepEqual, test } from 'ubqtest';
 import { apiRequest, browser } from 'ubqtest/browser';
 import type { Page } from 'playwright-core';
 import { devices } from 'playwright-core';
@@ -2927,52 +2927,58 @@ describe('the counter', () => {
     const page = await browser();
     await page.goto('/count.html');
     await page.getByRole('button', { name: 'Add' }).click();
-    await assert.eventually(() => page.locator('#total').textContent(), '1');
-    await assert.eventually(() => page.locator('#total').textContent(), /^\\d$/);
-    await assert.eventually(() => page.locator('li').allTextContents(), ['a', 'b']);
-    await assert.eventually(() => page.locator('#note').textContent(), /one \\(1\\)/);
-    await assert.eventually(() => page.title(), /Count/);
-    await assert.eventually(() => page.url(), 'https://example.com/count.html');
+    await assert.eventually(() => page.locator('#total').textContent(), '1', { timeout: 5000 });
+    await assert.eventually(() => page.locator('#total').textContent(), /^\\d$/, { timeout: 5000 });
+    await assert.eventually(() => page.locator('li').allTextContents(), ['a', 'b'], { timeout: 5000 });
+    await assert.eventually(() => page.locator('#note').textContent(), /one \\(1\\)/, { timeout: 5000 });
+    await assert.eventually(() => page.title(), /Count/, { timeout: 5000 });
+    await assert.eventually(() => page.url(), 'https://example.com/count.html', { timeout: 5000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }. A check
-    // with a different option, or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }: for the
+    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
+    // interval: OPTIONS.intervals[0] }. A check with a different option,
+    // or with not, has no certain form.
     await expect(page).toHaveURL('/count.html');
-    await assert.eventually(() => page.getByRole('button').isVisible(), true);
-    await assert.eventually(() => page.getByRole('dialog').isVisible(), false);
-    await assert.eventually(() => page.locator('input').isDisabled(), true);
-    await assert.eventually(() => page.locator('li').count(), 3);
-    await assert.eventually(() => page.locator('input').inputValue(), 'x');
-    await assert.eventually(() => page.locator('a').getAttribute('href'), /count/);
+    await assert.eventually(() => page.getByRole('button').isVisible(), true, { timeout: 5000 });
+    await assert.eventually(() => page.getByRole('dialog').isVisible(), false, { timeout: 5000 });
+    await assert.eventually(() => page.locator('input').isDisabled(), true, { timeout: 5000 });
+    await assert.eventually(() => page.locator('li').count(), 3, { timeout: 5000 });
+    await assert.eventually(() => page.locator('input').inputValue(), 'x', { timeout: 5000 });
+    await assert.eventually(() => page.locator('a').getAttribute('href'), /count/, { timeout: 5000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }. A check
-    // with a different option, or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }: for the
+    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
+    // interval: OPTIONS.intervals[0] }. A check with a different option,
+    // or with not, has no certain form.
     await expect(page.locator('a')).toHaveClass(/active/);
     await assert.eventually(() => page.locator('#total').textContent(), '2', { timeout: 10_000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }. A check
-    // with a different option, or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }: for the
+    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
+    // interval: OPTIONS.intervals[0] }. A check with a different option,
+    // or with not, has no certain form.
     await expect(page.locator('li')).not.toHaveCount(3);
     assert.equal(await page.title(), 'Count');
     assert.contains(await page.title(), 'Count');
-    await assert.eventually(() => page.locator('li').count(), 3);
+    await assert.eventually(() => page.locator('li').count(), 3, { timeout: 5000 });
+    await assert.eventually(async () => rows(page), value => isDeepEqual(value, { a: 1 }), { timeout: 5000 });
+    await assert.eventually(() => (a || b).isVisible(), true, { timeout: 5000 });
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }. A check
-    // with a different option, or with not, has no certain form.
-    await expect.poll(async () => rows(page)).toEqual({ a: 1 });
-    await assert.eventually(() => (a || b).isVisible(), true);
-    // TODO(ubq): ubq has no expect. Read the value from the page, and wait
-    // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }. A check
-    // with a different option, or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }: for the
+    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
+    // interval: OPTIONS.intervals[0] }. A check with a different option,
+    // or with not, has no certain form.
     await expect(page.locator('a')).toHaveAttribute('href');
     // TODO(ubq): ubq has no expect. Read the value from the page, and wait
     // for it: await assert.eventually(() => locator.getAttribute('class'),
-    // /active/). The options are { timeout: ms, interval: ms }. A check
-    // with a different option, or with not, has no certain form.
+    // /active/). The options are { timeout: ms, interval: ms }: for the
+    // options of expect.poll from a package, { timeout: OPTIONS.timeout,
+    // interval: OPTIONS.intervals[0] }. A check with a different option,
+    // or with not, has no certain form.
     await expect(page.locator('#note')).toContainText(note);
   });
 
@@ -3001,12 +3007,9 @@ describe('the counter', () => {
     const page = await browser();
   });
 
-  test('steps', async ({ skip }) => {
+  test('steps', { timeout: 60_000 }, async ({ skip }) => {
     const page = await browser();
     if (process.platform === 'win32') skip('no links');
-    // TODO(ubq): Use the option of test(): test(name, { timeout: ms },
-    // fn).
-    test.setTimeout(60_000);
     // open
     {
       await page.goto('/');
@@ -3077,7 +3080,7 @@ test('title', async ({ page }) => {
 const { browser } = require('ubqtest/browser')
 test('title', async () => {
   const page = await browser()
-  await assert.eventually(() => page.title(), 'x')
+  await assert.eventually(() => page.title(), 'x', { timeout: 5000 })
 })`,
     ],
   )
@@ -3105,7 +3108,7 @@ const browser = 1
 // request is page.request, and baseURL is an export of 'ubqtest/browser'.
 // For a fixture of the project, call a function in the test.
 test('a name of the file', async ({ page }) => {
-  await assert.eventually(() => page.title(), 'x')
+  await assert.eventually(() => page.title(), 'x', { timeout: 5000 })
 })`,
     ],
   )
@@ -6769,17 +6772,17 @@ test.skip(process.env.X === 'b');
     "    await page.goto('/');",
     "    assert.equal(await page.title(), 't');",
     '  }',
-    "  const v = await test.step('value', async () => 1);",
-    "  await test.step('returns', async () => {",
+    '  const v = await (async () => 1)();',
+    '  await (async () => {',
     '    return 1;',
-    '  });',
+    '  })();',
     '  // sync',
     '  {',
     '    assert.equal(v, 1);',
     '  }',
-    "  test.step('not awaited', async () => {",
+    '  void (async () => {',
     '    assert.equal(v, 1);',
-    '  });',
+    '  })();',
     '  // `a ${v}`',
     '  {',
     '    assert.equal(v, 1);',
@@ -7688,6 +7691,17 @@ test('b', async () => {
   await expect.poll(() => n, { message: 'm' }).toBe(1)
   await expect.poll(() => n).not.toBeDefined()
   await expect.poll(() => n).toMatchObject(shape)
+  await expect.poll(() => n).toContain('a')
+  await expect.poll(() => n).not.toContain(value)
+  await expect.poll(() => n).not.toEqual([value, actual])
+  await expect.poll(() => n).toEqual([value, actual, polled])
+  const [a] = await Promise.all([test.step('one', load)])
+  test.setTimeout(LIMIT)
+})
+test('c', async () => {
+  test.slow()
+  test.setTimeout(60_000)
+  test.setTimeout(90_000)
 })
 `,
     'a.spec.ts',
@@ -7704,7 +7718,42 @@ test('b', async () => {
     "  await expect.poll(() => n, { message: 'm' }).toBe(1)",
     '  await expect.poll(() => n).not.toBeDefined()',
     '  await expect.poll(() => n).toMatchObject(shape)',
+    "  await assert.eventually(() => n, value => value.includes('a'), { timeout: 5000 })",
+    '  await assert.eventually(() => n, actual => !actual.includes(value), { timeout: 5000 })',
+    '  await assert.eventually(() => n, polled => !isDeepEqual(polled, [value, actual]), { timeout: 5000 })',
+    '  await expect.poll(() => n).toEqual([value, actual, polled])',
+    '  const [a] = await Promise.all([load()])',
+    '  test.setTimeout(LIMIT)',
+    '})',
+    "test('c', { timeout: 60_000 }, async () => {",
+    '  test.slow()',
+    '  test.setTimeout(90_000)',
     '})',
   ])
   assert.contains(r!.code.join(' ').replaceAll(' //', ''), 'in place of testInfo.testId: crypto.randomUUID().')
+})
+
+test('Playwright Test: the options of expect.poll from a file of the run', () => {
+  const p = project()
+  cleanup(() => rmSync(p.dir, { recursive: true }))
+  writeFileSync(
+    join(p.dir, 'options.ts'),
+    'export const OPTIONS = { timeout: 180_000, intervals: [5_000] }\nexport const [other] = [1]\nexport const n = 1\n',
+  )
+  writeFileSync(
+    join(p.dir, 'a.spec.ts'),
+    `import { expect, test } from '@playwright/test'
+import { OPTIONS, n } from './options.ts'
+import './options.ts'
+test('a', async () => {
+  await expect.poll(() => n, OPTIONS).toBe(1)
+})
+`,
+  )
+  writeFileSync(join(p.dir, 'bad.ts'), 'export const A = { intervals: [1] }\nconst = \n')
+  p.ubq('convert', 'a.spec.ts', 'options.ts', 'bad.ts')
+  assert.contains(
+    readFileSync(join(p.dir, 'a.spec.ts'), 'utf8'),
+    '  await assert.eventually(() => n, 1, { timeout: 180_000, interval: 5_000 })\n',
+  )
 })

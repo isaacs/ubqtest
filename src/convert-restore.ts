@@ -394,6 +394,53 @@ export const patternImports = (
 }
 
 /**
+ * For each file of the run: the names that it imports from a file
+ * of the run whose export with that name is a `const` with an
+ * object literal, such as the options of `expect.poll`, and the
+ * text of that literal.
+ */
+export const optionImports = (sources: Map<string, string>, parse: Parse): Map<string, Map<string, string>> => {
+  const result = new Map<string, Map<string, string>>()
+  /** The exports with an object literal, for each file that has one. */
+  const exported = new Map<string, Map<string, string>>()
+  const body = (file: string, source: string): Node[] => {
+    try {
+      return parse(source, file).body as unknown as Node[]
+    } catch {
+      // The conversion of the file reports the error.
+      return []
+    }
+  }
+  for (const [file, source] of sources) {
+    if (!/\bexport\s+const\b[^\n]*\bintervals\b/.test(source)) continue
+    const names = new Map<string, string>()
+    for (const statement of body(file, source)) {
+      const declaration = statement.type === 'ExportNamedDeclaration' ? (statement.declaration as Node | null) : null
+      if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') continue
+      for (const one of declaration.declarations as Node[]) {
+        const init = one.init as Node | null
+        if (init?.type === 'ObjectExpression' && nameOf(one.id as Node))
+          names.set(nameOf(one.id as Node)!, source.slice(init.start, init.end))
+      }
+    }
+    if (names.size) exported.set(file, names)
+  }
+  if (!exported.size) return result
+  for (const [file, source] of sources) {
+    if (!/\bfrom\s+['"]\./.test(source)) continue
+    for (const statement of body(file, source)) {
+      if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue
+      const names = exported.get(resolveImport(file, (statement.source as Node).value, sources) ?? '')
+      for (const one of names ? (statement.specifiers as Node[]) : []) {
+        const value = one.type === 'ImportSpecifier' ? names!.get(nameOf(one.imported as Node)!) : undefined
+        if (value) result.set(file, (result.get(file) ?? new Map()).set(nameOf(one.local as Node)!, value))
+      }
+    }
+  }
+  return result
+}
+
+/**
  * The files of the run that the files of `from` import, and the
  * files that those import: the helpers of the converted tests.
  */

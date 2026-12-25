@@ -126,7 +126,8 @@ New:
 
 - `ubq convert` changes the tests of `Deno.test`, with the
   assertions of the standard library of Deno, and more forms of
-  Playwright Test. It makes a loop for most forms of `it.each`,
+  Playwright Test. A converted check of Playwright Test keeps
+  its time limit of 5000 ms. It makes a loop for most forms of `it.each`,
   and for `it.for` and `describe.for`. It does many more forms of
   spies, mocks, matchers, and types of vitest and jest, and
   prints notes for more keys of an old config. It prints the

@@ -15,6 +15,7 @@ import { config, UsageError } from './config.ts'
 import { addCasts, CAST_TODO, typeErrors } from './convert-casts.ts'
 import {
   importedFiles,
+  optionImports,
   patternImports,
   ownsName,
   reachedTool,
@@ -103,6 +104,8 @@ export interface Helpers {
    * that is not a test file makes a fake clock: see clockElsewhere.
    */
   otherClock?: (() => boolean) | undefined
+  /** Imported names whose value is an object literal of an other file of the run, with its text: see optionImports. */
+  options?: Map<string, string> | undefined
 }
 
 type Parse = (source: string, file: string) => Node
@@ -179,6 +182,7 @@ const WEB_FIRST: Record<string, [read: string, expected: true | number]> = {
   toHaveTitle: ['title()', 0],
   toHaveURL: ['url()', 0],
   toHaveAttribute: ['getAttribute($1)', 1],
+  toBeFocused: ['evaluate(element => element === document.activeElement)', true],
 }
 const ASSERT_MODULES = new Set(['node:assert', 'node:assert/strict', 'assert', 'assert/strict'])
 const HOOKS = new Set(['before', 'after', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll'])
@@ -438,7 +442,7 @@ const TODO = {
   asyncGroup:
     'The function of describe must not be async in ubq. Await at the top level of the file, before describe().',
   eventually:
-    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). The options are { timeout: ms, interval: ms }. A check with a different option, or with not, has no certain form.",
+    "ubq has no expect. Read the value from the page, and wait for it: await assert.eventually(() => locator.getAttribute('class'), /active/). The options are { timeout: ms, interval: ms }: for the options of expect.poll from a package, { timeout: OPTIONS.timeout, interval: OPTIONS.intervals[0] }. A check with a different option, or with not, has no certain form.",
   caught:
     'In ubq, a failed assertion fails the test also if a catch runs. To try assertions and get true or false: passes(() => check(value)). To test a value with no assertion: isMatch(value, pattern).',
   polled:
@@ -3419,6 +3423,8 @@ export const convertSource = (
   }
   /** The test functions whose parameters the command made again. */
   const fixed = new Set<Node>()
+  /** The test calls that got an options object from a statement of the test. */
+  const optioned = new Set<Node>()
   /**
    * Playwright: test(name, async ({ page }) => {}). The page is a
    * call of `browser()` now, at the start of the test. The context
@@ -4223,6 +4229,22 @@ export const convertSource = (
         changes++
         return body.body as Node[]
       }
+      // A step whose value the code reads: a call of its function.
+      if (
+        stepFn &&
+        name &&
+        (stepFn.type === 'Identifier' ||
+          (FUNCTION.has(stepFn.type) &&
+            !(stepFn.params as Node[]).length &&
+            !ownNodes(stepFn.body as Node).some(n => n.type === 'ThisExpression')))
+      ) {
+        const wrap = stepFn.type !== 'Identifier'
+        // A statement must not start with a parenthesis.
+        replace(node.start, stepFn.start, wrap ? (parent?.type === 'ExpressionStatement' ? 'void (' : '(') : '')
+        replace(stepFn.end, node.end, wrap ? ')()' : '()')
+        changes++
+        return [stepFn]
+      }
       // test.beforeAll(() => {}): a hook with no fixture.
       const hookFn = args.length === 1 && FUNCTION.has(args[0]!.type) ? args[0]! : undefined
       if (owner === 'test' && HOOKS.has(method) && hookFn && !(hookFn.params as Node[]).length && !declares(method)) {
@@ -4249,9 +4271,34 @@ export const convertSource = (
         failArgs.length === 2 &&
         failArgs[1] === path.at(-4) &&
         path.at(-3)?.type === 'BlockStatement' &&
+        !optioned.has(failed!) &&
         removeStatement(path)
       ) {
+        optioned.add(failed!)
         edits.push({ start: failArgs[0]!.end, end: failArgs[0]!.end, text: `, { fails: ${text(args[1]!)} }` })
+        changes++
+        return []
+      }
+      // test.setTimeout(60_000) as a statement of such a test: the
+      // time limit of the test.
+      if (
+        owner === 'test' &&
+        method === 'setTimeout' &&
+        statement &&
+        args.length === 1 &&
+        args[0]!.type === 'Literal' &&
+        typeof args[0]!.value === 'number' &&
+        args[0]!.value > 0 &&
+        failed?.type === 'CallExpression' &&
+        roleOf(failed.callee as Node) === 'test' &&
+        failArgs.length === 2 &&
+        failArgs[1] === path.at(-4) &&
+        path.at(-3)?.type === 'BlockStatement' &&
+        !optioned.has(failed) &&
+        removeStatement(path)
+      ) {
+        optioned.add(failed)
+        edits.push({ start: failArgs[0]!.end, end: failArgs[0]!.end, text: `, { timeout: ${text(args[0]!)} }` })
         changes++
         return []
       }
@@ -4958,22 +5005,33 @@ export const convertSource = (
         : undefined
     // `{ timeout: 10000 }` is the option of assert.eventually, and
     // `{ intervals: [5000] }` of expect.poll is its `interval`: the
-    // text to add as its third argument, or '' for other options.
-    // The options can be a constant of the file.
-    const timeoutOf = (options: Node | undefined, poll = false): string => {
-      const value = options && poll ? constantOf(options) : options
-      const props = value?.type === 'ObjectExpression' ? (value.properties as Node[]) : []
-      const out: string[] = []
-      for (const p of props) {
+    // text to add as its third argument, or undefined for other
+    // options. A check of Playwright with no time limit waits 5000
+    // ms. The options of expect.poll can be a constant of the file,
+    // or of a file of the run that the file imports it from.
+    const timeoutOf = (options: Node | undefined, poll = false): string | undefined => {
+      const shared = poll && options ? helpers.options?.get(nameOf(options)!) : undefined
+      const value = shared
+        ? ((parse(`(${shared})`, file).body as unknown as Node[])[0]!.expression as Node)
+        : options && poll
+          ? constantOf(options)
+          : options
+      if (value && value.type !== 'ObjectExpression') return undefined
+      const out: Record<string, string> = { timeout: '5000' }
+      for (const p of (value?.properties ?? []) as Node[]) {
         const key = p.type === 'Property' && !p.computed ? nameOf(p.key as Node) : undefined
         let n = p.value as Node
         if (poll && key === 'intervals' && n.type === 'ArrayExpression' && (n.elements as Node[]).length === 1)
           n = (n.elements as Node[])[0]!
-        else if (key !== 'timeout' || (!poll && props.length !== 1)) return ''
-        if (n.type !== 'Literal' || typeof n.value !== 'number' || !(n.value > 0)) return ''
-        out.push(`${key === 'timeout' ? key : 'interval'}: ${text(n)}`)
+        else if (key !== 'timeout' || (!poll && (value!.properties as Node[]).length !== 1)) return undefined
+        // A name of a constant of the file stays a name.
+        const number = shared ? n : constantOf(n)
+        if (number.type !== 'Literal' || typeof number.value !== 'number' || !(number.value > 0)) return undefined
+        out[key === 'timeout' ? key : 'interval'] = shared ? String(number.raw) : text(n)
       }
-      return out.length ? `, { ${out.join(', ')} }` : ''
+      return `, { ${Object.entries(out)
+        .map(([key, ms]) => `${key}: ${ms}`)
+        .join(', ')} }`
     }
     if (form === 'poll') {
       const [fn, more] = base.arguments as Node[]
@@ -4984,25 +5042,32 @@ export const convertSource = (
       // as the pattern of toMatchObject is. For toBe and toEqual,
       // only a plain value has the same check.
       const partial = method === 'toMatchObject' && !not && want?.type === 'ObjectExpression'
-      // toBeDefined(), and not.toBe(value): a function tests the value.
+      const plain = !not && value && /^(toBe|toEqual|toStrictEqual)$/.test(method)
+      // A function tests the value for the other checks. Its
+      // parameter has a name that the expected value does not read.
+      const param = ['value', 'actual', 'polled'].find(name => !want || !mentions(want, name))
+      const one = args.length === 1 && !!want && want.type !== 'SpreadElement' && !usesExpect(want)
       const test =
-        method === 'toBeDefined' && !not && !args.length
-          ? 'value => value !== undefined'
-          : method === 'toBe' && not && value
-            ? `value => value !== ${text(want!)}`
-            : undefined
-      if (
-        promise ||
-        !fn ||
-        (more && !timed) ||
-        !(test || (args.length === 1 && (partial || (!not && value && /^(toBe|toEqual|toStrictEqual)$/.test(method)))))
-      ) {
+        !param || partial || plain
+          ? undefined
+          : method === 'toBeDefined' && !not && !args.length
+            ? `${param} !== undefined`
+            : method === 'toBe' && not && value
+              ? `${param} !== ${text(want!)}`
+              : one && /^(toEqual|toStrictEqual)$/.test(method)
+                ? `${not ? '!' : ''}isDeepEqual(${param}, ${text(want)})`
+                : one && method === 'toContain'
+                  ? `${not ? '!' : ''}${param}.includes(${text(want)})`
+                  : undefined
+      if (promise || !fn || timed === undefined || !(test || (args.length === 1 && (partial || plain)))) {
         todo(path, TODO.eventually)
         return [...(base.arguments as Node[]), ...args]
       }
       replace(node.start, fn.start, 'assert.eventually(')
-      if (test) replace(fn.end, node.end, `, ${test}${timed})`)
-      else {
+      if (test) {
+        replace(fn.end, node.end, `, ${param} => ${test}${timed})`)
+        if (test.includes('isDeepEqual(')) used.add('isDeepEqual')
+      } else {
         replace(fn.end, want!.start, ', ')
         replace(want!.end, node.end, `${timed})`)
         if (partial) patterns.add(node)
@@ -5086,7 +5151,7 @@ export const convertSource = (
       const timed = timeoutOf(options)
       if (
         promise ||
-        (options && !timed) ||
+        timed === undefined ||
         (expected !== true && (!want || not)) ||
         // Playwright reads a path from the base URL.
         (method === 'toHaveURL' && literal && !/^\w+:/.test(want!.value as string)) ||
@@ -7511,6 +7576,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
   const before = tapBefore(root)
   const drop = restorePlan(sources, parse, children)
   const patterned = patternImports(sources, parse, children)
+  const options = optionImports(sources, parse)
   let changed = 0
   let todos = 0
   /** The count of `toEqual` calls that became `assert.deepEqual`. */
@@ -7597,7 +7663,7 @@ export const convertCommand = async (args: string[], out: (text: string) => void
       drop.get(path),
       found.length === 1 ? found[0] : undefined,
       patterned.get(path),
-      { ...helperArgs.get(path), otherClock: clockElsewhere },
+      { ...helperArgs.get(path), otherClock: clockElsewhere, options: options.get(path) },
       (specifier, mocks) => reachesMock(path, specifier, mocks, importLists),
       // Not a module with its own function of that name.
       (specifier, names) =>

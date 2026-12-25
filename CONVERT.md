@@ -1737,7 +1737,8 @@ install`. After the conversion, remove `@playwright/test`.
 | `expect.poll(fn).toMatchObject({ ... })` | `assert.eventually(fn, { ... })` |
 | `expect.poll(fn).toBeDefined()`, `expect.poll(fn).not.toBe(value)` | `assert.eventually(fn, value => value !== undefined)`, `assert.eventually(fn, v => v !== value)` |
 | `expect.poll(fn, { timeout: 180_000, intervals: [5000] })` | `assert.eventually(fn, pattern, { timeout: 180_000, interval: 5000 })`, also if the options are a constant of the file |
-| `toBeFocused()` | no rule: `await assert.eventually(() => locator.evaluate(el => el === document.activeElement), true)` |
+| `expect.poll(fn).toEqual({ a: 1 })`, `expect.poll(fn).toContain(x)` | `assert.eventually(fn, value => isDeepEqual(value, { a: 1 }))`, `assert.eventually(fn, value => value.includes(x))`. An object in the pattern of `assert.eventually` is partial, so a function does the exact check |
+| `toBeFocused()` | `await assert.eventually(() => locator.evaluate(element => element === document.activeElement), true)` |
 | `expect(value).toBe(x)`, `expect.soft(value)`, and the other checks of a value | the forms of "vitest, jest, and bun:test" above |
 | `import { type Page, devices } from '@playwright/test'` | the same names from `'playwright-core'`. A file with no test and with a name that the library does not have, such as `defineConfig` of a config, stays as it is |
 | `import type { Page } from '@playwright/test'` | `import type { Page } from 'playwright-core'`, if each name is a type of the library. A type of the test tool, such as `TestInfo`, keeps the import, with a TODO |
@@ -1752,18 +1753,22 @@ Things to check by hand:
   `locator.innerText()`. Do not remove the check.
 - **The time limit of a check.** `assert.eventually` waits 2000
   ms. A check of Playwright waits 5000 ms, or the time of its
-  `{ timeout }` option. `ubq convert` gives that option, with a
-  number, to `assert.eventually`: `await assert.eventually(fn,
-  pattern, { timeout: 5000 })`. A check with an other option has
-  a TODO, and so does `expect.poll` with more than one interval,
-  or with options from an import. If the page needs more than
-  2000 ms, give the limit.
+  `{ timeout }` option. `ubq convert` gives each check its limit:
+  `await assert.eventually(fn, pattern, { timeout: 5000 })`. If
+  the `expect.timeout` key of the old config has a different
+  time, change the number. Where 2000 ms is enough, remove the
+  option. A test of ubq has 5000 ms, and a test of Playwright
+  Test had 30 seconds: a test that waits for more than one slow
+  check needs the `timeout` key, or `test(name, { timeout: ms },
+  fn)`. A check with an other option has a TODO, and so does
+  `expect.poll` with more than one interval. The options of
+  `expect.poll` can be a constant of the file, or of a file that
+  the file imports with a relative path, if both are in one run
+  of `ubq convert`. For options from a package, write `{ timeout:
+  OPTIONS.timeout, interval: OPTIONS.intervals[0] }`.
 - **`testInfo`.** A test with a second parameter has a TODO: ubq
   has no test object. For a unique ID in place of
   `testInfo.testId`: `crypto.randomUUID()`.
-- **`test.step` with a value that the test uses** has a TODO.
-  Call the function: `const step = <T>(name: string, fn: () => T)
-  => fn()`.
 - **The time limit of a wait.** `page.waitForRequest`,
   `page.waitForResponse`, and `page.waitForEvent` wait 2000 ms on
   a page of `browser()`. Playwright Test gives them the time of
@@ -1829,7 +1834,9 @@ Things to check by hand:
   Playwright do, but for `"parallel": false`.
 - **`test.step`.** A step that is a statement becomes its code
   in a block, with the name of the step in a comment. A step
-  whose value the test uses, or with a `return`, has a TODO.
+  whose value the test uses, or with a `return`, becomes a call
+  of its function: `await (async () => 1)()`. A step whose
+  function has a parameter has a TODO.
 - **`test.skip(condition, reason)`.** In a test it becomes `if
   (condition) skip(reason)`, with the `skip` of the test:
   `test(name, async ({ skip }) => { ... })`. At the top of a file
@@ -1846,8 +1853,11 @@ Things to check by hand:
   removes it: the tests of a file run one at a time, in their
   order. A test after a failed test still runs. Other options
   have a TODO.
-- **`test.setTimeout` and `test.slow`** have a TODO. The time
-  limit is an option of `test`.
+- **`test.setTimeout(60_000)`** as a statement of a test becomes
+  the option of the test: `test(name, { timeout: 60_000 }, fn)`.
+  `test.slow()`, and `test.setTimeout` with a value that is not
+  a number, have a TODO. `test.slow()` made the limit three
+  times as long.
 - **Many files with one `test.extend`.** Before `ubq convert`,
   write the result of `test.extend` again by hand, as a function
   with the same name that calls `test` of ubq. Then the test files
