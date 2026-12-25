@@ -556,6 +556,156 @@ const cases: [name: string, file: string, source: string[], result: string[] | u
     undefined,
   ],
   [
+    'mocha: an import of the functions',
+    'a.ts',
+    [
+      "import { describe, it, before, afterEach } from 'mocha'",
+      "import assert from 'node:assert'",
+      "describe('g', () => {",
+      '  before(() => {})',
+      '  afterEach(() => {})',
+      "  it('a', () => { assert.strictEqual(1, 1) })",
+      '})',
+    ],
+    [
+      "import { afterEach, assert, beforeAll, describe, test } from 'ubqtest'",
+      "describe('g', () => {",
+      '  beforeAll(() => {})',
+      '  afterEach(() => {})',
+      "  test('a', () => { assert.equal(1, 1) })",
+      '})',
+    ],
+  ],
+  [
+    'mocha: require of the functions, with sinon',
+    'a.cjs',
+    [
+      "const { describe, it } = require('mocha')",
+      "const sinon = require('sinon')",
+      "const assert = require('assert')",
+      "describe('g', () => {",
+      "  it('a', () => {",
+      '    const s = sinon.spy()',
+      '    s()',
+      '    sinon.assert.calledOnce(s)',
+      '    assert.strictEqual(s.callCount, 1)',
+      '  })',
+      '})',
+    ],
+    [
+      "const { assert, describe, test } = require('ubqtest')",
+      '// TODO(ubq): The command does not change the calls of sinon. Write each',
+      "// one with spy, spyOn, and fakeClock of 'ubqtest': sinon.spy() is spy(),",
+      "// sinon.spy(object, 'key') is spyOn(object, 'key'), sinon.stub(object,",
+      "// 'key').returns(1) is spyOn(object, 'key', () => 1),",
+      '// sinon.useFakeTimers() is fakeClock(). See ubq guide convert for the',
+      '// assertions on a spy. Then delete this import.',
+      "const sinon = require('sinon')",
+      "describe('g', () => {",
+      "  test('a', () => {",
+      '    const s = sinon.spy()',
+      '    s()',
+      '    sinon.assert.calledOnce(s)',
+      '    assert.equal(s.callCount, 1)',
+      '  })',
+      '})',
+    ],
+  ],
+  [
+    "mocha: import 'mocha' for the globals, with chai",
+    'a.ts',
+    [
+      "import 'mocha'",
+      "import { expect } from 'chai'",
+      "describe('g', () => {",
+      '  beforeEach(() => {})',
+      "  it('a', () => {",
+      '    expect(1).to.equal(1)',
+      '    expect([1]).to.deep.equal([1])',
+      '  })',
+      '})',
+    ],
+    [
+      "import { beforeEach, describe, test } from 'ubqtest'",
+      '// TODO(ubq): The command does not change the assertions of chai. Write',
+      "// each one with assert of 'ubqtest': expect(a).to.equal(b) is",
+      '// assert.equal(a, b), expect(a).to.deep.equal(b) is assert.deepEqual(a,',
+      '// b), expect(fn).to.throw(X) is assert.throws(fn, X). See ubq guide',
+      '// convert for the others. Then delete this import.',
+      "import { expect } from 'chai'",
+      "describe('g', () => {",
+      '  beforeEach(() => {})',
+      "  test('a', () => {",
+      '    expect(1).to.equal(1)',
+      '    expect([1]).to.deep.equal([1])',
+      '  })',
+      '})',
+    ],
+  ],
+  [
+    'mocha: an import of types, with the globals',
+    'a.ts',
+    [
+      "import type { Done } from 'mocha'",
+      "import assert from 'node:assert'",
+      'const end = (done: Done) => done()',
+      "it('a', () => { assert.ok(end) })",
+    ],
+    [
+      "import type { Done } from 'mocha'",
+      "import { assert, test } from 'ubqtest'",
+      '// TODO(ubq): This statement uses Done of mocha, and the command has no',
+      '// rule for this form. Write it with the functions of ubqtest: ubq guide',
+      '// convert has the forms.',
+      'const end = (done: Done) => done()',
+      "test('a', () => { assert(end) })",
+    ],
+  ],
+  [
+    'mocha: the class that runs tests, with import',
+    'a.ts',
+    ["import Mocha from 'mocha'", "import assert from 'node:assert'", "it('a', () => { assert.ok(new Mocha()) })"],
+    undefined,
+  ],
+  [
+    'mocha: the class that runs tests, with require',
+    'a.cjs',
+    ["const Mocha = require('mocha')", "const assert = require('assert')", "it('a', () => { assert.ok(new Mocha()) })"],
+    undefined,
+  ],
+  [
+    'jasmine is not converted',
+    'a.ts',
+    ["import jasmine from 'jasmine'", "import assert from 'node:assert'", "it('a', () => { assert.ok(jasmine) })"],
+    undefined,
+  ],
+  [
+    'jasmine with require is not converted',
+    'a.cjs',
+    ["const Jasmine = require('jasmine')", "const assert = require('assert')", "it('a', () => { assert.ok(Jasmine) })"],
+    undefined,
+  ],
+  [
+    'vitest with sinon: the import of sinon gets no TODO',
+    'a.ts',
+    [
+      "import { expect, it } from 'vitest'",
+      "import sinon from 'sinon'",
+      "it('a', () => {",
+      '  const s = sinon.spy()',
+      '  expect(s.called).toBe(false)',
+      '})',
+    ],
+    [
+      "import { assert, test } from 'ubqtest'",
+      "import sinon from 'sinon'",
+      "test('a', () => {",
+      '  const s = sinon.spy()',
+      '  assert.equal(s.called, false)',
+      '})',
+    ],
+  ],
+  [
     'each name for an element is in use',
     'a.ts',
     [
@@ -1334,6 +1484,57 @@ for (const [name, file, source, result, migrate] of cases)
     const converted = fullTodos(convertSource(source.join('\n') + '\n', file, parse, children, migrate))
     assert.deepEqual(converted?.code.trimEnd().split('\n'), result)
   })
+
+test('a file with chai or sinon and the globals is of mocha only if the project or the command shows mocha', () => {
+  const source = [
+    "import { expect } from 'chai'",
+    "import sinon from 'sinon'",
+    "import assert from 'node:assert'",
+    "describe('g', () => {",
+    '  after(() => sinon.restore())',
+    "  it('a', () => {",
+    '    expect(1).to.equal(1)',
+    '    assert.strictEqual(1, 1)',
+    '  })',
+    '})',
+    '',
+  ].join('\n')
+  const convert = (text: string, globals?: 'jest' | 'vitest' | 'mocha') =>
+    convertSource(text, 'a.ts', parse, children, [], new Set(), globals)
+  for (const tool of [undefined, 'jest', 'vitest'] as const) assert.equal(convert(source, tool), undefined)
+  const r = convert(source, 'mocha')
+  assert.deepEqual(
+    r?.code.split('\n').filter(line => !/^\/\/ (?!TODO)/.test(line)),
+    [
+      '// TODO(ubq): The command does not change the assertions of chai. Write',
+      "import { expect } from 'chai'",
+      '// TODO(ubq): The command does not change the calls of sinon. Write each',
+      "import sinon from 'sinon'",
+      "import { afterAll, assert, describe, test } from 'ubqtest'",
+      "describe('g', () => {",
+      '  afterAll(() => sinon.restore())',
+      "  test('a', () => {",
+      '    expect(1).to.equal(1)',
+      '    assert.equal(1, 1)',
+      '  })',
+      '})',
+      '',
+    ],
+  )
+  // One TODO for each import, not one for each call.
+  assert.deepEqual(
+    r?.todos.map(t => [t.line, t.text.split('.')[0]]),
+    [
+      [1, 'The command does not change the assertions of chai'],
+      [7, 'The command does not change the calls of sinon'],
+    ],
+  )
+  assert.equal(r?.framework, 'mocha')
+  // A file with only the calls of chai, and no expect call.
+  const should = "const chai = require('chai')\nchai.should()\nit('a', () => { (1).should.equal(1) })\n"
+  assert.equal(convert(should), undefined)
+  assert.equal(convert(should, 'mocha')?.code.split('\n').at(-2), "test('a', () => { (1).should.equal(1) })")
+})
 
 test('imports on the last line, with no line end', () => {
   const convert = (source: string[]) => convertSource(source.join('\n'), 'a.ts', parse, children, [])?.code

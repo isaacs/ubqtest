@@ -219,7 +219,8 @@ npx ubq convert test    # the certain changes, and a TODO for each of the others
 
 `ubq convert` knows tap, tape, ava, `node:test` with `node:assert`,
 vitest, jest, `bun:test`, `Deno.test`, mocha with `node:assert`, and Playwright
-Test. It changes imports, test definitions, and assertions. Where a
+Test. In a file of mocha, the calls of `chai` and `sinon` stay, with a
+TODO at their import. It changes imports, test definitions, and assertions. Where a
 person or an agent must decide (subtests, module mocks), it writes a
 `TODO(ubq)` comment with the instruction.
 

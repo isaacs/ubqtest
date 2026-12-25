@@ -1715,13 +1715,43 @@ Things to check by hand:
 
 ## mocha
 
-The command converts a file that uses the globals of mocha
-(`describe`, `it`, the hooks) with `node:assert`. It does not
-change a file that imports `chai`, `sinon`, or `mocha`: the report
-counts it as a file "with no known test tool". Convert such a file
-by hand with the tables above. For a file that imports only
-`mocha`, remove that import first: the functions are globals. The
-command does not change
+The command converts `describe`, `it`, the hooks, and the calls
+of `node:assert` in a file of mocha. The file can use the globals
+of mocha, or get the functions from `'mocha'` with `import { describe,
+it } from 'mocha'` or `const { describe, it } = require('mocha')`:
+that import goes away. `import 'mocha'` also goes away. An
+`import type` from `'mocha'` stays, and each statement that uses
+one of its types gets a TODO. The command does not change a file
+that gets the class `Mocha` (`import Mocha from 'mocha'`): it runs
+tests, and is not a test file.
+
+The command does not change the assertions of `chai` and the calls
+of `sinon`. In a file of mocha, the `chai` or `sinon` import stays,
+with one TODO at the import, and each call of them stays with no
+TODO. Write them by hand:
+
+| chai, sinon | ubq |
+|---|---|
+| `expect(a).to.equal(b)`, `assert.strictEqual(a, b)` of chai | `assert.equal(a, b)` |
+| `expect(a).to.deep.equal(b)` | `assert.deepEqual(a, b)` |
+| `expect(a).to.be.true` | `assert.equal(a, true)` |
+| `expect(a).to.include(b)` | `assert.contains(a, b)` |
+| `expect(fn).to.throw(X)` | `assert.throws(fn, X)` |
+| `sinon.spy()` | `spy()` |
+| `sinon.spy(object, 'key')` | `spyOn(object, 'key')` |
+| `sinon.stub(object, 'key').returns(1)` | `spyOn(object, 'key', () => 1)` |
+| `expect(s.calledOnce).to.be.true` | `assert.wasCalledTimes(s, 1)` |
+| `sinon.useFakeTimers()`, `clock.tick(ms)` | `fakeClock()`, `clock.tickSync(ms)` |
+
+A file that imports `chai` or `sinon`, and uses the globals with no
+import of `'mocha'`, is a file of mocha only if the project shows
+mocha (see "A file that imports no test tool") or the command has
+`--from mocha`. If not, the command does not change it, and the
+report counts it as a file "with no known test tool". In a file of
+a different tool, such as vitest with `sinon`, the import stays
+with no TODO.
+
+The command does not change
 `this.timeout(ms)`, and writes no TODO for it. Change it by hand
 to `test(name, { timeout: ms }, fn)`.
 

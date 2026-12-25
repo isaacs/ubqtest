@@ -138,8 +138,10 @@ New:
   and for `it.for` and `describe.for`. It does many more forms of
   spies, mocks, matchers, and types of vitest and jest, and
   prints notes for more keys of an old config. It prints the
-  count of type errors before and after the conversion. See
-  CONVERT.md.
+  count of type errors before and after the conversion. It
+  converts a file of mocha that imports `mocha`, `chai`, or
+  `sinon`: the calls of `chai` and `sinon` stay, with one TODO at
+  their import. See CONVERT.md.
 
 - `ubq review` compares more tests of a conversion: a test of a
   callback that gets the test function as a parameter, a test of

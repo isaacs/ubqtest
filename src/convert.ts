@@ -138,6 +138,7 @@ const FRAMEWORKS: Record<string, string> = {
   vitest: 'vitest',
   '@jest/globals': 'jest',
   'bun:test': 'bun:test',
+  mocha: 'mocha',
   '@playwright/test': 'playwright',
 }
 /** The packages of the Playwright library, which a test can use with any test tool. */
@@ -192,9 +193,6 @@ const HOOKS = new Set(['before', 'after', 'beforeEach', 'afterEach', 'beforeAll'
 /** The names that a local module of a test tool can give for the tool. */
 const WRAPPED = new Set(['test', 'it', 'describe', 'suite', 'expect', ...HOOKS])
 const NOT_CONVERTED: Record<string, string> = {
-  chai: 'chai',
-  mocha: 'mocha',
-  sinon: 'sinon',
   jasmine: 'jasmine',
   '@effect/vitest': '@effect/vitest',
 }
@@ -436,6 +434,9 @@ const TODO = {
     "ubq has no types of jest or vitest. The parameter of a test function has the type TestContext of 'ubqtest': { signal, skip(reason) }. It has no other key of the context of the old tool.",
   vitestContext:
     'The parameter of a test function of ubq is its context: { signal, skip(reason) }. It has no other key of the context of vitest. Use the functions of ubqtest in place of the other keys. If the code reads only signal and skip, delete this comment.',
+  chai: "The command does not change the assertions of chai. Write each one with assert of 'ubqtest': expect(a).to.equal(b) is assert.equal(a, b), expect(a).to.deep.equal(b) is assert.deepEqual(a, b), expect(fn).to.throw(X) is assert.throws(fn, X). See ubq guide convert for the others. Then delete this import.",
+  sinon:
+    "The command does not change the calls of sinon. Write each one with spy, spyOn, and fakeClock of 'ubqtest': sinon.spy() is spy(), sinon.spy(object, 'key') is spyOn(object, 'key'), sinon.stub(object, 'key').returns(1) is spyOn(object, 'key', () => 1), sinon.useFakeTimers() is fakeClock(). See ubq guide convert for the assertions on a spy. Then delete this import.",
   mockType:
     "ubq has no types of jest or vitest. A spy has the type Spy<F> of 'ubqtest': import { type Spy } from 'ubqtest'. For an object of spies, give each key its type: { load: Spy<Service['load']> }. A function that returns the object gives the types with no annotation: const make = () => ({ load: spy(async () => user) }).",
   envFirst:
@@ -1043,6 +1044,8 @@ export const convertSource = (
   /** The modules that the file replaces with `vi.mock` or `jest.mock`. */
   const mocked = new Set([...source.matchAll(/\b(?:vi|jest)\.(?:mock|doMock)\(\s*(['"])([^'"\n]+)\1/g)].map(m => m[2]!))
   let other: string | undefined
+  /** The imports of chai and sinon, with the module of each. */
+  const byHand = new Map<Node, 'chai' | 'sinon'>()
   for (const node of program.body as Node[]) {
     if (node.type === 'ImportDeclaration') {
       const named = (node.source as { value: string }).value
@@ -1079,11 +1082,24 @@ export const convertSource = (
         continue
       }
       if (module in NOT_CONVERTED) other = NOT_CONVERTED[module]
+      if (module === 'chai' || module === 'sinon') byHand.set(node, module)
+      // `import Mocha from 'mocha'` is the class that runs tests,
+      // not the functions of a test file.
+      const runner = module === 'mocha' && (node.specifiers as Node[]).some(s => s.type !== 'ImportSpecifier')
+      if (runner) other = 'mocha'
+      // An import of mocha that gives no function is for a file
+      // that uses the globals. `import 'mocha'` goes away. An import
+      // of types stays.
+      else if (module === 'mocha' && (node.importKind === 'type' || !(node.specifiers as Node[]).length)) {
+        globals = 'mocha'
+        if (node.importKind !== 'type') removed.push(node)
+        continue
+      }
       if (PLAYWRIGHT_LIBRARY.has(module))
         for (const s of node.specifiers as Node[])
           if (/^(chromium|firefox|webkit)$/.test(String((s.imported as { name?: string } | undefined)?.name)))
             launchers.add((s.local as { name: string }).name)
-      if (!known(module)) {
+      if (!known(module) || runner) {
         for (const s of node.specifiers as Node[]) {
           const local = (s.local as { name: string }).name
           ;(s.type === 'ImportNamespaceSpecifier' ? namespaces : imported).set(local, module)
@@ -1192,6 +1208,12 @@ export const convertSource = (
       if (decls.length !== 1 || init?.type !== 'CallExpression' || callee?.name !== 'require') continue
       const module = String(arg?.value)
       if (module in NOT_CONVERTED) other = NOT_CONVERTED[module]
+      if (module === 'chai' || module === 'sinon') byHand.set(node, module)
+      // `const Mocha = require('mocha')` is the class that runs tests.
+      if (module === 'mocha' && (decls[0]!.id as Node).type !== 'ObjectPattern') {
+        other = 'mocha'
+        continue
+      }
       if (!known(module)) continue
       if (FRAMEWORKS[module]) framework = FRAMEWORKS[module]
       commonJs = true
@@ -1288,7 +1310,14 @@ export const convertSource = (
     // jest and mocha give their functions as globals. mocha has no
     // assertions of its own: a file can use node:assert with it.
     const expects = /\bexpect\s*\(/.test(source)
-    if (other || !/(?<![\w$.])(describe|it|test)\s*\(/.test(source) || (!expects && !removed.length)) return undefined
+    // A file with chai or sinon is a file of mocha only if the
+    // project or the command shows mocha.
+    if (
+      other ||
+      !/(?<![\w$.])(describe|it|test)\s*\(/.test(source) ||
+      (byHand.size ? globals !== 'mocha' : !expects && !removed.length)
+    )
+      return undefined
     framework = globals ?? (expects ? 'jest' : 'mocha')
     // A file with `require` and no import is CommonJS, and stays
     // so: it gets ubqtest with `require`. Not in a package that is
@@ -1300,10 +1329,14 @@ export const convertSource = (
     guess = !globals
     for (const name of ['test', 'it']) roles.set(name, 'test')
     roles.set('describe', 'describe')
-    roles.set('expect', 'expect')
+    // With chai or sinon, `expect` is that of chai.
+    if (!byHand.size) roles.set('expect', 'expect')
     roles.set('jest', 'vi')
     for (const hook of HOOKS) roles.set(hook, 'hook')
   }
+  // The imports of chai and sinon stay in a file of mocha, each
+  // with a TODO.
+  if (framework === 'mocha') for (const [node, module] of byHand) todos.set(node.start, new Set([TODO[module]]))
 
   // `helper((run, test) => { test.each(rows)(...) })`: a parameter
   // with the name test, in a file that imports no test function, is

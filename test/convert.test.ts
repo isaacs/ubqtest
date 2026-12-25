@@ -4439,6 +4439,19 @@ test('the tool of a file that imports no test tool is the tool of the project', 
   // A file that imports its tool keeps it.
   write('t/e.test.ts', `import { it, expect } from '@jest/globals'\n${file}`)
   assert.contains(lines('t/e.test.ts')[0], '(jest)')
+  // A file with chai is a file of mocha only if the project or
+  // the command shows mocha. The report counts the TODO of the
+  // import.
+  write('c/a.test.ts', "import { expect } from 'chai'\nit('a', () => { expect(1).to.equal(1) })\n")
+  assert.equal(
+    lines('c').at(-2),
+    'convert: 0 files to change, 0 TODO comments, 1 file with no known test tool (c/a.test.ts)',
+  )
+  const chai = lines('--from', 'mocha', 'c')
+  assert.contains(chai[0], 'c/a.test.ts (mocha): 1 change, 1 TODO')
+  assert.contains(chai.join('\n'), '\nconvert: 1 file to change, 1 TODO comment\n')
+  pkg('c', { mocha: {} })
+  assert.contains(lines('c')[0], 'c/a.test.ts (mocha): 1 change, 1 TODO')
 })
 
 test('the tool of a workspace is that of the root of the workspaces', () => {
