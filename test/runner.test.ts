@@ -231,6 +231,8 @@ test('a plain program keeps its console', () => {
 
 test('timersMayStay: a timer that is open after the tests is not an error', () => {
   assert.deepEqual(ubq(['stay.ts']), { code: 0, out: ['pass: 1 test'], err: '' })
+  // In a run of two files, each file has a process with pipes.
+  assert.equal(ubq(['stay.ts', 'pass.ts']).code, 0)
   // A server is an error as before.
   const r = ubq(['stay.ts'], { STAY_SERVER: '1' })
   assert.equal(r.code, 1)

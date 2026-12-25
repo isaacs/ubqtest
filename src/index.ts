@@ -7,7 +7,7 @@ import { type Files, makeTestdir } from './fixtures.ts'
 import { startPlain } from './plain.ts'
 import { startPipe } from './sink-pipe.ts'
 import { setUpdate } from './snapshot.ts'
-import { currentFile, setCollector } from './test.ts'
+import { currentFile, libraryLoaded, setCollector } from './test.ts'
 
 export { any } from './any.ts'
 export {
@@ -72,6 +72,7 @@ else startPlain()
 // `ubq` shows output only for a test that failed. A plain program
 // keeps its console, so that it is easy to debug.
 if (process.env.UBQ_CAPTURE) startCapture(currentFile)
+libraryLoaded()
 // A helper that a different test tool also loads reads this
 // variable: it is in each process that runs tests of ubq.
 process.env.UBQ_TEST = '1'

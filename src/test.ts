@@ -553,7 +553,14 @@ const openNow = (): Map<string, number> => {
 // first test. These are not a fault of a test.
 let openAtStart = new Map<string, number>()
 /** What was open when the library loaded. */
-const openAtLoad = openNow()
+let openAtLoad = openNow()
+/**
+ * The library loaded, with the capture of the output: a pipe of
+ * the output is open from here.
+ */
+export const libraryLoaded = (): void => {
+  openAtLoad = openNow()
+}
 
 /** True after a call of `timersMayStay`. */
 let timersStay = false
