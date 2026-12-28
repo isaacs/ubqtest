@@ -1,5 +1,15 @@
 # Change Log
 
+## 2.1
+
+- `ubq --changed` and `ubq check` run fewer tests again after a
+  change to `package-lock.json` or `npm-shrinkwrap.json`. Only a
+  change to the content of a package in `node_modules` counts. A
+  change to the layout of the file, to the version of the project,
+  or to other data of a package selects no test. The first
+  `ubq --changed` after the update runs each test one time,
+  because the stored hash has the old form.
+
 ## 2.0
 
 Breaking: a project that passes on 1.11 can fail on 2.0 in these

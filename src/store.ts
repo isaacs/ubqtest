@@ -269,6 +269,37 @@ const LOCKS = [
   'bun.lockb',
   'deno.lock',
 ]
+/**
+ * The hash of a lock file. For a lock file of npm with a `packages`
+ * key: the hash of the content of each package in `node_modules`,
+ * which is its integrity, or its version and its source if it has
+ * no integrity. A change to the layout, to the version of the
+ * project, or to other data of a package gives the same hash. For
+ * each other lock file: the hash of the file.
+ */
+const lockHash = (file: string): string => {
+  if (/(?:package-lock|npm-shrinkwrap)\.json$/.test(file)) {
+    try {
+      const { packages } = JSON.parse(readFileSync(join(projectRoot(), file), 'utf8')) as {
+        packages?: Record<string, { version?: string; resolved?: string; integrity?: string }>
+      }
+      if (packages)
+        return hash(
+          'sha1',
+          JSON.stringify(
+            Object.entries(packages)
+              .filter(([path]) => path.includes('node_modules/'))
+              .map(([path, p]) => [path, p.integrity ?? [p.version, p.resolved]])
+              .sort(([a], [b]) => (a! < b! ? -1 : 1)),
+          ),
+        )
+    } catch {
+      // Not JSON: the hash of the file.
+    }
+  }
+  return fileHash(file)
+}
+
 /** The keys of `package.json` that can change the result of a test. */
 const PACKAGE_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'type', 'imports', 'exports']
 /**
@@ -282,7 +313,8 @@ const FILE_KEYS = new Set(['include', 'exclude', 'helpers', 'build', 'runs'])
  * test loads as code, each with a hash: the dependencies and the
  * configuration in `package.json` (not the keys that only name
  * files), `tsconfig.json`, and the lock
- * file of the project or of the first folder above it with one.
+ * file of the project or of the first folder above it with one
+ * (see `lockHash`).
  * The store has them for each test file, as JSON. `--changed` runs
  * a test file again if one is different.
  */
@@ -308,7 +340,7 @@ export const inputs = (): Record<string, string> => {
     const lock = LOCKS.find(name => existsSync(join(dir, name)))
     if (lock) {
       const file = relative(root, join(dir, lock)).replaceAll('\\', '/')
-      out[file] = fileHash(file)
+      out[file] = lockHash(file)
     }
     if (lock || dirname(dir) === dir) return out
   }

@@ -129,6 +129,36 @@ test('--changed runs each test again after a change to the dependencies or the c
   writeFileSync(join(p.dir, 'package-lock.json'), '{ "lockfileVersion": 3 }')
   assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
   assert.deepEqual(p.lines('--changed'), none)
+  // A lock file of npm with packages: only a change to the content
+  // of a package in node_modules.
+  const lock = (packages: object, space?: number) =>
+    writeFileSync(join(p.dir, 'package-lock.json'), JSON.stringify({ version: '1.0.0', packages }, null, space))
+  const left = { version: '1.0.0', resolved: 'https://registry.npmjs.org/left/-/left-1.0.0.tgz', integrity: 'sha512-a' }
+  const git = { version: '1.0.0', resolved: 'git+ssh://git@github.com/x/git.git#abc' }
+  lock({ '': { version: '1.0.0' }, 'node_modules/left': left, 'node_modules/git': git })
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  lock(
+    {
+      'node_modules/git': { ...git, license: 'ISC' },
+      'node_modules/left': { ...left, resolved: 'https://mirror.example/left-1.0.0.tgz', dev: true },
+      '': { version: '1.0.1' },
+      'packages/a': { version: '1.0.1' },
+    },
+    2,
+  )
+  assert.deepEqual(p.lines('--changed'), none)
+  lock({ 'node_modules/left': { ...left, version: '1.0.1', integrity: 'sha512-b' }, 'node_modules/git': git })
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  lock({
+    'node_modules/left': { ...left, integrity: 'sha512-b' },
+    'node_modules/git': { ...git, resolved: 'git+x#def' },
+  })
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  lock({ 'node_modules/left': { ...left, integrity: 'sha512-b' } })
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  // A lock file that is not JSON: the content of the file.
+  writeFileSync(join(p.dir, 'package-lock.json'), '{')
+  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
   // A project with no package.json.
   rmSync(join(p.dir, 'package.json'))
   assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')

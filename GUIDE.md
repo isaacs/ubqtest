@@ -643,7 +643,11 @@ tests of that file.
 
 `ubq --changed` also runs each test again after a change to the
 dependencies or the `ubq` key in `package.json`, to
-`tsconfig.json`, or to the lock file. A JSON file that a test
+`tsconfig.json`, or to the lock file. In `package-lock.json` and
+`npm-shrinkwrap.json` of npm 7 or later, only a change to the
+content of a package in `node_modules` counts: not the layout of
+the file, the version of the project, or other data of a package.
+A JSON file that a test
 file imports counts as code that the test file runs (not on
 Bun). ubq has no record of a file that a test reads with a
 function, such as `readFileSync`, or that a child process of the
