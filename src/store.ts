@@ -1,7 +1,7 @@
 // The run store: one SQLite file at `.ubq/runs.db` in the project.
 import { clearTimeout, setTimeout } from './real.ts'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from './sqlite.ts'
 import { mergeRanges } from './coverage.ts'
 import { DID_NOT_EXIT, type Failure, type RunStart, type Sink, type TestId, type UbqEvent } from './events.ts'
@@ -270,17 +270,28 @@ const LOCKS = [
   'deno.lock',
 ]
 /**
- * The hash of a lock file. For a lock file of npm with a `packages`
- * key: the hash of the content of each package in `node_modules`,
- * which is its integrity, or its version and its source if it has
- * no integrity. A change to the layout, to the version of the
- * project, or to other data of a package gives the same hash. For
- * each other lock file: the hash of the file.
+ * The hash of a lock file: of the packages that it installs, if
+ * the file says them apart from its other data.
+ *
+ * - npm, with a `packages` key: the content of each package in
+ *   `node_modules`, which is its integrity, or its version and its
+ *   source if it has no integrity.
+ * - `bun.lock`: its `packages` key.
+ * - pnpm: the file without the range of each dependency.
+ *
+ * A change to the layout of such a file, to the version of the
+ * project, or to a range of a `package.json` gives the same hash.
+ * For each other lock file: the hash of the file.
  */
 const lockHash = (file: string): string => {
-  if (/(?:package-lock|npm-shrinkwrap)\.json$/.test(file)) {
-    try {
-      const { packages } = JSON.parse(readFileSync(join(projectRoot(), file), 'utf8')) as {
+  const name = basename(file)
+  try {
+    const text = readFileSync(join(projectRoot(), file), 'utf8')
+    if (name === 'pnpm-lock.yaml') return hash('sha1', text.replace(/^ {8}specifier: .*\r?\n/gm, ''))
+    const bun = name === 'bun.lock'
+    if (bun || name.endsWith('.json')) {
+      // `bun.lock` is JSON with a comma after each last item.
+      const { packages } = JSON.parse(bun ? text.replace(/,(\s*[}\]])/g, '$1') : text) as {
         packages?: Record<string, { version?: string; resolved?: string; integrity?: string }>
       }
       if (packages)
@@ -288,14 +299,14 @@ const lockHash = (file: string): string => {
           'sha1',
           JSON.stringify(
             Object.entries(packages)
-              .filter(([path]) => path.includes('node_modules/'))
-              .map(([path, p]) => [path, p.integrity ?? [p.version, p.resolved]])
+              .filter(([path]) => bun || path.includes('node_modules/'))
+              .map(([path, p]) => [path, bun ? p : (p.integrity ?? [p.version, p.resolved])])
               .sort(([a], [b]) => (a! < b! ? -1 : 1)),
           ),
         )
-    } catch {
-      // Not JSON: the hash of the file.
     }
+  } catch {
+    // No such file, or not JSON: the hash of the file.
   }
   return fileHash(file)
 }
@@ -310,22 +321,33 @@ const FILE_KEYS = new Set(['include', 'exclude', 'helpers', 'build', 'runs'])
 
 /**
  * The files that can change the result of each test, and that no
- * test loads as code, each with a hash: the dependencies and the
- * configuration in `package.json` (not the keys that only name
- * files), `tsconfig.json`, and the lock
- * file of the project or of the first folder above it with one
- * (see `lockHash`).
+ * test loads as code, each with a hash: the lock file of the
+ * project or of the first folder above it with one (see
+ * `lockHash`), the configuration in `package.json` (not the keys
+ * that only name files), and `tsconfig.json`. The dependencies in
+ * `package.json` count only with no lock file: the lock file says
+ * which packages are installed.
  * The store has them for each test file, as JSON. `--changed` runs
  * a test file again if one is different.
  */
 export const inputs = (): Record<string, string> => {
   const root = projectRoot()
   const out: Record<string, string> = {}
+  let lock: string | undefined
+  for (let dir = root; ; dir = dirname(dir)) {
+    lock = LOCKS.find(name => existsSync(join(dir, name)))
+    if (lock) {
+      const file = relative(root, join(dir, lock)).replaceAll('\\', '/')
+      out[file] = lockHash(file)
+    }
+    if (lock || dirname(dir) === dir) break
+  }
   try {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, unknown>
     const own = entryConfig(checkConfig(pkg.ubq ?? {}), runName())
     const ubq = Object.entries(own).filter(([key]) => !FILE_KEYS.has(key))
-    out['package.json'] = hash('sha1', JSON.stringify([...PACKAGE_KEYS.map(key => pkg[key] ?? null), ubq]))
+    const keys = PACKAGE_KEYS.map(key => (lock && key.endsWith('ependencies') ? null : (pkg[key] ?? null)))
+    out['package.json'] = hash('sha1', JSON.stringify([...keys, ubq]))
     // The module of the `compile` key makes the code of each file.
     if (own.compile) {
       const file = relative(root, resolve(root, own.compile)).replaceAll('\\', '/')
@@ -336,14 +358,7 @@ export const inputs = (): Record<string, string> => {
   }
   const config = fileHash('tsconfig.json')
   if (config) out['tsconfig.json'] = config
-  for (let dir = root; ; dir = dirname(dir)) {
-    const lock = LOCKS.find(name => existsSync(join(dir, name)))
-    if (lock) {
-      const file = relative(root, join(dir, lock)).replaceAll('\\', '/')
-      out[file] = lockHash(file)
-    }
-    if (lock || dirname(dir) === dir) return out
-  }
+  return out
 }
 
 export const openStore = (): Store => {

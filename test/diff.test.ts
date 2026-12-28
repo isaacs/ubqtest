@@ -123,9 +123,10 @@ test('--changed runs each test again after a change to the dependencies or the c
   assert.deepEqual(p.lines('--changed'), none)
   pkg({ devDependencies: { left: '1.0.0' } }, { timeout: 4000 })
   assert.deepEqual(ran(), ['changed: package.json', 'pass: 5 tests, 1 skipped'])
-  // A new lock file, and one with a different content.
+  // A new lock file, and one with a different content. With the
+  // new lock file, the dependencies in package.json do not count.
   writeFileSync(join(p.dir, 'package-lock.json'), '{}')
-  assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  assert.deepEqual(ran(), ['changed: package-lock.json, package.json', 'pass: 5 tests, 1 skipped'])
   writeFileSync(join(p.dir, 'package-lock.json'), '{ "lockfileVersion": 3 }')
   assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
   assert.deepEqual(p.lines('--changed'), none)
@@ -159,6 +160,51 @@ test('--changed runs each test again after a change to the dependencies or the c
   // A lock file that is not JSON: the content of the file.
   writeFileSync(join(p.dir, 'package-lock.json'), '{')
   assert.deepEqual(ran(), ['changed: package-lock.json', 'pass: 5 tests, 1 skipped'])
+  // With a lock file, a range in package.json does not count.
+  pkg({ devDependencies: { left: '^1.0.0' } }, { timeout: 4000 })
+  assert.deepEqual(p.lines('--changed'), none)
+  // bun: the packages, not the workspaces.
+  rmSync(join(p.dir, 'package-lock.json'))
+  const bun = (version: string, range: string, id: string) =>
+    writeFileSync(
+      join(p.dir, 'bun.lock'),
+      `{
+  "workspaces": {
+    "": { "version": "${version}", "dependencies": { "left": "${range}", }, },
+  },
+  "packages": {
+    "left": ["${id}", "", {}, "sha512-a"],
+  }
+}
+`,
+    )
+  bun('1.0.0', '^1.0.0', 'left@1.0.0')
+  assert.deepEqual(ran(), ['changed: bun.lock, package-lock.json', 'pass: 5 tests, 1 skipped'])
+  bun('1.0.1', '^1.0.1', 'left@1.0.0')
+  assert.deepEqual(p.lines('--changed'), none)
+  bun('1.0.1', '^1.0.1', 'left@1.0.1')
+  assert.deepEqual(ran(), ['changed: bun.lock', 'pass: 5 tests, 1 skipped'])
+  // pnpm: the version of each dependency, not its range.
+  rmSync(join(p.dir, 'bun.lock'))
+  const pnpm = (range: string, version: string) =>
+    writeFileSync(
+      join(p.dir, 'pnpm-lock.yaml'),
+      `importers:
+
+  .:
+    dependencies:
+      left:
+        specifier: ${range}
+        version: ${version}
+`,
+    )
+  pnpm('^1.0.0', '1.0.0')
+  assert.deepEqual(ran(), ['changed: bun.lock, pnpm-lock.yaml', 'pass: 5 tests, 1 skipped'])
+  pnpm('^1.0.1', '1.0.0')
+  assert.deepEqual(p.lines('--changed'), none)
+  pnpm('^1.0.1', '1.0.1')
+  assert.deepEqual(ran(), ['changed: pnpm-lock.yaml', 'pass: 5 tests, 1 skipped'])
+  rmSync(join(p.dir, 'pnpm-lock.yaml'))
   // A project with no package.json.
   rmSync(join(p.dir, 'package.json'))
   assert.equal(p.ubq('pass.ts').last, 'pass: 5 tests, 1 skipped')

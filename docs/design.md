@@ -317,8 +317,9 @@ selects no test: its stored coverage gets the places of the new
 content.
 
 Some files change each test, and no test loads them as code: the
-dependencies and the configuration in `package.json`, `tsconfig.json`,
-the lock file, and the module of the `compile` key. The store has a hash of them for each test file. If
+configuration in `package.json`, `tsconfig.json`, the installed
+packages that the lock file names (with no lock file, the
+dependencies in `package.json`), and the module of the `compile` key. The store has a hash of them for each test file. If
 one differs, `--changed` runs the test file whole. A JSON module that
 a test process loads gets a coverage row for all of the file, on Node
 and Deno: a change to it is a change to code that ran. The store has

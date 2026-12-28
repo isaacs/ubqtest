@@ -2,12 +2,14 @@
 
 ## 2.1
 
-- `ubq --changed` and `ubq check` run fewer tests again after a
-  change to `package-lock.json` or `npm-shrinkwrap.json`. Only a
-  change to the content of a package in `node_modules` counts. A
-  change to the layout of the file, to the version of the project,
-  or to other data of a package selects no test. The first
-  `ubq --changed` after the update runs each test one time,
+- `ubq --changed` and `ubq check` run each test again only after
+  a change to the installed packages that the lock file names,
+  for a lock file of npm 7 or later, of pnpm, and for `bun.lock`.
+  A change to the layout of the lock file, to the version of the
+  project, or to a range in a `package.json` selects no test. For
+  each other lock file, each change to the file counts, and the
+  dependencies in `package.json` count only with no lock file. The
+  first `ubq --changed` after the update runs each test one time,
   because the stored hash has the old form.
 
 ## 2.0

@@ -642,11 +642,13 @@ and not in a JSX file). Such a change in a test file runs the
 tests of that file.
 
 `ubq --changed` also runs each test again after a change to the
-dependencies or the `ubq` key in `package.json`, to
-`tsconfig.json`, or to the lock file. In `package-lock.json` and
-`npm-shrinkwrap.json` of npm 7 or later, only a change to the
-content of a package in `node_modules` counts: not the layout of
-the file, the version of the project, or other data of a package.
+`ubq` key in `package.json`, to `tsconfig.json`, or to the
+installed packages that the lock file names. For a lock file of
+npm 7 or later, of pnpm, and for `bun.lock`, only a change to an
+installed package counts: not the layout of the file, the version
+of the project, or a range in a `package.json`. For each other
+lock file, each change to the file counts. With no lock file, a
+change to the dependencies in `package.json` counts.
 A JSON file that a test
 file imports counts as code that the test file runs (not on
 Bun). ubq has no record of a file that a test reads with a
