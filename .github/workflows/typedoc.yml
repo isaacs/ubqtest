@@ -37,7 +37,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: './typedocs'
+          path: './typedoc'
       # The artifact list can lag behind the upload, so the first
       # deploy sometimes cannot find the artifact. Wait, then try
       # one more time. See actions/deploy-pages#451.
