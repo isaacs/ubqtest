@@ -1,0 +1,14 @@
+{
+  "tsconfig": "./tsconfig.json",
+  "entryPoints": [
+    "./src/index.ts",
+    "./src/browser.ts",
+    "./src/workers.ts"
+  ],
+  "navigationLinks": {
+    "GitHub": "https://github.com/isaacs/ubqtest",
+    "isaacs projects": "https://isaacs.github.io/",
+    "UBQ.dev": "https://ubq.dev"
+  },
+  "out": "./typedoc"
+}

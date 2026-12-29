@@ -11,3 +11,4 @@ vscode/.vscode-test/
 
 bench/suite/
 bench/results/*.log
+/typedoc

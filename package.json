@@ -34,9 +34,11 @@
     "version": "npm version --prefix vscode --no-git-tag-version --allow-same-version $npm_package_version && git add vscode/package.json vscode/package-lock.json",
     "postversion": "git push origin --follow-tags",
     "site:go": "wrangler deploy",
-    "site:dev": "wrangler dev"
+    "site:dev": "wrangler dev",
+    "typedoc": "typedoc"
   },
   "devDependencies": {
+    "@isaacs/typedoc": "^1.0.3",
     "@sveltejs/acorn-typescript": "^1.0.13",
     "@swc/core": "^1.16.22",
     "@testing-library/dom": "^10.4.2",
